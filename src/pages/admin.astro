@@ -2411,6 +2411,15 @@ function renderPager(id, page, pageSize, total, onPage) {
     b.addEventListener('click', () => onPage(parseInt(b.dataset.page, 10)));
   });
 }
+// Shared debounce for the admin panel's unpaginated (≤500-row) search
+// inputs — courier/merchant-delivery/general-delivery/corporate-contracts
+// each re-render their full table via innerHTML on every keystroke with
+// no debounce, a real jank source typing a multi-character search term.
+// Orders/rides don't need this: their search re-filters a 20-row page.
+function debounce(fn, ms = 250) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
 function _tablesFetch(path, options) {
   const ctrl = new AbortController();
   const tid = setTimeout(() => ctrl.abort(), 8000);
@@ -4244,7 +4253,7 @@ function renderCourierOrders() {
     </tr>`).join('') || '<tr><td colspan="9" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد شحنات بعد</td></tr>';
   document.getElementById('courier-tbody').innerHTML = html;
 }
-document.getElementById('courier-search').addEventListener('input', renderCourierOrders);
+document.getElementById('courier-search').addEventListener('input', debounce(renderCourierOrders));
 document.getElementById('courier-status-filter').addEventListener('change', renderCourierOrders);
 
 async function courierAccept(id) {
@@ -4304,7 +4313,7 @@ function renderMerchantDeliveries() {
     </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد طلبات بعد</td></tr>';
   document.getElementById('mdlv-tbody').innerHTML = html;
 }
-document.getElementById('mdlv-search').addEventListener('input', renderMerchantDeliveries);
+document.getElementById('mdlv-search').addEventListener('input', debounce(renderMerchantDeliveries));
 document.getElementById('mdlv-status-filter').addEventListener('change', renderMerchantDeliveries);
 
 async function merchantDeliveryAccept(id) {
@@ -4386,7 +4395,7 @@ function renderGeneralDeliveries() {
     </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد طلبات بعد</td></tr>';
   document.getElementById('gdlv-tbody').innerHTML = html;
 }
-document.getElementById('gdlv-search').addEventListener('input', renderGeneralDeliveries);
+document.getElementById('gdlv-search').addEventListener('input', debounce(renderGeneralDeliveries));
 document.getElementById('gdlv-status-filter').addEventListener('change', renderGeneralDeliveries);
 
 async function generalDeliveryAccept(id) {
@@ -4488,7 +4497,7 @@ function renderCorporateContracts() {
     </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد طلبات تعاقد بعد</td></tr>';
   document.getElementById('corporate-tbody').innerHTML = html;
 }
-document.getElementById('corporate-search').addEventListener('input', renderCorporateContracts);
+document.getElementById('corporate-search').addEventListener('input', debounce(renderCorporateContracts));
 document.getElementById('corporate-status-filter').addEventListener('change', renderCorporateContracts);
 
 function openCorporateModal(id) {

@@ -1128,7 +1128,10 @@ import { endServerSession, getValidAccessToken } from '../utils/clientSession';
     const local = localPhone(phone);
     const col = role === 'driver' ? 'driver_phone' : 'customer_phone';
     const filter = 'or=(' + col + '.eq.' + encodeURIComponent(intl) + ',' + col + '.eq.' + encodeURIComponent(local) + ')';
-    const data = await sbFetch(SB_URL + '/rest/v1/orders?' + filter + '&order=created_at.desc&limit=100');
+    // Same trimmed column set as /api/history/orders.ts's select — this is
+    // only the fallback path for a session without a valid access token.
+    const select = 'select=id,code,status,store_name,items,items_summary,total,created_at';
+    const data = await sbFetch(SB_URL + '/rest/v1/orders?' + select + '&' + filter + '&order=created_at.desc&limit=100');
     return Array.isArray(data) ? data : [];
   }
   async function fetchRides(phone, role) {
@@ -1146,7 +1149,10 @@ import { endServerSession, getValidAccessToken } from '../utils/clientSession';
     const local = localPhone(phone);
     const col = role === 'driver' ? 'driver_phone' : 'customer_phone';
     const filter = 'or=(' + col + '.eq.' + encodeURIComponent(intl) + ',' + col + '.eq.' + encodeURIComponent(local) + ')';
-    const data = await sbFetch(SB_URL + '/rest/v1/rides?' + filter + '&order=created_at.desc&limit=100');
+    // Same trimmed column set as /api/history/rides.ts's select — this is
+    // only the fallback path for a session without a valid access token.
+    const select = 'select=id,status,from_area,to_area,fare,distance_km,eta_minutes,created_at,accepted_at,driver_name';
+    const data = await sbFetch(SB_URL + '/rest/v1/rides?' + select + '&' + filter + '&order=created_at.desc&limit=100');
     return Array.isArray(data) ? data : [];
   }
   function localPhone(phone) {

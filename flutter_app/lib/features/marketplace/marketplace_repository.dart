@@ -7,8 +7,14 @@ import 'marketplace_models.dart';
 /// trust model as `stores`/`products` — public listings, no PII beyond a
 /// contact phone the seller chose to publish).
 class MarketplaceRepository {
+  // Trimmed to exactly the columns MarketItem.fromRow reads
+  // (marketplace_models.dart) — skips reports_count/updated_at, which
+  // this app never uses.
+  static const _itemCols =
+      'id,seller_phone,seller_type,title,description,category,condition,price,quantity,city,area,images,contact_phone,whatsapp,status,views,created_at,lat,lng';
+
   Future<List<MarketItem>> fetchItems({String? category, String? search}) async {
-    var query = sb.from('marketplace_items').select().eq('status', 'active');
+    var query = sb.from('marketplace_items').select(_itemCols).eq('status', 'active');
     if (category != null && category != 'all') query = query.eq('category', category);
     final rows = await query.order('created_at', ascending: false).limit(200);
     var items = (rows as List).map((r) => MarketItem.fromRow(r as Map<String, dynamic>)).toList();
@@ -20,7 +26,7 @@ class MarketplaceRepository {
   }
 
   Future<MarketItem?> fetchItem(String id) async {
-    final rows = await sb.from('marketplace_items').select().eq('id', id).limit(1);
+    final rows = await sb.from('marketplace_items').select(_itemCols).eq('id', id).limit(1);
     if ((rows as List).isEmpty) return null;
     return MarketItem.fromRow(rows.first as Map<String, dynamic>);
   }

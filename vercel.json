@@ -9,6 +9,12 @@
         { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
         { "key": "Permissions-Policy", "value": "geolocation=(self), camera=(), microphone=()" }
       ]
+    },
+    {
+      "source": "/(favicon.ico|icon.svg|icon-192.png|icon-512.png|icon-maskable-512.png|apple-touch-icon.png|brand-mark.png|site.webmanifest|images/(.*)|fonts/(.*))",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800" }
+      ]
     }
   ]
 }
