@@ -23,6 +23,21 @@ class RideRepository {
     }
   }
 
+  /// Fallback-of-a-fallback ETA (db/security-197/198): only consulted when
+  /// the Directions API call already failed. Returns null if Postgres says
+  /// there isn't enough recent completed-ride history to trust a real
+  /// average yet (or on any network/RPC failure) — the caller keeps using
+  /// fare_calculator's flat straightKm x roadFactor / 40 km/h constant in
+  /// that case, exactly as before this existed.
+  Future<int?> estimateHistoricalEtaMinutes(double distanceKm) async {
+    try {
+      final result = await sb.rpc('estimate_eta_minutes', params: {'p_distance_km': distanceKm});
+      return (result as num?)?.toInt();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Late-arrival/late-boarding penalty rows for a ride (db/security-63,
   /// security-64) — 'penalty' wallet_transactions with reference_id set
   /// to the ride id. Distinguishing driver-late vs. customer-late is just

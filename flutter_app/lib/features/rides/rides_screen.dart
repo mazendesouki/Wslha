@@ -99,6 +99,11 @@ class _RidesScreenState extends State<RidesScreen> {
   RoadRoute? _routedRoute;
   String? _routeFetchedFor;
   int? _availableDrivers;
+  // Only ever populated when the Directions API call above fails (see
+  // _maybeRefreshRoute) — db/security-197/198's real-average-speed
+  // fallback, one layer better than fare_calculator's flat constant.
+  int? _historicalEta;
+  String? _historicalEtaFetchedFor;
 
   /// Every leg's PlaceResult in order, stopping at the first unfilled one —
   /// so a driver can fill stop 1 and leave stop 2/3 empty without breaking
@@ -164,7 +169,11 @@ class _RidesScreenState extends State<RidesScreen> {
           );
   }
 
-  int get _eta => _routedRoute?.minutes ?? (_straightKm > 0 ? fare_calc.etaMinutes(_straightKm) : 0);
+  // Three layers, best first: real routed Directions-API minutes, then the
+  // historical-average fallback (only ever non-null when the API call
+  // failed — see _maybeRefreshRoute), then fare_calculator's flat constant.
+  int get _eta =>
+      _routedRoute?.minutes ?? _historicalEta ?? (_straightKm > 0 ? fare_calc.etaMinutes(_straightKm) : 0);
 
   /// Fetches the real road route once per distinct set of filled points —
   /// same debounce-by-key pattern as _maybeRefreshSurge. Clears the previous
@@ -180,6 +189,24 @@ class _RidesScreenState extends State<RidesScreen> {
     _directionsService.fetchRoadRoute(points).then((route) {
       if (!mounted || _routeFetchedFor != key) return;
       setState(() => _routedRoute = route);
+      if (route == null) _maybeRefreshHistoricalEta(key);
+    });
+  }
+
+  /// Only called when the Directions API route fetch above has already
+  /// failed for this exact point set — asks Postgres for a real-average-
+  /// speed ETA instead of jumping straight to the flat constant. Silently
+  /// does nothing (keeps the flat constant) on any failure or insufficient
+  /// historical data, same fire-and-forget shape as _maybeRefreshRoute.
+  void _maybeRefreshHistoricalEta(String key) {
+    if (_historicalEtaFetchedFor == key) return;
+    _historicalEtaFetchedFor = key;
+    _historicalEta = null;
+    final km = _straightKm * fare_calc.roadFactor;
+    if (km <= 0) return;
+    _rideRepo.estimateHistoricalEtaMinutes(km).then((eta) {
+      if (!mounted || _historicalEtaFetchedFor != key || eta == null) return;
+      setState(() => _historicalEta = eta);
     });
   }
 
