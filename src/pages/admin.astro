@@ -3040,9 +3040,14 @@ async function loadDeepAnalytics() {
   if (!pass) return;
   btn.disabled = true; btn.textContent = 'جاري التحميل...';
   try {
-    const [data, quality] = await Promise.all([
+    const [data, quality, demand] = await Promise.all([
       sbRpcJson('admin_analytics_overview', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_days: days }),
       sbRpcJson('admin_service_quality_overview', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_days: days }).catch(() => null),
+      // Demand Prediction (security-214) is deliberately NOT tied to the
+      // 7/30/90-day dropdown above — it needs a long enough window to
+      // show a real hour-of-day pattern (its own 180-day default), not
+      // the short recent-trend window the other two calls use.
+      sbRpcJson('admin_demand_heatmap', { p_admin_phone: ADMIN.phone, p_admin_password: pass }).catch(() => null),
     ]);
     if (!data) {
       clearAdminPass();
@@ -3131,7 +3136,8 @@ async function loadDeepAnalytics() {
           </div>
         </div>
       </div>
-      ${renderServiceQualitySection(quality)}`;
+      ${renderServiceQualitySection(quality)}
+      ${renderDemandHeatmapSection(demand)}`;
 
     renderLineChart('deep-revenue-chart', 'deep-revenue-tooltip', revenueByBucket, trendLabels, { color: '#0E4B49', suffix: ' ج.م' });
     renderBarChart('deep-bookings-chart', 'deep-bookings-tooltip', bookingsByBucket, trendLabels, { color: '#2563EB', unit: 'حجز' });
@@ -3189,6 +3195,35 @@ function renderServiceQualitySection(quality) {
           <div style="font-size:.8rem;font-weight:700;color:#1E293B;margin-bottom:.5rem">🧍 توزيع مخاطر العملاء (إلغاء بعد قبول السائق)</div>
           ${riskDistBar(quality.customer_risk_distribution)}
         </div>
+      </div>
+    </div>`;
+}
+
+// Demand Prediction (security-214) — hour-of-day heatmap, deliberately
+// NOT tied to the 7/30/90-day dropdown (see the call site comment).
+// `demand` can be null (RPC failed, or not deployed yet).
+function renderDemandHeatmapSection(demand) {
+  if (!demand || !Array.isArray(demand.hours) || !demand.hours.length) return '';
+  const levelColor = { none: '#F1F5F9', low: '#BFDBFE', medium: '#60A5FA', high: '#1D4ED8' };
+  const peakLabel = demand.peak_hour != null
+    ? `أكتر ساعة طلبًا: ${String(demand.peak_hour).padStart(2, '0')}:00`
+    : 'لا توجد بيانات كافية بعد';
+  const maxTotal = Math.max(1, ...demand.hours.map(h => h.total || 0));
+  return `
+    <div style="margin-top:1.5rem;border-top:1px solid var(--bdr);padding-top:1.25rem">
+      <div style="font-size:.9rem;font-weight:900;color:#1E293B;margin-bottom:.3rem">🔮 توقع الطلب (Demand Prediction)</div>
+      <div style="font-size:.78rem;color:#64748B;margin-bottom:.9rem">
+        ${peakLabel} — آخر ${demand.days} يوم، إجمالي ${demand.sample_size} رحلة/طلب مكتمل
+        ${demand.sample_size < 50 ? ' <span style="color:#D97706;font-weight:700">(عينة صغيرة — النتيجة إرشادية فقط)</span>' : ''}
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:2px;height:60px">
+        ${demand.hours.map(h => `
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px" title="${String(h.hour).padStart(2,'0')}:00 — ${h.total} رحلة/طلب">
+            <div style="width:100%;height:${Math.max(3, Math.round((h.total || 0) / maxTotal * 56))}px;background:${levelColor[h.level] || '#F1F5F9'};border-radius:3px"></div>
+          </div>`).join('')}
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:.3rem;font-size:.62rem;color:#94A3B8">
+        <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span>
       </div>
     </div>`;
 }
