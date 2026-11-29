@@ -700,24 +700,54 @@ class _AirportScreenState extends State<AirportScreen> {
               const SizedBox(height: 12),
             ],
             _sectionCard([
-              AddressField(
-                label: _direction == 'departure' ? context.tr('airport_origin_label_departure') : context.tr('airport_origin_label_arrival'),
-                hint: context.tr('airport_origin_hint'),
-                showLocationButton: true,
-                prefixIcon: Icons.trip_origin,
-                initialValue: widget.initialFrom,
-                onSelected: (r) => setState(() => _from = r),
-              ),
-              const SizedBox(height: 12),
-              AddressField(
-                label: _direction == 'departure' ? context.tr('airport_airport_label_departure') : context.tr('airport_airport_label_arrival'),
-                hint: context.tr('airport_airport_hint'),
-                placesTypes: 'airport',
-                confirmOnMap: false,
-                prefixIcon: Icons.flight_takeoff,
-                initialValue: widget.initialAirport,
-                onSelected: (r) => setState(() => _airport = r),
-              ),
+              // Field ORDER follows the real departure→destination flow,
+              // not just the label text: for an arrival ("Return to
+              // Egypt") trip the customer is picked up AT the airport, so
+              // the airport field is shown first (as the starting point)
+              // and the home-address field second (as the destination) —
+              // matching createAirportRide()'s from/to swap for
+              // direction == 'arrival'. _from always holds the customer's
+              // own address and _airport always holds the airport
+              // regardless of this visual order.
+              if (_direction == 'arrival') ...[
+                AddressField(
+                  label: context.tr('airport_airport_label_arrival'),
+                  hint: context.tr('airport_airport_hint'),
+                  placesTypes: 'airport',
+                  confirmOnMap: false,
+                  prefixIcon: Icons.flight_land,
+                  initialValue: widget.initialAirport,
+                  onSelected: (r) => setState(() => _airport = r),
+                ),
+                const SizedBox(height: 12),
+                AddressField(
+                  label: context.tr('airport_origin_label_arrival'),
+                  hint: context.tr('airport_origin_hint'),
+                  showLocationButton: true,
+                  prefixIcon: Icons.trip_origin,
+                  initialValue: widget.initialFrom,
+                  onSelected: (r) => setState(() => _from = r),
+                ),
+              ] else ...[
+                AddressField(
+                  label: context.tr('airport_origin_label_departure'),
+                  hint: context.tr('airport_origin_hint'),
+                  showLocationButton: true,
+                  prefixIcon: Icons.trip_origin,
+                  initialValue: widget.initialFrom,
+                  onSelected: (r) => setState(() => _from = r),
+                ),
+                const SizedBox(height: 12),
+                AddressField(
+                  label: context.tr('airport_airport_label_departure'),
+                  hint: context.tr('airport_airport_hint'),
+                  placesTypes: 'airport',
+                  confirmOnMap: false,
+                  prefixIcon: Icons.flight_takeoff,
+                  initialValue: widget.initialAirport,
+                  onSelected: (r) => setState(() => _airport = r),
+                ),
+              ],
               const SizedBox(height: 12),
               TextField(
                 controller: _addressCtrl,
@@ -896,7 +926,13 @@ class _AirportScreenState extends State<AirportScreen> {
                 Text(context.tr('airport_trip_summary_title'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
                 const SizedBox(height: 3),
                 Text(
-                  '${_from?.name ?? "—"} ← ${_airport?.name ?? "—"}',
+                  // Same from ← to convention used everywhere else (e.g.
+                  // airport_ride_detail_screen.dart) — matches
+                  // createAirportRide()'s actual from/to swap for
+                  // direction == 'arrival', not always _from first.
+                  _direction == 'arrival'
+                      ? '${_airport?.name ?? "—"} ← ${_from?.name ?? "—"}'
+                      : '${_from?.name ?? "—"} ← ${_airport?.name ?? "—"}',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

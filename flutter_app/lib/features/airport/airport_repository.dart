@@ -36,6 +36,24 @@ class AirportRepository {
   /// db/security-32-airport-flight-time.sql) — previously only embedded as
   /// text inside `notes`, which made a countdown/reminder impossible to
   /// rebuild once the booking screen closed.
+  ///
+  /// `fromArea`/`fromLat`/`fromLng` are always the CUSTOMER's address and
+  /// `airportName`/`airportLat`/`airportLng` are always the airport — the
+  /// caller (airport_screen.dart) never has to know which one is the real
+  /// pickup point. This function decides that from `direction`: for a
+  /// 'departure' trip the customer is picked up at home and dropped at
+  /// the airport (rides.from_* = customer, rides.to_* = airport, as
+  /// before); for an 'arrival' trip ("Return to Egypt") the customer is
+  /// physically AT the airport already and needs to be picked up there
+  /// and driven home, so rides.from_*/to_* are swapped. Previously this
+  /// swap never happened — every airport ride, regardless of direction,
+  /// was stored with the customer's address as the pickup and the
+  /// airport as the destination, which is backwards for an arrival trip
+  /// (the driver would be dispatched to the customer's home instead of
+  /// the airport for pickup). Confirmed via a live-data check before
+  /// fixing this: zero 'arrival' rides have ever actually been created
+  /// (only 22 real 'departure' rides exist), so this is a forward-only
+  /// fix — there is no historical arrival-ride data to correct.
   Future<Map<String, dynamic>?> createAirportRide({
     required String customerPhone,
     required String customerName,
@@ -57,15 +75,16 @@ class AirportRepository {
     required String direction,
     required String tripType,
   }) async {
+    final isArrival = direction == 'arrival';
     final row = await sb.from('rides').insert({
       'customer_phone': customerPhone,
       'customer_name': customerName,
-      'from_area': fromArea,
-      'from_lat': fromLat,
-      'from_lng': fromLng,
-      'to_area': airportName,
-      'to_lat': airportLat,
-      'to_lng': airportLng,
+      'from_area': isArrival ? airportName : fromArea,
+      'from_lat': isArrival ? airportLat : fromLat,
+      'from_lng': isArrival ? airportLng : fromLng,
+      'to_area': isArrival ? fromArea : airportName,
+      'to_lat': isArrival ? fromLat : airportLat,
+      'to_lng': isArrival ? fromLng : airportLng,
       'distance_km': distanceKm,
       'fare': fare,
       'eta_minutes': etaMinutes,

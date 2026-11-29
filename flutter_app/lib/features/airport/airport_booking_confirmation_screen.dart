@@ -158,7 +158,15 @@ class _AirportBookingConfirmationScreenState extends State<AirportBookingConfirm
               children: [
                 Text(context.tr('airport_confirm_banner_title'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
                 const SizedBox(height: 10),
-                Text('${widget.fromName} ← ${widget.airportName}', style: const TextStyle(color: Colors.white70, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  // Matches createAirportRide()'s from/to swap for
+                  // direction == 'arrival' — the airport is the real
+                  // starting point on a "Return to Egypt" trip.
+                  widget.direction == 'arrival'
+                      ? '${widget.airportName} ← ${widget.fromName}'
+                      : '${widget.fromName} ← ${widget.airportName}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis,
+                ),
                 const SizedBox(height: 14),
                 _CountdownTile(label: '${context.tr('airport_confirm_time_remaining_prefix')}${widget.direction == 'departure' ? context.tr('airport_confirm_word_departure') : context.tr('airport_confirm_word_arrival')}', value: _fmtDuration(flightRemaining)),
                 const SizedBox(height: 8),
