@@ -203,30 +203,47 @@ class _AirportScreenState extends State<AirportScreen> {
   // the straightKm × roadFactor estimate exactly as before otherwise.
   double get _roadKm => _routedRoute?.km ?? (_straightKm * fare_calc.roadFactor);
 
-  /// Same debounce-by-key pattern as rides_screen.dart's _maybeRefreshRoute.
+  /// Same debounce-by-key pattern as rides_screen.dart's _maybeRefreshRoute
+  /// — but the two points are now passed to the Directions API in the
+  /// actual direction of travel, not always [_from, _airport]. The
+  /// origin/destination order matters to a real routing engine (one-way
+  /// streets, highway on/off-ramp placement, live traffic can genuinely
+  /// differ by direction) — for a departure trip the real drive is
+  /// pickup → airport, but for an arrival ("Return to Egypt") trip it's
+  /// airport → the customer's destination, matching the from/to swap
+  /// createAirportRide() already applies when actually booking. The key
+  /// includes `_direction` so switching direction with the same two
+  /// points still re-fetches instead of reusing a route computed the
+  /// other way around.
   void _maybeRefreshRoute() {
     if (_from == null || _airport == null) return;
-    final key = '${_from!.lat},${_from!.lng}|${_airport!.lat},${_airport!.lng}';
+    final key = '${_from!.lat},${_from!.lng}|${_airport!.lat},${_airport!.lng}|$_direction';
     if (_routeFetchedFor == key) return;
     _routeFetchedFor = key;
     _routedRoute = null;
-    _directionsService.fetchRoadRoute([_from!, _airport!]).then((route) {
+    final points = _direction == 'arrival' ? [_airport!, _from!] : [_from!, _airport!];
+    _directionsService.fetchRoadRoute(points).then((route) {
       if (!mounted || _routeFetchedFor != key) return;
       setState(() => _routedRoute = route);
     });
   }
 
-  // etaMinutes() assumes a flat 40km/h city-traffic average, which is
-  // realistic for a short in-town trip but wildly pessimistic once the
-  // distance is a real highway drive (e.g. Damietta→Cairo was estimating
-  // ~5-6 hours instead of the real ~2h45m). Prefer the known airport's
-  // real, highway-calibrated drive time when the picked airport matches
-  // one in fare.knownAirports; fall back to the straight-line estimate
-  // only for an airport outside that list.
+  // Three layers, best first — same ordering principle as rides_screen
+  // .dart's _eta getter: real live-traffic-aware Directions-API minutes
+  // for the actual direction of travel (_maybeRefreshRoute/_routedRoute)
+  // win whenever they're in; the known airport's curated highway-
+  // calibrated estimate is only a placeholder shown while that live
+  // fetch is still in flight (or if it ever fails) — it predates
+  // _routedRoute's live-traffic awareness and was previously always
+  // preferred over it even once the real fetch had come back, which
+  // meant "estimated time" never actually updated with real conditions
+  // for any of the known airports. etaMinutes()'s flat 40km/h estimate
+  // is the last resort for an airport outside fare.knownAirports before
+  // any route has come back yet.
   int get _driveMinutes {
+    if (_routedRoute != null) return _routedRoute!.minutes;
     final known = fare.matchKnownAirport(_airport?.name);
     if (known != null) return known.driveMinutes;
-    if (_routedRoute != null) return _routedRoute!.minutes;
     return _straightKm > 0 ? fare_calc.etaMinutes(_straightKm) : 0;
   }
 
@@ -331,11 +348,15 @@ class _AirportScreenState extends State<AirportScreen> {
     // not the haversine × roadFactor estimate shown only while it's in
     // flight.
     if (_routedRoute == null) {
-      final route = await _directionsService.fetchRoadRoute([_from!, _airport!]);
+      // Same direction-aware point order as _maybeRefreshRoute — must
+      // match, or the key below would look fetched-for-this-direction
+      // when it was actually computed the other way around.
+      final points = _direction == 'arrival' ? [_airport!, _from!] : [_from!, _airport!];
+      final route = await _directionsService.fetchRoadRoute(points);
       if (mounted && route != null) {
         setState(() {
           _routedRoute = route;
-          _routeFetchedFor = '${_from!.lat},${_from!.lng}|${_airport!.lat},${_airport!.lng}';
+          _routeFetchedFor = '${_from!.lat},${_from!.lng}|${_airport!.lat},${_airport!.lng}|$_direction';
         });
       }
     }
