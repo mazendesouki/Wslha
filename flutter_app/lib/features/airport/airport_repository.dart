@@ -78,6 +78,19 @@ class AirportRepository {
     required DateTime flightTime,
     required String direction,
     required String tripType,
+    // db/security-216 — these 4 were always typed by the customer
+    // (_airlineCtrl/_flightNoCtrl/_terminalCtrl/_flightCountryCtrl) but
+    // previously only got embedded as free-text lines inside `notes`,
+    // mixed in with vehicle choice/companions/bags/pickup-address-detail
+    // lines with no labels — reported (and confirmed against real ride
+    // data) as not reliably/clearly visible to the driver. Now also
+    // saved as their own columns so both driver screens can show a
+    // guaranteed, clearly-labeled flight-details block instead of
+    // depending on splitting/parsing the notes string.
+    String? airlineName,
+    String? flightNumber,
+    String? terminal,
+    String? flightCountry,
   }) async {
     final isArrival = direction == 'arrival';
     final row = await sb.from('rides').insert({
@@ -103,57 +116,59 @@ class AirportRepository {
       'flight_time': flightTime.toUtc().toIso8601String(),
       'airport_direction': direction,
       'airport_trip_type': tripType,
+      if (airlineName != null && airlineName.isNotEmpty) 'airline_name': airlineName,
+      if (flightNumber != null && flightNumber.isNotEmpty) 'flight_number': flightNumber,
+      if (terminal != null && terminal.isNotEmpty) 'terminal': terminal,
+      if (flightCountry != null && flightCountry.isNotEmpty) 'flight_country': flightCountry,
     }).select().single();
     return row;
   }
 
   /// db/security-215 — uploads a photo of the traveler's flight ticket to
   /// the PRIVATE `ride-tickets` bucket (no public URL ever exists for it,
-  /// unlike driver/vehicle photos in the old `documents` bucket) and
-  /// records flight_number/airline_name, both purely optional and both
-  /// only settable by the ride's own customer (set_ride_ticket_attachment
+  /// unlike driver/vehicle photos in the old `documents` bucket). Only
+  /// the ride's own customer can attach one (set_ride_ticket_attachment
   /// checks that server-side). Called only AFTER createAirportRide()
   /// already has a real ride id to attach to — a failure here is
   /// non-fatal to the booking itself (the ride already exists; the
   /// traveler can be told the ticket photo didn't save without needing
   /// to redo the whole booking).
-  Future<bool> attachTicket({
+  ///
+  /// flight_number/airline_name are set directly by createAirportRide()
+  /// now (db/security-216) — this only ever uploads the photo itself,
+  /// never re-sends those two (set_ride_ticket_attachment still accepts
+  /// them for the RPC's own backward compatibility, always null from
+  /// here, which its coalesce-based update treats as "leave unchanged").
+  Future<bool> attachTicketPhoto({
     required String rideId,
     required String customerPhone,
-    Uint8List? ticketPhotoBytes,
+    required Uint8List ticketPhotoBytes,
     String? ticketPhotoExt,
-    String? flightNumber,
-    String? airlineName,
   }) async {
-    String? path;
-    if (ticketPhotoBytes != null && ticketPhotoBytes.isNotEmpty) {
-      final converted = await toWebpForUpload(ticketPhotoBytes, ticketPhotoExt ?? 'jpg');
-      final candidatePath = 'rides/$rideId/ticket-${DateTime.now().millisecondsSinceEpoch}.${converted.fileExt}';
-      try {
-        final uploadRes = await http.post(
-          Uri.parse('$supabaseUrl/storage/v1/object/ride-tickets/$candidatePath'),
-          headers: {
-            'apikey': supabaseAnonKey,
-            'Authorization': 'Bearer $supabaseAnonKey',
-            'Content-Type': 'image/${converted.fileExt}',
-          },
-          body: converted.bytes,
-        ).timeout(const Duration(seconds: 20));
-        if (uploadRes.statusCode == 200 || uploadRes.statusCode == 201) path = candidatePath;
-      } catch (_) {
-        // Upload failed — still try to save flightNumber/airlineName below
-        // if either was given; a missing photo shouldn't lose those too.
-      }
+    final converted = await toWebpForUpload(ticketPhotoBytes, ticketPhotoExt ?? 'jpg');
+    final path = 'rides/$rideId/ticket-${DateTime.now().millisecondsSinceEpoch}.${converted.fileExt}';
+    try {
+      final uploadRes = await http.post(
+        Uri.parse('$supabaseUrl/storage/v1/object/ride-tickets/$path'),
+        headers: {
+          'apikey': supabaseAnonKey,
+          'Authorization': 'Bearer $supabaseAnonKey',
+          'Content-Type': 'image/${converted.fileExt}',
+        },
+        body: converted.bytes,
+      ).timeout(const Duration(seconds: 20));
+      if (uploadRes.statusCode != 200 && uploadRes.statusCode != 201) return false;
+    } catch (_) {
+      return false;
     }
-    if (path == null && flightNumber == null && airlineName == null) return true; // nothing to save
 
     try {
       final result = await sb.rpc('set_ride_ticket_attachment', params: {
         'p_ride_id': rideId,
         'p_customer_phone': customerPhone,
         'p_ticket_attachment_path': path,
-        'p_flight_number': flightNumber,
-        'p_airline_name': airlineName,
+        'p_flight_number': null,
+        'p_airline_name': null,
       });
       return result == true;
     } catch (_) {

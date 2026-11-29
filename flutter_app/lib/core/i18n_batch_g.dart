@@ -74,6 +74,7 @@ const Map<String, Map<String, String>> batchGStrings = {
   'airport_ride_detail_section_passenger': {'ar': '👤 بيانات المسافر', 'en': '👤 Passenger details'},
   'airport_ride_detail_section_distance': {'ar': '📍 بيانات المسافة', 'en': '📍 Distance details'},
   'airport_ride_detail_section_datetime': {'ar': '🕐 المواعيد والتواريخ', 'en': '🕐 Dates & times'},
+  'airport_ride_detail_section_flight_info': {'ar': '✈️ تفاصيل الرحلة الجوية', 'en': '✈️ Flight details'},
   'airport_ride_detail_section_vehicle': {'ar': '🚗 السيارة والخدمة المطلوبة', 'en': '🚗 Requested vehicle & service'},
   'airport_ride_detail_section_extra': {'ar': '📋 تفاصيل إضافية', 'en': '📋 Additional details'},
   'airport_ride_detail_section_price': {'ar': '💳 تفاصيل السعر', 'en': '💳 Price details'},

@@ -139,6 +139,24 @@ class _AirportRideDetailScreenState extends State<AirportRideDetailScreen> {
             _sectionCard(context.tr('airport_ride_detail_section_datetime'), [
               _row(direction == 'departure' ? context.tr('airport_ride_detail_row_departure_time') : context.tr('airport_ride_detail_row_arrival_time'), arDateTime(flightTime), bold: true),
             ]),
+          // db/security-216 — a guaranteed, clearly-labeled block for
+          // these 4 fields (previously only embedded as unlabeled lines
+          // inside `notes`, mixed with vehicle/companions/bags/address
+          // lines — reported, and confirmed against real ride data, as
+          // not reliably visible to the driver this way).
+          if (ride['airline_name'] != null || ride['flight_number'] != null || ride['terminal'] != null || ride['flight_country'] != null) ...[
+            const SizedBox(height: 12),
+            _sectionCard(context.tr('airport_ride_detail_section_flight_info'), [
+              if (ride['airline_name'] != null) _row(context.tr('airport_airline_label'), '${ride['airline_name']}'),
+              if (ride['flight_number'] != null) _row(context.tr('airport_flight_no_label'), '${ride['flight_number']}'),
+              if (ride['terminal'] != null) _row(context.tr('airport_terminal_label'), '${ride['terminal']}'),
+              if (ride['flight_country'] != null)
+                _row(
+                  direction == 'departure' ? context.tr('airport_country_label_departure') : context.tr('airport_country_label_arrival'),
+                  '${ride['flight_country']}',
+                ),
+            ]),
+          ],
           const SizedBox(height: 12),
           _sectionCard(context.tr('airport_ride_detail_section_vehicle'), [
             if (category != null) _row(context.tr('airport_ride_detail_row_vehicle_type'), categoryLabels[category] ?? category),

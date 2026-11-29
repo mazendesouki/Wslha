@@ -428,6 +428,13 @@ class _AirportScreenState extends State<AirportScreen> {
         flightTime: _flightTime!,
         direction: _direction,
         tripType: _tripType,
+        // db/security-216 — saved directly now, not only embedded in
+        // `notes`, so the driver gets a guaranteed labeled flight-details
+        // block instead of depending on parsing that string.
+        airlineName: _airlineCtrl.text.trim(),
+        flightNumber: _flightNoCtrl.text.trim(),
+        terminal: _terminalCtrl.text.trim(),
+        flightCountry: _flightCountryCtrl.text.trim(),
       );
 
       if (!mounted) return;
@@ -440,17 +447,15 @@ class _AirportScreenState extends State<AirportScreen> {
       }
 
       // db/security-215 — best-effort, after the booking itself already
-      // succeeded: the ride is the important part, a failed ticket
+      // succeeded: the ride is the important part, a failed ticket photo
       // upload here is told to no one and never blocks the confirmation
       // screen from opening.
-      if (_ticketPhotoBytes != null || _flightNoCtrl.text.trim().isNotEmpty || _airlineCtrl.text.trim().isNotEmpty) {
-        unawaited(_repo.attachTicket(
+      if (_ticketPhotoBytes != null) {
+        unawaited(_repo.attachTicketPhoto(
           rideId: ride['id'].toString(),
           customerPhone: phone,
-          ticketPhotoBytes: _ticketPhotoBytes,
+          ticketPhotoBytes: _ticketPhotoBytes!,
           ticketPhotoExt: _ticketPhotoExt,
-          flightNumber: _flightNoCtrl.text.trim().isEmpty ? null : _flightNoCtrl.text.trim(),
-          airlineName: _airlineCtrl.text.trim().isEmpty ? null : _airlineCtrl.text.trim(),
         ));
       }
 

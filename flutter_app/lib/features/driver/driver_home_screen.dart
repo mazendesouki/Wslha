@@ -1852,6 +1852,32 @@ class _AirportDetailsCard extends StatelessWidget {
               ),
             ),
           ],
+          // db/security-216 — guaranteed, clearly-labeled flight-details
+          // block, read straight from their own columns instead of
+          // depending on splitting/parsing `notes` (which mixes these in
+          // unlabeled with vehicle/companions/bags/address lines below) —
+          // reported, and confirmed against real ride data, as not
+          // reliably visible to the driver before this.
+          if (data['airline_name'] != null || data['flight_number'] != null || data['terminal'] != null || data['flight_country'] != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: context.mutedSurface, borderRadius: BorderRadius.circular(8)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (data['airline_name'] != null) Text('✈️ ${context.tr('airport_airline_label')}: ${data['airline_name']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  if (data['flight_number'] != null) Text('🎫 ${context.tr('airport_flight_no_label')}: ${data['flight_number']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  if (data['terminal'] != null) Text('🏁 ${context.tr('airport_terminal_label')}: ${data['terminal']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  if (data['flight_country'] != null)
+                    Text(
+                      '🌍 ${direction == "departure" ? context.tr('airport_country_label_departure') : context.tr('airport_country_label_arrival')}: ${data['flight_country']}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           ...lines.map((l) => Padding(
                 padding: const EdgeInsets.only(bottom: 4),
