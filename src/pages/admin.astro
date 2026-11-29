@@ -3738,10 +3738,11 @@ async function openUserProfile(phone) {
     ordersArr.slice(0,15).forEach(o => activityRows.push({ type:'🛍️ طلب', detail:`#${o.code||'—'}`, amount:o.total, status:o.status, date:o.created_at }));
 
   } else if (acc.role === 'customer') {
-    const [orders, rides, ratings] = await Promise.all([
+    const [orders, rides, ratings, risk] = await Promise.all([
       sbGet(`orders?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=code,total,status,created_at&order=created_at.desc&limit=200`),
       sbGet(`rides?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=from_area,to_area,fare,status,created_at&order=created_at.desc&limit=200`),
       sbGet(`ratings?${phoneOrFilter(acc.phone,'customer_phone')}&rated_by=eq.customer&rating=not.is.null&select=rating,comment,created_at&order=created_at.desc&limit=30`),
+      sbRpcJson('customer_cancellation_risk', { p_customer_phone: acc.phone }).catch(() => null),
     ]);
     const ordersArr = orders || [], ridesArr = rides || [];
     const spend =
@@ -3753,6 +3754,14 @@ async function openUserProfile(phone) {
       kpiTile('orange', '💸', fmt(Math.round(spend)) + ' ج.م', 'إجمالي الإنفاق'),
       kpiTile('blue', '💳', fmt(balance) + ' ج.م', 'رصيد المحفظة'),
     );
+    // Cancellation Intelligence (security-206) — post-acceptance ride
+    // cancellation rate; reason !== 'ok' means too few accepted rides in
+    // the lookback window to mean anything, so the tile is omitted.
+    if (risk && risk.reason === 'ok') {
+      const riskLabel = { high: '🔴 مرتفع', medium: '🟡 متوسط', low: '🟢 منخفض' }[risk.risk_level] || '—';
+      const riskCls = { high: 'red', medium: 'orange', low: 'green' }[risk.risk_level] || 'blue';
+      kpis.push(kpiTile(riskCls, '🚫', riskLabel, `نسبة الإلغاء بعد قبول السائق ${risk.cancel_rate}% (${risk.sample_count} رحلة)`));
+    }
     const rs = ratings || [];
     ratingsBox.innerHTML = rs.length ? `
       <div style="color:#64748B;font-size:.85rem;margin-bottom:1rem">قيّم ${rs.length} سائقاً حتى الآن</div>
