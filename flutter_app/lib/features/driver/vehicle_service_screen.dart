@@ -375,39 +375,71 @@ class _MaintenanceDueCard extends StatelessWidget {
         if (a.importance != b.importance) return a.importance == 'critical' ? -1 : 1;
         return 0;
       });
-    if (due.isEmpty) return const SizedBox.shrink();
+    // db/security-210 — predictive maintenance: 'ok' items with a near
+    // enough forecast (<=30 days) get an early-warning chip, separate
+    // from the urgent due/overdue row above. Only populated when the
+    // driver has enough reliable odometer history to estimate a daily
+    // rate — see MaintenanceDueStatus.predictedDaysUntilDue doc comment.
+    final upcoming = items.where((i) => i.status == 'ok' && (i.predictedDaysUntilDue ?? 999) <= 30).toList()
+      ..sort((a, b) => (a.predictedDaysUntilDue ?? 0).compareTo(b.predictedDaysUntilDue ?? 0));
+    if (due.isEmpty && upcoming.isEmpty) return const SizedBox.shrink();
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: AppColors.error.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+        color: due.isNotEmpty ? AppColors.error.withValues(alpha: 0.08) : const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('🛠️ صيانة مطلوبة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final i in due)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: i.status == 'overdue' ? AppColors.error.withValues(alpha: 0.15) : const Color(0xFFFFEDD5),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '${i.status == 'overdue' ? '⛔' : '⏰'} ${i.labelAr}${i.importance == 'critical' ? ' ‼️' : ''}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: i.status == 'overdue' ? AppColors.error : const Color(0xFFB45309),
+          if (due.isNotEmpty) ...[
+            const Text('🛠️ صيانة مطلوبة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final i in due)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: i.status == 'overdue' ? AppColors.error.withValues(alpha: 0.15) : const Color(0xFFFFEDD5),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${i.status == 'overdue' ? '⛔' : '⏰'} ${i.labelAr}${i.importance == 'critical' ? ' ‼️' : ''}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: i.status == 'overdue' ? AppColors.error : const Color(0xFFB45309),
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
+          ],
+          if (upcoming.isNotEmpty) ...[
+            if (due.isNotEmpty) const SizedBox(height: 10),
+            const Text('🔮 متوقع قريبًا', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF1D4ED8))),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final i in upcoming)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(color: const Color(0xFFDBEAFE), borderRadius: BorderRadius.circular(999)),
+                    child: Text(
+                      '📅 ${i.labelAr} — خلال ~${i.predictedDaysUntilDue!.round()} يوم',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

@@ -128,6 +128,12 @@ class MaintenanceDueStatus {
   final double? intervalKm;
   final double? kmSince;
   final String status; // 'overdue' | 'due_soon' | 'ok' | 'never_done'
+  // db/security-210 — null unless status == 'ok' and the driver has
+  // enough reliable odometer history (driver_daily_km_rate reason ==
+  // 'ok') to estimate a daily driving rate; a driver with too little or
+  // too unreliable history (e.g. non-monotonic/backlog entries) simply
+  // gets no prediction rather than a fabricated one.
+  final double? predictedDaysUntilDue;
 
   MaintenanceDueStatus({
     required this.itemKey,
@@ -136,6 +142,7 @@ class MaintenanceDueStatus {
     this.intervalKm,
     this.kmSince,
     required this.status,
+    this.predictedDaysUntilDue,
   });
 
   factory MaintenanceDueStatus.fromRow(Map<String, dynamic> r) => MaintenanceDueStatus(
@@ -145,6 +152,7 @@ class MaintenanceDueStatus {
         intervalKm: (r['interval_km'] as num?)?.toDouble(),
         kmSince: (r['km_since'] as num?)?.toDouble(),
         status: r['status'] as String,
+        predictedDaysUntilDue: (r['predicted_days_until_due'] as num?)?.toDouble(),
       );
 }
 
@@ -299,7 +307,7 @@ class VehicleServiceRepository {
 
   Future<List<MaintenanceDueStatus>> getMaintenanceDueStatus(String driverPhone) async {
     try {
-      final rows = await sb.rpc('get_maintenance_due_status', params: {'p_driver_phone': driverPhone});
+      final rows = await sb.rpc('get_maintenance_predictive_status', params: {'p_driver_phone': driverPhone});
       return (rows as List).map((r) => MaintenanceDueStatus.fromRow(r as Map<String, dynamic>)).toList();
     } catch (_) {
       return [];
