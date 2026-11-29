@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../core/i18n.dart';
 import '../../core/service_controls.dart';
+import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
+import '../orders/orders_repository.dart';
 import 'store_detail_screen.dart';
 import 'stores_models.dart';
 import 'stores_repository.dart';
@@ -18,6 +20,7 @@ class StoresListScreen extends StatefulWidget {
 
 class _StoresListScreenState extends State<StoresListScreen> {
   final _repo = StoresRepository();
+  final _ordersRepo = OrdersRepository();
   List<StoreRow>? _stores;
   bool _loading = true;
   String? _error;
@@ -44,9 +47,10 @@ class _StoresListScreenState extends State<StoresListScreen> {
     }
     try {
       final stores = await _repo.fetchStores();
+      final orderCounts = await _fetchOrderCounts();
       if (!mounted) return;
       setState(() {
-        _stores = stores;
+        _stores = _rankedByOrderHistory(stores, orderCounts);
         _loading = false;
       });
     } catch (e) {
@@ -56,6 +60,44 @@ class _StoresListScreenState extends State<StoresListScreen> {
         _loading = false;
       });
     }
+  }
+
+  /// store_id -> this customer's own completed-or-active order count —
+  /// used only to rank the directory below, never shown or sent anywhere
+  /// else. Returns {} (directory stays in its normal alphabetical order)
+  /// for a guest session or on any fetch failure; a logged-in customer
+  /// with no order history yet also naturally gets {} here, same result.
+  Future<Map<String, int>> _fetchOrderCounts() async {
+    try {
+      final session = await SessionStore.load();
+      if (session == null) return const {};
+      final history = await _ordersRepo.fetchHistory(session.phone);
+      final counts = <String, int>{};
+      for (final item in history) {
+        if (item.kind != 'order' || item.storeId == null) continue;
+        counts[item.storeId!] = (counts[item.storeId!] ?? 0) + 1;
+      }
+      return counts;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Puts stores this customer has actually ordered from before ahead of
+  /// ones they haven't — more past orders first, ties broken by name so
+  /// the result stays deterministic (Dart's List.sort isn't guaranteed
+  /// stable). A store with zero orders keeps its normal alphabetical
+  /// position relative to other zero-order stores. Every store stays
+  /// visible either way — this only ever reorders, never filters.
+  List<StoreRow> _rankedByOrderHistory(List<StoreRow> stores, Map<String, int> orderCounts) {
+    if (orderCounts.isEmpty) return stores;
+    final ranked = [...stores];
+    ranked.sort((a, b) {
+      final countCmp = (orderCounts[b.id] ?? 0).compareTo(orderCounts[a.id] ?? 0);
+      if (countCmp != 0) return countCmp;
+      return a.name.compareTo(b.name);
+    });
+    return ranked;
   }
 
   @override
