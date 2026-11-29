@@ -34,12 +34,20 @@ export const GET: APIRoute = async ({ request }) => {
   const filter =
     `or=(customer_phone.eq.${encodeURIComponent(intl)},customer_phone.eq.${encodeURIComponent(local)},` +
     `driver_phone.eq.${encodeURIComponent(intl)},driver_phone.eq.${encodeURIComponent(local)})`;
-  // Trimmed to the columns profile.astro's order history/stats actually
-  // read (buildOrderCard/renderStatisticsTab) — orders has ~39 columns
-  // total, most of them (lat/lng, OTP, internal timestamps, etc.) never
-  // reach this view.
-  const SELECT = 'id,code,status,store_name,items,items_summary,total,created_at';
-  const res = await fetch(`${SB_URL}/rest/v1/orders?select=${SELECT}&${filter}&order=created_at.desc&limit=100`, {
+  // NOT select-trimmed, deliberately: this one endpoint is shared by far
+  // more consumers than it first looked — profile.astro's order history/
+  // stats, driver-dashboard.astro's restoreActiveRide()/showActiveOrder()
+  // (customer_name, area, address, delivery_fee, store_lat/lng,
+  // customer_phone, picked_up_at, ...), and the Flutter app's
+  // OrdersRepository (store_id for "اطلب تاني", customer_phone/driver_phone
+  // for _findActiveOrderViaToken). A prior pass trimmed this to only
+  // profile.astro's needs and silently broke every one of the others —
+  // each missing field just came back undefined, no error, so the
+  // breakage wasn't visible until traced consumer-by-consumer. Hand-
+  // maintaining a precise column list across 4 call sites in 2 codebases
+  // is too fragile to be worth the bandwidth saving here; this route stays
+  // select=* while the actually-single-consumer trims elsewhere stand.
+  const res = await fetch(`${SB_URL}/rest/v1/orders?select=*&${filter}&order=created_at.desc&limit=100`, {
     headers: { apikey: SB_ANON_KEY, Authorization: `Bearer ${SB_ANON_KEY}` },
   });
   if (!res.ok) {
