@@ -38,6 +38,7 @@ class _WalletScreenState extends State<WalletScreen> {
   double _balance = 0;
   List<Map<String, dynamic>> _transactions = [];
   int _loyaltyPoints = 0;
+  String _loyaltyTier = 'bronze'; // db/security-212
   bool _loading = true;
   String? _error;
 
@@ -62,6 +63,7 @@ class _WalletScreenState extends State<WalletScreen> {
         _walletRepo.getBalance(session.phone),
         _walletRepo.getTransactions(session.phone),
         if (FeatureFlags.loyaltyEnabled) _walletRepo.getLoyaltyPoints(session.phone),
+        if (FeatureFlags.loyaltyEnabled) _walletRepo.getLoyaltyTier(session.phone),
       ]);
       if (!mounted) return;
       setState(() {
@@ -69,6 +71,7 @@ class _WalletScreenState extends State<WalletScreen> {
         _balance = results[0] as double;
         _transactions = results[1] as List<Map<String, dynamic>>;
         _loyaltyPoints = results.length > 2 ? results[2] as int : 0;
+        _loyaltyTier = results.length > 3 ? results[3] as String : 'bronze';
         _loading = false;
       });
     } catch (e) {
@@ -511,13 +514,25 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Text('⭐', style: TextStyle(fontSize: 26)),
+                    Text(
+                      const {'bronze': '🥉', 'silver': '🥈', 'gold': '🥇', 'platinum': '💎'}[_loyaltyTier] ?? '⭐',
+                      style: const TextStyle(fontSize: 26),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(context.tr('wallet_loyalty_title'), style: const TextStyle(fontSize: 12, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
+                          Row(
+                            children: [
+                              Text(context.tr('wallet_loyalty_title'), style: const TextStyle(fontSize: 12, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
+                              const SizedBox(width: 6),
+                              Text(
+                                context.tr('wallet_loyalty_tier_$_loyaltyTier'),
+                                style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
                           Text(
                             '$_loyaltyPoints ${context.tr('wallet_loyalty_points_unit')}',
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.primaryDark),

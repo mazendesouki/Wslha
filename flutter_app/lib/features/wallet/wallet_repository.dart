@@ -79,6 +79,18 @@ class WalletRepository {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  /// db/security-212 — tier is based on LIFETIME points earned, not the
+  /// current redeemable balance, so redeeming never demotes a customer.
+  /// Display/recognition only: never touches earn or redeem rates.
+  /// Returns 'bronze' (the safe default) on any failure.
+  Future<String> getLoyaltyTier(String phone) async {
+    try {
+      final result = await sb.rpc('customer_loyalty_tier', params: {'p_customer_phone': phone});
+      if (result is Map && result['tier'] is String) return result['tier'] as String;
+    } catch (_) {}
+    return 'bronze';
+  }
+
   /// Returns the EGP amount credited to the wallet. Throws with the raw
   /// RPC exception text on failure (below_minimum/insufficient_points) —
   /// see loyaltyErrorMessage for the mapped Arabic messages.

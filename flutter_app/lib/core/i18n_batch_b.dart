@@ -207,6 +207,11 @@ const Map<String, Map<String, String>> batchBStrings = {
   'driver_profile_ratings_title': {'ar': '🌟 تقييمات العملاء', 'en': '🌟 Customer ratings'},
   'driver_profile_performance_score_title': {'ar': 'درجة الأداء', 'en': 'Performance score'},
   'driver_profile_performance_score_subtitle': {'ar': 'من 100، بناءً على تقييمات آخر 6 شهور', 'en': 'out of 100, based on the last 6 months of ratings'},
+  // db/security-212 — customer loyalty tiers (display/recognition only).
+  'wallet_loyalty_tier_bronze': {'ar': '🥉 برونزي', 'en': '🥉 Bronze'},
+  'wallet_loyalty_tier_silver': {'ar': '🥈 فضي', 'en': '🥈 Silver'},
+  'wallet_loyalty_tier_gold': {'ar': '🥇 ذهبي', 'en': '🥇 Gold'},
+  'wallet_loyalty_tier_platinum': {'ar': '💎 بلاتيني', 'en': '💎 Platinum'},
   'driver_profile_ratings_count_label': {'ar': 'تقييم من العملاء', 'en': 'ratings from customers'},
   'driver_profile_ratings_empty': {
     'ar': 'لسه مفيش تقييمات — هتظهر هنا أول ما عميل يقيّمك بعد رحلة',
