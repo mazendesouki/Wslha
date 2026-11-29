@@ -6,6 +6,15 @@
 //
 // لو السيرفر ده واقف أو مفيش سائقين قريبين، شاشة السائق (driver-dashboard)
 // عندها fallback بثّي قديم بيشتغل تلقائياً بعد مهلة — النظام مايقفش.
+//
+// db/security-211: اختيار السائق نفسه بقى عن طريق dispatch_find_and_offer()
+// في Postgres (نفس الدالة اللي بتستخدمها الـ triggers/cron جوه Supabase)
+// بدل ما السيرفر ده يحسب أقرب سائق بنفسه بمنطق مستقل — كان فيه فعليًا
+// محركين توزيع شغالين في نفس الوقت على نفس الرحلة/الطلب، وده كان بيلغّي
+// أثر تقييم جودة السائق (driver_performance_score، security-202) كل ما
+// محرك الـ Node ده يكسب السباق بمنطقه الأبسط (أقرب مسافة بس). دور
+// السيرفر ده دلوقتي: نفس حلقة المحاولات (يعرض، يستنى، لو مرفوض/معدّاش
+// يجرّب التالي) لكن الاختيار نفسه موحّد في مصدر واحد بس.
 import express from 'express';
 import { createClient } from '@supabase/supabase-js';
 
@@ -22,7 +31,6 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
 
 const OFFER_TIMEOUT_MS  = 30_000; // driver has 30s to respond to an offer
 const POLL_MS           = 2_000;  // how often we check whether an offer was answered
-const DRIVER_FRESH_MS   = 3 * 60 * 1000; // ignore GPS pings older than this (driver likely disconnected)
 const SWEEP_INTERVAL_MS = 15_000; // periodic catch-up sweep (covers missed realtime events / restarts)
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
@@ -30,48 +38,6 @@ const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: fal
 // target keys ("ride:123") currently being dispatched — prevents double-dispatch
 // from an overlapping realtime event + sweep tick.
 const inFlight = new Set();
-
-function haversineKm(lat1, lng1, lat2, lng2) {
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-async function nearestAvailableDrivers(lat, lng) {
-  if (typeof lat !== 'number' || typeof lng !== 'number') return [];
-  const since = new Date(Date.now() - DRIVER_FRESH_MS).toISOString();
-  const { data, error } = await db
-    .from('driver_locations')
-    .select('driver_phone, driver_name, lat, lng')
-    .eq('is_online', true)
-    .is('ride_id', null)
-    .is('current_order_id', null)
-    .gte('updated_at', since);
-  if (error || !data) return [];
-  return data
-    .filter(d => typeof d.lat === 'number' && typeof d.lng === 'number')
-    .map(d => ({ ...d, distanceKm: haversineKm(lat, lng, d.lat, d.lng) }))
-    .sort((a, b) => a.distanceKm - b.distanceKm);
-}
-
-// Orders are matched by REGISTERED vehicle_category (db/security-97) —
-// a courier/merchant-delivery/general-delivery/store/marketplace order
-// only goes to a driver whose vehicle type fits it (see
-// required_vehicle_categories_for_order in that migration). Rides don't
-// go through this — vehicle-category eligibility for rides is enforced
-// downstream in accept_dispatch_offer (security-96), not filtered here.
-async function nearestEligibleDriversForOrder(orderId, lat, lng) {
-  if (typeof lat !== 'number' || typeof lng !== 'number') return [];
-  const { data, error } = await db.rpc('get_eligible_driver_phones_for_order', { p_order_id: orderId });
-  if (error || !data) return [];
-  return data
-    .filter(d => typeof d.lat === 'number' && typeof d.lng === 'number')
-    .map(d => ({ ...d, distanceKm: haversineKm(lat, lng, d.lat, d.lng) }))
-    .sort((a, b) => a.distanceKm - b.distanceKm);
-}
 
 async function sendPushToDriver(phone, title, body, url) {
   if (!PUSH_URL || !PUSH_SECRET) return;
@@ -104,39 +70,63 @@ async function waitForOfferResolution(offerId) {
   return false;
 }
 
+// db/security-211 — this used to compute its own nearest-distance (or,
+// for orders, nearest-ELIGIBLE) candidate list independently of the
+// Postgres trigger/sweep path that also calls dispatch_find_and_offer()
+// for the exact same ride/order events. Both engines racing to dispatch
+// the same target never risked a double-assignment (accept_dispatch_
+// offer() atomically requires driver_phone IS NULL either way), but it
+// meant whichever engine's offer landed first decided who got asked —
+// and this service's own plain-nearest logic had no idea about driver
+// quality scores (security-202) or, until this same migration, even
+// order vehicle-category eligibility. Now this service calls the exact
+// same already-quality-aware, already-eligibility-aware Postgres
+// function the trigger/sweep path uses, so there's one source of truth
+// for "who gets offered next" no matter which engine's event fires
+// first — this service's own real, remaining job is just reliable push
+// notification + wait/retry orchestration (useful when a driver's app
+// isn't foregrounded for Supabase Realtime to reach it directly).
 async function dispatchTarget(type, id, lat, lng, label) {
   const key = `${type}:${id}`;
   if (inFlight.has(key)) return;
   inFlight.add(key);
   try {
-    if (!(await isStillUnclaimed(type, id))) return;
-    const candidates = type === 'order'
-      ? await nearestEligibleDriversForOrder(id, lat, lng)
-      : await nearestAvailableDrivers(lat, lng);
-    if (!candidates.length) {
-      console.log(`[dispatch] no available drivers for ${key} — leaving for broadcast fallback`);
-      return;
-    }
+    if (typeof lat !== 'number' || typeof lng !== 'number') return;
 
-    for (const d of candidates) {
+    // Same retry shape as before (try a candidate, wait up to
+    // OFFER_TIMEOUT_MS, move to the next one if unanswered) — only the
+    // candidate selection itself changed: dispatch_find_and_offer()
+    // already excludes any driver who has a prior offer row for this
+    // target, so calling it again after a no-response naturally picks
+    // the next-best remaining candidate.
+    while (true) {
       if (!(await isStillUnclaimed(type, id))) return;
 
-      const offerId = `off-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const expiresAt = new Date(Date.now() + OFFER_TIMEOUT_MS).toISOString();
-      const { error: insErr } = await db.from('dispatch_offers').insert({
-        id: offerId, target_type: type, target_id: id,
-        driver_phone: d.driver_phone, status: 'pending', expires_at: expiresAt,
+      const { data: offered, error: rpcErr } = await db.rpc('dispatch_find_and_offer', {
+        p_target_type: type, p_target_id: String(id), p_pickup_lat: lat, p_pickup_lng: lng,
       });
-      if (insErr) { console.error('[dispatch] offer insert failed', insErr.message); continue; }
+      if (rpcErr) { console.error('[dispatch] dispatch_find_and_offer failed', rpcErr.message); return; }
+      if (!offered) {
+        console.log(`[dispatch] no more eligible drivers for ${key} — leaving for broadcast fallback`);
+        return;
+      }
 
-      await sendPushToDriver(d.driver_phone, label.title, label.body, label.url);
-      console.log(`[dispatch] offered ${key} to ${d.driver_phone} (${d.distanceKm.toFixed(1)}km)`);
+      const { data: offer, error: selErr } = await db
+        .from('dispatch_offers')
+        .select('id, driver_phone')
+        .eq('target_type', type).eq('target_id', String(id)).eq('status', 'pending')
+        .order('offered_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (selErr || !offer) { console.error('[dispatch] could not find offer just created', selErr?.message); return; }
 
-      const accepted = await waitForOfferResolution(offerId);
-      if (accepted) { console.log(`[dispatch] ${key} accepted by ${d.driver_phone}`); return; }
+      await sendPushToDriver(offer.driver_phone, label.title, label.body, label.url);
+      console.log(`[dispatch] offered ${key} to ${offer.driver_phone} (via dispatch_find_and_offer)`);
+
+      const accepted = await waitForOfferResolution(offer.id);
+      if (accepted) { console.log(`[dispatch] ${key} accepted by ${offer.driver_phone}`); return; }
       if (!(await isStillUnclaimed(type, id))) return; // claimed via legacy fallback meanwhile
     }
-    console.log(`[dispatch] exhausted nearby candidates for ${key} — leaving for broadcast fallback`);
   } finally {
     inFlight.delete(key);
   }
