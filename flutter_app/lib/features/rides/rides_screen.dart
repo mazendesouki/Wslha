@@ -99,6 +99,7 @@ class _RidesScreenState extends State<RidesScreen> {
   RoadRoute? _routedRoute;
   String? _routeFetchedFor;
   int? _availableDrivers;
+  String? _availabilityFetchedFor; // db/security-213
   // Only ever populated when the Directions API call above fails (see
   // _maybeRefreshRoute) — db/security-197/198's real-average-speed
   // fallback, one layer better than fare_calculator's flat constant.
@@ -263,6 +264,26 @@ class _RidesScreenState extends State<RidesScreen> {
     _rideRepo.fetchSurgeMultiplier(rideType: rideType).then((mult) {
       if (!mounted) return;
       setState(() => _surgeMult = mult);
+    });
+  }
+
+  /// db/security-213 — the initial _availableDrivers (fetchAvailableDriversCount,
+  /// security-91) is a city-wide total fetched once at screen open, before
+  /// any pickup point is even chosen — honest but not very meaningful ("5
+  /// drivers online" somewhere in the whole city tells a customer little
+  /// about their own wait). Once a pickup point is known, refine that
+  /// number into a radius-aware count actually near where they'll be
+  /// picked up, and keep it current as they change the pickup point — same
+  /// debounce-by-key pattern as _maybeRefreshSurge/_maybeRefreshRoute.
+  void _maybeRefreshAvailability() {
+    final from = _from;
+    if (from == null) return;
+    final key = '${from.lat},${from.lng}';
+    if (_availabilityFetchedFor == key) return;
+    _availabilityFetchedFor = key;
+    _rideRepo.fetchNearbyDriverAvailability(from.lat, from.lng).then((result) {
+      if (!mounted || _availabilityFetchedFor != key || result == null) return;
+      setState(() => _availableDrivers = result.count);
     });
   }
 
@@ -563,6 +584,7 @@ class _RidesScreenState extends State<RidesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _maybeRefreshAvailability();
     if (_filledPoints.length >= 2) {
       _maybeRefreshSurge();
       _maybeRefreshRoute();

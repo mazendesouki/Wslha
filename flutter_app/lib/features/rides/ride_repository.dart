@@ -23,6 +23,23 @@ class RideRepository {
     }
   }
 
+  /// db/security-213 — live count of online drivers near the pickup
+  /// point, same 5-minute-fresh driver_locations data
+  /// current_surge_multiplier() already reads, just surfaced directly
+  /// as a transparency cue. Returns null on any failure so the caller
+  /// can simply hide the indicator rather than show a wrong count.
+  Future<({int count, String level})?> fetchNearbyDriverAvailability(double lat, double lng) async {
+    try {
+      final result = await sb.rpc('nearby_driver_availability', params: {'p_lat': lat, 'p_lng': lng});
+      if (result is! Map) return null;
+      final count = (result['count'] as num?)?.toInt() ?? 0;
+      final level = result['level'] as String? ?? 'none';
+      return (count: count, level: level);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Fallback-of-a-fallback ETA (db/security-197/198): only consulted when
   /// the Directions API call already failed. Returns null if Postgres says
   /// there isn't enough recent completed-ride history to trust a real
