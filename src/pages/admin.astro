@@ -3628,10 +3628,11 @@ async function openUserProfile(phone) {
   const sideCard = document.getElementById('up-side-card');
 
   if (acc.role === 'driver') {
-    const [trip, a, ratings] = await Promise.all([
+    const [trip, a, ratings, risk] = await Promise.all([
       sbRpcJson('get_driver_trip_stats', { p_driver_phone: acc.phone }).catch(() => null),
       adminGetApplication('driver', acc.phone),
       sbGet(`ratings?${phoneOrFilter(acc.phone,'driver_phone')}&rated_by=eq.customer&rating=not.is.null&select=rating,tags,comment,created_at&order=created_at.desc&limit=30`),
+      sbRpcJson('driver_responsiveness_score', { p_driver_phone: acc.phone }).catch(() => null),
     ]);
     const overall = trip?.overall || {};
     kpis.push(
@@ -3640,6 +3641,15 @@ async function openUserProfile(phone) {
       kpiTile('orange', '📦', fmt(trip?.store_orders?.trips || 0), 'طلبات توصيل'),
       kpiTile('blue', '💳', fmt(balance) + ' ج.م', 'رصيد المحفظة'),
     );
+    // Driver Risk Detection (security-205) — offer-responsiveness signal
+    // from dispatch_offers; reason !== 'ok' means too few offers in the
+    // lookback window to mean anything, so the tile is simply omitted
+    // rather than showing a misleading "low risk" default.
+    if (risk && risk.reason === 'ok') {
+      const riskLabel = { high: '🔴 مرتفع', medium: '🟡 متوسط', low: '🟢 منخفض' }[risk.risk_level] || '—';
+      const riskCls = { high: 'red', medium: 'orange', low: 'green' }[risk.risk_level] || 'blue';
+      kpis.push(kpiTile(riskCls, '📶', riskLabel, `معدل قبول العروض ${risk.accept_rate}% (${risk.sample_count} عرض)`));
+    }
     if (a) {
       sideCard.style.display = '';
       document.getElementById('up-side-title').textContent = '🚗 بيانات السائق والمركبة';
