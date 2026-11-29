@@ -34,6 +34,7 @@ import 'cash_reminder_dialog.dart';
 import 'demand_hotspots_screen.dart';
 import 'driver_repository.dart';
 import 'negotiation_screen.dart';
+import 'ticket_viewer_screen.dart';
 import 'trip_log_screen.dart';
 import 'vehicle_service_screen.dart';
 
@@ -1856,6 +1857,25 @@ class _AirportDetailsCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(l, style: const TextStyle(fontSize: 12, color: AppColors.textFaint)),
               )),
+          // db/security-215 — only ever shown once this driver is actually
+          // the ride's assigned driver (this card itself only renders
+          // post-acceptance), matching get_ride_ticket_attachment()'s own
+          // access check server-side; a still-open request's detail
+          // screen never has driver_phone set yet, so the signed-URL
+          // endpoint would correctly refuse any driver browsing it there.
+          if (data['ticket_attachment_path'] != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => TicketViewerScreen(rideId: data['id'].toString()),
+                )),
+                icon: const Icon(Icons.confirmation_number_outlined, size: 18),
+                label: Text(context.tr('airport_ride_detail_view_ticket')),
+              ),
+            ),
+          ],
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

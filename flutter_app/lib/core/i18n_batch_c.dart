@@ -253,6 +253,13 @@ const Map<String, Map<String, String>> batchCStrings = {
   'airport_section_flight_info': {'ar': 'بيانات الطيران (اختياري)', 'en': 'Flight details (optional)'},
   'airport_airline_label': {'ar': 'شركة الطيران', 'en': 'Airline'},
   'airport_airline_hint': {'ar': 'مثال: مصر للطيران', 'en': 'e.g. EgyptAir'},
+  // db/security-215 — optional ticket photo attachment.
+  'airport_ticket_photo_label': {'ar': 'صورة التذكرة (اختياري)', 'en': 'Ticket photo (optional)'},
+  'airport_ticket_photo_camera': {'ar': '📷 التقط صورة', 'en': '📷 Take photo'},
+  'airport_ticket_photo_gallery': {'ar': '🖼️ من المعرض', 'en': '🖼️ From gallery'},
+  'airport_ride_detail_view_ticket': {'ar': '📄 عرض صورة التذكرة', 'en': '📄 View ticket photo'},
+  'ticket_viewer_title': {'ar': 'صورة التذكرة', 'en': 'Ticket photo'},
+  'ticket_viewer_error': {'ar': 'تعذّر عرض صورة التذكرة', 'en': 'Could not load the ticket photo'},
   'airport_flight_no_label': {'ar': 'رقم الرحلة', 'en': 'Flight number'},
   'airport_terminal_label': {'ar': 'رقم الصالة / المبنى', 'en': 'Terminal number / building'},
   'airport_terminal_hint': {'ar': 'مثال: مبنى 2', 'en': 'e.g. Terminal 2'},

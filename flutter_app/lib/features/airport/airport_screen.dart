@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/date_format_ar.dart';
 import '../../core/error_messages.dart';
 import '../../core/i18n.dart';
@@ -81,10 +84,22 @@ class _AirportScreenState extends State<AirportScreen> {
   int _waitPickupMin = 0;
   int _waitAirportMin = 0;
 
+  // _airlineCtrl/_flightNoCtrl already existed (previously only embedded
+  // as free text inside the booking `notes`, never persisted as their
+  // own column) — db/security-215 adds real flight_number/airline_name
+  // columns, so attachTicket() now reuses these same two controllers'
+  // values instead of duplicating a second pair of fields.
   final _airlineCtrl = TextEditingController();
   final _flightNoCtrl = TextEditingController();
   final _terminalCtrl = TextEditingController();
   final _flightCountryCtrl = TextEditingController();
+
+  // Optional ticket photo (db/security-215) — none of this blocks
+  // booking; no photo just means attachTicket() has nothing to upload
+  // after the ride is created.
+  final _ticketPicker = ImagePicker();
+  Uint8List? _ticketPhotoBytes;
+  String? _ticketPhotoExt;
 
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
@@ -291,6 +306,21 @@ class _AirportScreenState extends State<AirportScreen> {
     setState(() => _flightTime = DateTime(date.year, date.month, date.day, time.hour, time.minute));
   }
 
+  /// db/security-215 — photo only in this first version (camera or
+  /// gallery); a PDF e-ticket attachment was part of the original
+  /// proposal but needs its own in-app viewer to keep the same "view
+  /// only, no save/share" guarantee the image viewer gets for free from
+  /// a plain Image widget — left for a follow-up if wanted.
+  Future<void> _pickTicketPhoto(ImageSource source) async {
+    final shot = await _ticketPicker.pickImage(source: source, imageQuality: 85);
+    if (shot == null || !mounted) return;
+    final bytes = await shot.readAsBytes();
+    setState(() {
+      _ticketPhotoBytes = bytes;
+      _ticketPhotoExt = shot.name.contains('.') ? shot.name.split('.').last.toLowerCase() : 'jpg';
+    });
+  }
+
   Future<void> _submit() async {
     setState(() => _error = null);
 
@@ -408,6 +438,22 @@ class _AirportScreenState extends State<AirportScreen> {
         });
         return;
       }
+
+      // db/security-215 — best-effort, after the booking itself already
+      // succeeded: the ride is the important part, a failed ticket
+      // upload here is told to no one and never blocks the confirmation
+      // screen from opening.
+      if (_ticketPhotoBytes != null || _flightNoCtrl.text.trim().isNotEmpty || _airlineCtrl.text.trim().isNotEmpty) {
+        unawaited(_repo.attachTicket(
+          rideId: ride['id'].toString(),
+          customerPhone: phone,
+          ticketPhotoBytes: _ticketPhotoBytes,
+          ticketPhotoExt: _ticketPhotoExt,
+          flightNumber: _flightNoCtrl.text.trim().isEmpty ? null : _flightNoCtrl.text.trim(),
+          airlineName: _airlineCtrl.text.trim().isEmpty ? null : _airlineCtrl.text.trim(),
+        ));
+      }
+
       Navigator.of(context).pushReplacement(MaterialPageRoute(
         builder: (_) => AirportBookingConfirmationScreen(
           rideId: ride['id'].toString(),
@@ -883,6 +929,57 @@ class _AirportScreenState extends State<AirportScreen> {
                   prefixIcon: const Icon(Icons.public_outlined),
                 ),
               ),
+              const SizedBox(height: 14),
+              // db/security-215 — attaching the ticket photo itself is
+              // entirely optional and never blocks booking; shown to the
+              // assigned driver only, in-app, with no download/share
+              // option (see TicketViewerScreen).
+              Text(context.tr('airport_ticket_photo_label'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textFaint)),
+              const SizedBox(height: 6),
+              if (_ticketPhotoBytes != null)
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.memory(_ticketPhotoBytes!, height: 140, width: double.infinity, fit: BoxFit.cover),
+                    ),
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: GestureDetector(
+                        onTap: () => setState(() {
+                          _ticketPhotoBytes = null;
+                          _ticketPhotoExt = null;
+                        }),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                          child: const Icon(Icons.close, color: Colors.white, size: 16),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickTicketPhoto(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                        label: Text(context.tr('airport_ticket_photo_camera')),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickTicketPhoto(ImageSource.gallery),
+                        icon: const Icon(Icons.image_outlined, size: 18),
+                        label: Text(context.tr('airport_ticket_photo_gallery')),
+                      ),
+                    ),
+                  ],
+                ),
             ]),
             const SizedBox(height: 18),
             _sectionTitle('7', context.tr('airport_section_traveler_info')),

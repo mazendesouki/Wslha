@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
+import '../../core/api_session.dart';
+import '../../core/image_upload_helper.dart';
 import '../../core/supabase_client.dart';
 import 'airport_fare.dart';
 
@@ -101,5 +105,73 @@ class AirportRepository {
       'airport_trip_type': tripType,
     }).select().single();
     return row;
+  }
+
+  /// db/security-215 — uploads a photo of the traveler's flight ticket to
+  /// the PRIVATE `ride-tickets` bucket (no public URL ever exists for it,
+  /// unlike driver/vehicle photos in the old `documents` bucket) and
+  /// records flight_number/airline_name, both purely optional and both
+  /// only settable by the ride's own customer (set_ride_ticket_attachment
+  /// checks that server-side). Called only AFTER createAirportRide()
+  /// already has a real ride id to attach to — a failure here is
+  /// non-fatal to the booking itself (the ride already exists; the
+  /// traveler can be told the ticket photo didn't save without needing
+  /// to redo the whole booking).
+  Future<bool> attachTicket({
+    required String rideId,
+    required String customerPhone,
+    Uint8List? ticketPhotoBytes,
+    String? ticketPhotoExt,
+    String? flightNumber,
+    String? airlineName,
+  }) async {
+    String? path;
+    if (ticketPhotoBytes != null && ticketPhotoBytes.isNotEmpty) {
+      final converted = await toWebpForUpload(ticketPhotoBytes, ticketPhotoExt ?? 'jpg');
+      final candidatePath = 'rides/$rideId/ticket-${DateTime.now().millisecondsSinceEpoch}.${converted.fileExt}';
+      try {
+        final uploadRes = await http.post(
+          Uri.parse('$supabaseUrl/storage/v1/object/ride-tickets/$candidatePath'),
+          headers: {
+            'apikey': supabaseAnonKey,
+            'Authorization': 'Bearer $supabaseAnonKey',
+            'Content-Type': 'image/${converted.fileExt}',
+          },
+          body: converted.bytes,
+        ).timeout(const Duration(seconds: 20));
+        if (uploadRes.statusCode == 200 || uploadRes.statusCode == 201) path = candidatePath;
+      } catch (_) {
+        // Upload failed — still try to save flightNumber/airlineName below
+        // if either was given; a missing photo shouldn't lose those too.
+      }
+    }
+    if (path == null && flightNumber == null && airlineName == null) return true; // nothing to save
+
+    try {
+      final result = await sb.rpc('set_ride_ticket_attachment', params: {
+        'p_ride_id': rideId,
+        'p_customer_phone': customerPhone,
+        'p_ticket_attachment_path': path,
+        'p_flight_number': flightNumber,
+        'p_airline_name': airlineName,
+      });
+      return result == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// db/security-215 — a short-lived (2 min) signed URL for the ride's
+  /// ticket photo, or null if there is none / the caller isn't this
+  /// ride's customer or assigned driver / there's no valid session token
+  /// (this feature has no insecure direct-RPC fallback by design — a
+  /// private document viewer requires real session auth, unlike the
+  /// older phone-only RPCs this app still falls back to elsewhere).
+  /// Fetched fresh every time the viewer screen opens rather than cached,
+  /// so the link itself never outlives that one viewing.
+  Future<String?> fetchTicketSignedUrl(String rideId) async {
+    final data = await ApiSession.postJson('/api/rides/ticket-signed-url', {'rideId': rideId});
+    final url = data?['url'];
+    return url is String ? url : null;
   }
 }
