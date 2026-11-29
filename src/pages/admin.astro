@@ -3040,7 +3040,10 @@ async function loadDeepAnalytics() {
   if (!pass) return;
   btn.disabled = true; btn.textContent = 'جاري التحميل...';
   try {
-    const data = await sbRpcJson('admin_analytics_overview', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_days: days });
+    const [data, quality] = await Promise.all([
+      sbRpcJson('admin_analytics_overview', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_days: days }),
+      sbRpcJson('admin_service_quality_overview', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_days: days }).catch(() => null),
+    ]);
     if (!data) {
       clearAdminPass();
       body.innerHTML = '<p style="color:#991B1B;font-size:.85rem">❌ فشل التحقق — تحقق من كلمة مرور المشرف</p>';
@@ -3127,7 +3130,8 @@ async function loadDeepAnalytics() {
             <div class="kpi__label">${data.repeat_customers} من ${data.total_customers} عميل حجزوا أكتر من مرة</div>
           </div>
         </div>
-      </div>`;
+      </div>
+      ${renderServiceQualitySection(quality)}`;
 
     renderLineChart('deep-revenue-chart', 'deep-revenue-tooltip', revenueByBucket, trendLabels, { color: '#0E4B49', suffix: ' ج.م' });
     renderBarChart('deep-bookings-chart', 'deep-bookings-tooltip', bookingsByBucket, trendLabels, { color: '#2563EB', unit: 'حجز' });
@@ -3135,6 +3139,58 @@ async function loadDeepAnalytics() {
     body.innerHTML = `<p style="color:#991B1B;font-size:.85rem">❌ ${e.message || 'حدث خطأ'}</p>`;
   }
   btn.disabled = false; btn.textContent = '🔓 عرض';
+}
+
+// Service Quality Analytics (security-208) — fleet-wide rollup of the
+// driver_performance_score / driver_responsiveness_score /
+// customer_cancellation_risk functions (security-199/201/205/206).
+// `quality` can be null (RPC failed/not deployed yet) — render nothing
+// rather than a broken section in that case.
+function riskDistBar(dist) {
+  const d = dist || { low: 0, medium: 0, high: 0, insufficient_data: 0 };
+  const total = d.low + d.medium + d.high + d.insufficient_data;
+  if (!total) return '<p style="color:#94A3B8;font-size:.8rem">مفيش بيانات كافية</p>';
+  const seg = (n, color, label) => n > 0 ? `<div style="width:${(n/total*100).toFixed(0)}%;background:${color}" title="${label}: ${n}"></div>` : '';
+  return `
+    <div style="display:flex;height:16px;border-radius:6px;overflow:hidden;background:#F1F5F9">
+      ${seg(d.low, '#16A34A', 'منخفض')}${seg(d.medium, '#D97706', 'متوسط')}${seg(d.high, '#DC2626', 'مرتفع')}${seg(d.insufficient_data, '#CBD5E1', 'بيانات غير كافية')}
+    </div>
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:.4rem;font-size:.72rem;color:#64748B">
+      <span>🟢 منخفض ${d.low}</span><span>🟠 متوسط ${d.medium}</span><span>🔴 مرتفع ${d.high}</span><span>⚪ غير كافٍ ${d.insufficient_data}</span>
+    </div>`;
+}
+function renderServiceQualitySection(quality) {
+  if (!quality) return '';
+  const rideRate = quality.ride_completion_rate != null ? quality.ride_completion_rate + '%' : '—';
+  const orderRate = quality.order_completion_rate != null ? quality.order_completion_rate + '%' : '—';
+  const avgScore = quality.avg_driver_performance_score != null
+    ? `⭐ ${quality.avg_driver_performance_score} <span style="font-size:.7rem;font-weight:700;color:#94A3B8">(${quality.scored_driver_count} سائق لديه بيانات كافية)</span>`
+    : '<span style="color:#94A3B8;font-size:.8rem">لا يوجد سائق لديه بيانات كافية</span>';
+  return `
+    <div style="margin-top:1.5rem;border-top:1px solid var(--bdr);padding-top:1.25rem">
+      <div style="font-size:.9rem;font-weight:900;color:#1E293B;margin-bottom:.9rem">🧭 جودة الخدمة (Service Quality Analytics)</div>
+      <div style="display:flex;gap:1.5rem;flex-wrap:wrap;margin-bottom:1.25rem">
+        <div class="kpi kpi--green" style="margin:0;min-width:160px">
+          <div class="kpi__val">${rideRate}</div><div class="kpi__label">نسبة إكمال الرحلات</div>
+        </div>
+        <div class="kpi kpi--orange" style="margin:0;min-width:160px">
+          <div class="kpi__val">${orderRate}</div><div class="kpi__label">نسبة إكمال الطلبات</div>
+        </div>
+        <div class="kpi kpi--blue" style="margin:0;min-width:220px">
+          <div class="kpi__val" style="font-size:1.3rem">${avgScore}</div><div class="kpi__label">متوسط تقييم أداء السائقين</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem">
+        <div>
+          <div style="font-size:.8rem;font-weight:700;color:#1E293B;margin-bottom:.5rem">🚗 توزيع مخاطر السائقين (معدل قبول العروض)</div>
+          ${riskDistBar(quality.driver_risk_distribution)}
+        </div>
+        <div>
+          <div style="font-size:.8rem;font-weight:700;color:#1E293B;margin-bottom:.5rem">🧍 توزيع مخاطر العملاء (إلغاء بعد قبول السائق)</div>
+          ${riskDistBar(quality.customer_risk_distribution)}
+        </div>
+      </div>
+    </div>`;
 }
 
 // Area + line chart with a hover crosshair that snaps to the nearest day.
