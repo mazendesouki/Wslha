@@ -57,6 +57,10 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   bool _earningsLoading = true;
   RatingSummary _ratingSummary = RatingSummary(0, 0);
   List<Map<String, dynamic>> _reviews = [];
+  // Driver Intelligence module 1 (db/security-199/201) — null means
+  // either "not enough rating history yet" or "fetch failed", and the
+  // card below is simply omitted in both cases, same as _vehicle.
+  int? _performanceScore;
   bool _loading = true;
   bool _uploadingAvatar = false;
 
@@ -128,6 +132,7 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       _driverRepo.fetchVehicleInfo(phone).catchError((_) => null),
       _driverRepo.fetchTripStats(phone).catchError((_) => <String, dynamic>{}),
       _driverRepo.fetchProgress(phone).catchError((_) => (0, 0)),
+      _driverRepo.fetchPerformanceScore(phone).catchError((_) => null),
     ]);
     if (!mounted) return;
     setState(() {
@@ -135,6 +140,7 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       _vehicle = results[1] as Map<String, dynamic>?;
       _stats = results[2] as Map<String, dynamic>;
       _progress = results[3] as (int, int);
+      _performanceScore = results[4] as int?;
       _loading = false;
     });
     await _loadEarnings();
@@ -326,6 +332,10 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             ],
             const SizedBox(height: 16),
             _buildRatingCard(),
+            if (_performanceScore != null) ...[
+              const SizedBox(height: 16),
+              _buildPerformanceScoreCard(_performanceScore!),
+            ],
             const SizedBox(height: 16),
             _buildTripStats(),
             const SizedBox(height: 16),
@@ -497,6 +507,40 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Driver Intelligence module 1 (db/security-199/201) — only ever built
+  /// when _performanceScore is non-null (see the build() call site), so no
+  /// empty/placeholder state to handle here, unlike _buildRatingCard().
+  Widget _buildPerformanceScoreCard(int score) {
+    final color = score >= 80 ? AppColors.success : score >= 60 ? AppColors.accent : AppColors.error;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
+        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
+      ]),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
+            child: Text('$score', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: color)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(context.tr('driver_profile_performance_score_title'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+                Text(context.tr('driver_profile_performance_score_subtitle'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

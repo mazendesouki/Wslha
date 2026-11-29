@@ -112,6 +112,25 @@ class DriverRepository {
     await sb.rpc('set_driver_offline', params: {'p_driver_phone': phone});
   }
 
+  /// Driver Intelligence module 1 (db/security-199/201): a 0-100 score
+  /// from this driver's own customer ratings over the last ~6 months.
+  /// Returns null — not a fabricated 0 — when Postgres says there aren't
+  /// enough ratings yet to trust a real number (see the function's own
+  /// doc comment); same "null means not ready, not zero" contract as
+  /// RideRepository.estimateHistoricalEtaMinutes(). Also returns null on
+  /// any network/RPC failure, so a slow/offline fetch just hides the card
+  /// instead of showing a wrong number.
+  Future<int?> fetchPerformanceScore(String phone) async {
+    try {
+      final result = await sb.rpc('driver_performance_score', params: {'p_driver_phone': phone});
+      if (result is! Map) return null;
+      final score = result['score'];
+      return score is num ? score.round() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<PendingOffer?> getPendingOffer(String phone) async {
     final result = await sb.rpc('get_my_pending_offer', params: {'p_driver_phone': phone});
     if (result == null) return null;
