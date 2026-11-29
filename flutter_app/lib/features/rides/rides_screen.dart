@@ -3,6 +3,7 @@ import '../../core/error_messages.dart';
 import '../../core/feature_flags.dart';
 import '../../core/i18n.dart';
 import '../../core/pricing_settings.dart';
+import '../../core/service_area.dart';
 import '../../core/service_controls.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -300,6 +301,17 @@ class _RidesScreenState extends State<RidesScreen> {
       return;
     }
 
+    // db/security-217/218 — same "server enforces it either way, this is
+    // just a clear message instead of a raw database error" pattern as
+    // the ServiceControls check above.
+    if (!await ServiceArea.isWithinEgypt(_from!.lat, _from!.lng)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('rides_pickup_outside_service_area')), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
+      );
+      return;
+    }
+
     // Guard against creating a duplicate ride: createRide() is deliberately
     // never auto-retried on a connectivity error (core/error_messages.dart's
     // withConnectivityRetry doc comment — 'rides' has no idempotency key
@@ -377,7 +389,14 @@ class _RidesScreenState extends State<RidesScreen> {
       // action in the customer app.
       if (!mounted) return;
       setState(() => _submitting = false);
-      final msg = isConnectivityError(e) ? context.tr('network_error_friendly') : '${context.tr('rides_submit_failed_prefix')} $e';
+      // db/security-218's trigger is the real enforcement — the
+      // ServiceArea.isWithinEgypt() check above only fails open on a
+      // network hiccup, so this is the rare backstop for that case.
+      final msg = isConnectivityError(e)
+          ? context.tr('network_error_friendly')
+          : e.toString().contains('pickup_outside_service_area')
+              ? context.tr('rides_pickup_outside_service_area')
+              : '${context.tr('rides_submit_failed_prefix')} $e';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(msg), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
       );

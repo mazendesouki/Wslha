@@ -10,6 +10,9 @@ const Map<String, Map<String, String>> batchCStrings = {
   'rides_submit_failed_prefix': {'ar': 'تعذّر إرسال الطلب:', 'en': 'Could not send the request:'},
   'rides_submit_failed_generic': {'ar': 'تعذّر إرسال الطلب، حاول مجدداً', 'en': 'Could not send the request, please try again'},
   'rides_service_unavailable': {'ar': '⛔ خدمة الرحلات غير متاحة حاليًا، حاول تاني بعد شوية', 'en': '⛔ Rides are unavailable right now, please try again later'},
+  // db/security-217/218 — Egypt-only service area.
+  'rides_pickup_outside_service_area': {'ar': '⛔ نقطة الانطلاق خارج نطاق الخدمة — الخدمة متاحة داخل مصر فقط', 'en': '⛔ Pickup point is outside the service area — service is only available within Egypt'},
+  'airport_pickup_outside_service_area': {'ar': '⛔ نقطة الانطلاق خارج نطاق الخدمة — الخدمة متاحة داخل مصر فقط', 'en': '⛔ Pickup point is outside the service area — service is only available within Egypt'},
   'airport_service_unavailable': {'ar': '⛔ خدمة رحلات المطار غير متاحة حاليًا، حاول تاني بعد شوية', 'en': '⛔ Airport rides are unavailable right now, please try again later'},
   'rides_coupon_applied_pending': {
     'ar': '🎟️ كود الخصم هيتضاف لمحفظتك بعد اكتمال الرحلة',

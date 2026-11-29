@@ -7,6 +7,7 @@ import '../../core/error_messages.dart';
 import '../../core/i18n.dart';
 import '../../core/phone_utils.dart';
 import '../../core/pricing_settings.dart';
+import '../../core/service_area.dart';
 import '../../core/service_controls.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -356,6 +357,17 @@ class _AirportScreenState extends State<AirportScreen> {
       return;
     }
 
+    // db/security-217/218 — same "server enforces it either way, this is
+    // just a clear message instead of a raw database error" pattern as
+    // ServiceControls above. Checks whichever point is the REAL pickup
+    // for this direction — the airport for an arrival trip, matching
+    // createAirportRide()'s own from/to swap — not always _from.
+    final pickup = _direction == 'arrival' ? _airport! : _from!;
+    if (!await ServiceArea.isWithinEgypt(pickup.lat, pickup.lng)) {
+      setState(() => _error = context.tr('airport_pickup_outside_service_area'));
+      return;
+    }
+
     // Same duplicate-request guard as rides_screen.dart's _submit() — this
     // also inserts straight into `rides` (airport_repository.dart's
     // createAirportRide), with no idempotency key beyond its own id, so
@@ -488,9 +500,16 @@ class _AirportScreenState extends State<AirportScreen> {
       ));
     } catch (e) {
       if (!mounted) return;
+      // db/security-218's trigger is the real enforcement — the
+      // ServiceArea.isWithinEgypt() check above only fails open on a
+      // network hiccup, so this is the rare backstop for that case.
       setState(() {
         _submitting = false;
-        _error = isConnectivityError(e) ? context.tr('network_error_friendly') : '${context.tr('airport_error_submit_failed_prefix')} $e';
+        _error = isConnectivityError(e)
+            ? context.tr('network_error_friendly')
+            : e.toString().contains('pickup_outside_service_area')
+                ? context.tr('airport_pickup_outside_service_area')
+                : '${context.tr('airport_error_submit_failed_prefix')} $e';
       });
     }
   }
