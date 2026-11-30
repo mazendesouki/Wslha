@@ -4175,9 +4175,16 @@ function renderMerchantApps() {
   document.getElementById('mt-pending-cnt').textContent = pending ? `(${pending})` : '';
   const titles = { pending:'طلبات الاعتماد المعلقة', approved:'التجار المعتمدون', rejected:'طلبات مرفوضة', all:'جميع الطلبات' };
   document.getElementById('merchants-tab-title').textContent = titles[currentMerchantTab]||'';
+  // Same integrity flag as the review modal (missing docs, or an
+  // 'UNVERIFIED-' sentinel from security-222) — shown here too so a
+  // gap on an already-approved merchant doesn't require opening every
+  // row to notice.
+  const hasIntegrityGap = a =>
+    [a.commercial_reg_url, a.national_id_url, a.tax_card_url, a.work_permit_url].some(u => !u) ||
+    [a.commercial_reg_number, a.tax_card_number].some(v => typeof v === 'string' && v.startsWith('UNVERIFIED-'));
   const html = rows.map(a => `
     <tr>
-      <td style="font-weight:700">${escapeHtml(a.business_name)||'—'}</td>
+      <td style="font-weight:700">${escapeHtml(a.business_name)||'—'} ${hasIntegrityGap(a) ? '<span title="مستندات ناقصة أو بيانات غير موثّقة">🚩</span>' : ''}</td>
       <td style="direction:ltr;font-size:.85rem">${escapeHtml(a.phone)||'—'}</td>
       <td style="font-size:.82rem">${escapeHtml(a.business_type)||'—'}</td>
       <td style="font-size:.78rem">${fmtDate(a.created_at)}</td>
@@ -4214,7 +4221,32 @@ async function openMerchantModal(phone) {
     </div>`;
   const infoF = (label, val) => val ? `<div class="info-field"><div class="info-field__label">${escapeHtml(label)}</div><div class="info-field__val">${escapeHtml(val)}</div></div>` : '';
 
+  // Flags a real gap: an application already approved/live despite
+  // missing a required document, or carrying the 'UNVERIFIED-' sentinel
+  // security-222 uses when a duplicate commercial_reg/tax_card value was
+  // cleared without a real number to replace it with — surfaced here so
+  // admin can ask the merchant to actually submit it, instead of it
+  // silently staying unverified forever.
+  const missingDocs = [
+    [a.commercial_reg_url, 'السجل التجاري'],
+    [a.national_id_url, 'الهوية الوطنية'],
+    [a.tax_card_url, 'البطاقة الضريبية'],
+    [a.work_permit_url, 'رخصة مزاولة النشاط'],
+  ].filter(([url]) => !url).map(([, label]) => label);
+  const unverifiedFields = [
+    [a.commercial_reg_number, 'رقم السجل التجاري'],
+    [a.tax_card_number, 'الرقم الضريبي'],
+  ].filter(([val]) => typeof val === 'string' && val.startsWith('UNVERIFIED-')).map(([, label]) => label);
+  const integrityWarning = (missingDocs.length || unverifiedFields.length) ? `
+    <div style="background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;padding:.75rem 1rem;margin-bottom:1rem">
+      <div style="font-size:.8rem;font-weight:700;color:#B91C1C;margin-bottom:.3rem">🚩 طلب ${a.status === 'approved' ? 'معتمد حالياً' : 'غير مكتمل'} مع نواقص في التحقق:</div>
+      ${missingDocs.length ? `<div style="font-size:.78rem;color:#B91C1C">• مستندات غير مرفوعة: ${escapeHtml(missingDocs.join('، '))}</div>` : ''}
+      ${unverifiedFields.length ? `<div style="font-size:.78rem;color:#B91C1C">• قيم غير موثّقة (بديل مؤقت بعد حل تكرار بيانات — security-222): ${escapeHtml(unverifiedFields.join('، '))}</div>` : ''}
+      <div style="font-size:.76rem;color:#991B1B;margin-top:.3rem">يُرجى مطالبة التاجر برفع المستندات الحقيقية وتحديث البيانات.</div>
+    </div>` : '';
+
   document.getElementById('merchant-modal-body').innerHTML = `
+    ${integrityWarning}
     <h3 style="font-size:.85rem;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem">📋 معلومات النشاط التجاري</h3>
     <div class="info-grid">
       ${infoF('اسم النشاط', a.business_name)}
