@@ -241,6 +241,42 @@ class OrdersRepository {
     return _parseHistoryJson(ordersJson, ridesJson);
   }
 
+  HistoryItem _customerOrderRowToItem(Map<String, dynamic> o) {
+    final rawItems = o['items'];
+    return HistoryItem(
+      kind: 'order',
+      id: '${o['id']}',
+      status: o['status'] as String? ?? 'pending',
+      title: '📦 طلب من ${o['store_name'] ?? 'المتجر'}',
+      subtitle: statusAr[o['status']] ?? '${o['status']}',
+      total: (o['total'] as num?) ?? 0,
+      createdAt: DateTime.tryParse(o['created_at'] as String? ?? ''),
+      storeId: o['store_id'] as String?,
+      items: rawItems is List ? rawItems.whereType<Map<String, dynamic>>().toList() : null,
+    );
+  }
+
+  HistoryItem _customerRideRowToItem(Map<String, dynamic> r) {
+    return HistoryItem(
+      kind: 'ride',
+      id: '${r['id']}',
+      status: r['status'] as String? ?? 'pending',
+      title: '🚖 ${r['from_area'] ?? ''} ← ${r['to_area'] ?? ''}',
+      subtitle: (r['driver_name'] as String?)?.isNotEmpty == true
+          ? 'السائق: ${r['driver_name']}'
+          : statusAr[r['status']] ?? '${r['status']}',
+      total: (r['fare'] as num?) ?? 0,
+      createdAt: DateTime.tryParse(r['created_at'] as String? ?? ''),
+      rideType: (r['ride_type'] as String?) ?? 'local',
+      fromArea: r['from_area'] as String?,
+      fromLat: (r['from_lat'] as num?)?.toDouble(),
+      fromLng: (r['from_lng'] as num?)?.toDouble(),
+      toArea: r['to_area'] as String?,
+      toLat: (r['to_lat'] as num?)?.toDouble(),
+      toLng: (r['to_lng'] as num?)?.toDouble(),
+    );
+  }
+
   Future<List<HistoryItem>> fetchHistory(String phone) async {
     final tokenResult = await _fetchHistoryViaToken();
     if (tokenResult != null) return tokenResult;
@@ -268,46 +304,73 @@ class OrdersRepository {
           .limit(50),
     ]);
 
-    final orders = (results[0] as List).map((o) {
-      final title = '📦 طلب من ${o['store_name'] ?? 'المتجر'}';
-      final rawItems = o['items'];
-      return HistoryItem(
-        kind: 'order',
-        id: '${o['id']}',
-        status: o['status'] as String? ?? 'pending',
-        title: title,
-        subtitle: statusAr[o['status']] ?? '${o['status']}',
-        total: (o['total'] as num?) ?? 0,
-        createdAt: DateTime.tryParse(o['created_at'] as String? ?? ''),
-        storeId: o['store_id'] as String?,
-        items: rawItems is List ? rawItems.whereType<Map<String, dynamic>>().toList() : null,
-      );
-    });
-
-    final rides = (results[1] as List).map((r) {
-      return HistoryItem(
-        kind: 'ride',
-        id: '${r['id']}',
-        status: r['status'] as String? ?? 'pending',
-        title: '🚖 ${r['from_area'] ?? ''} ← ${r['to_area'] ?? ''}',
-        subtitle: (r['driver_name'] as String?)?.isNotEmpty == true
-            ? 'السائق: ${r['driver_name']}'
-            : statusAr[r['status']] ?? '${r['status']}',
-        total: (r['fare'] as num?) ?? 0,
-        createdAt: DateTime.tryParse(r['created_at'] as String? ?? ''),
-        rideType: (r['ride_type'] as String?) ?? 'local',
-        fromArea: r['from_area'] as String?,
-        fromLat: (r['from_lat'] as num?)?.toDouble(),
-        fromLng: (r['from_lng'] as num?)?.toDouble(),
-        toArea: r['to_area'] as String?,
-        toLat: (r['to_lat'] as num?)?.toDouble(),
-        toLng: (r['to_lng'] as num?)?.toDouble(),
-      );
-    });
+    final orders = (results[0] as List).map((o) => _customerOrderRowToItem(o as Map<String, dynamic>));
+    final rides = (results[1] as List).map((r) => _customerRideRowToItem(r as Map<String, dynamic>));
 
     final all = [...orders, ...rides];
     all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
     return all;
+  }
+
+  /// Same rows as fetchHistory(), but with NO row cap — for lifetime
+  /// stats/breakdowns (status/type/weekly tallies, "كل الوقت" totals),
+  /// never for a scrollable list. fetchHistory()'s 50-row cap (and the
+  /// token-route's /api/history/* 100-row cap, which this deliberately
+  /// bypasses) made sense for "show me my recent activity", but a
+  /// customer/driver past that many lifetime orders+rides saw their
+  /// "all time" totals silently frozen at the cap instead of the real
+  /// count — reported as "the dashboard doesn't match the app" when a
+  /// test account with 247 lifetime rows was showing ~50-61 in these
+  /// tallies. See orders_screen.dart/driver_orders_screen.dart.
+  Future<List<HistoryItem>> fetchHistoryForStats(String phone) async {
+    final local = normalizeEgyptianPhone(phone);
+    final intl = toIntlEgyptianPhone(phone);
+    final filter = 'customer_phone.eq.$local,customer_phone.eq.$intl';
+
+    final results = await Future.wait([
+      sb
+          .from('orders')
+          .select('id,status,store_name,total,created_at,store_id,items')
+          .or(filter)
+          .order('created_at', ascending: false),
+      sb
+          .from('rides')
+          .select('id,status,from_area,to_area,fare,driver_name,ride_type,created_at,from_lat,from_lng,to_lat,to_lng')
+          .or(filter)
+          .order('created_at', ascending: false),
+    ]);
+
+    final orders = (results[0] as List).map((o) => _customerOrderRowToItem(o as Map<String, dynamic>));
+    final rides = (results[1] as List).map((r) => _customerRideRowToItem(r as Map<String, dynamic>));
+
+    final all = [...orders, ...rides];
+    all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+    return all;
+  }
+
+  HistoryItem _driverOrderRowToItem(Map<String, dynamic> o) {
+    return HistoryItem(
+      kind: 'order',
+      id: '${o['id']}',
+      status: o['status'] as String? ?? 'pending',
+      title: '📦 طلب من ${o['store_name'] ?? 'المتجر'}',
+      subtitle: statusAr[o['status']] ?? '${o['status']}',
+      total: (o['total'] as num?) ?? 0,
+      createdAt: DateTime.tryParse(o['created_at'] as String? ?? ''),
+    );
+  }
+
+  HistoryItem _driverRideRowToItem(Map<String, dynamic> r) {
+    return HistoryItem(
+      kind: 'ride',
+      id: '${r['id']}',
+      status: r['status'] as String? ?? 'pending',
+      title: '🚖 ${r['from_area'] ?? ''} ← ${r['to_area'] ?? ''}',
+      subtitle: statusAr[r['status']] ?? '${r['status']}',
+      total: (r['fare'] as num?) ?? 0,
+      createdAt: DateTime.tryParse(r['created_at'] as String? ?? ''),
+      rideType: (r['ride_type'] as String?) ?? 'local',
+    );
   }
 
   /// Same shape as fetchHistory() above, but for a driver's own completed/
@@ -332,30 +395,33 @@ class OrdersRepository {
           .limit(50),
     ]);
 
-    final orders = (results[0] as List).map((o) {
-      return HistoryItem(
-        kind: 'order',
-        id: '${o['id']}',
-        status: o['status'] as String? ?? 'pending',
-        title: '📦 طلب من ${o['store_name'] ?? 'المتجر'}',
-        subtitle: statusAr[o['status']] ?? '${o['status']}',
-        total: (o['total'] as num?) ?? 0,
-        createdAt: DateTime.tryParse(o['created_at'] as String? ?? ''),
-      );
-    });
+    final orders = (results[0] as List).map((o) => _driverOrderRowToItem(o as Map<String, dynamic>));
+    final rides = (results[1] as List).map((r) => _driverRideRowToItem(r as Map<String, dynamic>));
 
-    final rides = (results[1] as List).map((r) {
-      return HistoryItem(
-        kind: 'ride',
-        id: '${r['id']}',
-        status: r['status'] as String? ?? 'pending',
-        title: '🚖 ${r['from_area'] ?? ''} ← ${r['to_area'] ?? ''}',
-        subtitle: statusAr[r['status']] ?? '${r['status']}',
-        total: (r['fare'] as num?) ?? 0,
-        createdAt: DateTime.tryParse(r['created_at'] as String? ?? ''),
-        rideType: (r['ride_type'] as String?) ?? 'local',
-      );
-    });
+    final all = [...orders, ...rides];
+    all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+    return all;
+  }
+
+  /// Same rows as fetchDriverHistory(), but with NO row cap — see
+  /// fetchHistoryForStats() above for why this must never derive lifetime
+  /// stats from the capped list.
+  Future<List<HistoryItem>> fetchDriverHistoryForStats(String driverPhone) async {
+    final results = await Future.wait([
+      sb
+          .from('orders')
+          .select('id,status,store_name,total,created_at')
+          .eq('driver_phone', driverPhone)
+          .order('created_at', ascending: false),
+      sb
+          .from('rides')
+          .select('id,status,from_area,to_area,fare,ride_type,created_at')
+          .eq('driver_phone', driverPhone)
+          .order('created_at', ascending: false),
+    ]);
+
+    final orders = (results[0] as List).map((o) => _driverOrderRowToItem(o as Map<String, dynamic>));
+    final rides = (results[1] as List).map((r) => _driverRideRowToItem(r as Map<String, dynamic>));
 
     final all = [...orders, ...rides];
     all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));

@@ -99,7 +99,12 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
       return;
     }
     try {
-      final items = await _repo.fetchDriverHistory(session.phone);
+      // fetchDriverHistory() caps each of orders/rides at 50 rows — this
+      // screen's "all time" status/type/month stats are derived from the
+      // same list, so a driver past 50 lifetime jobs would see those
+      // totals silently frozen at the cap. fetchDriverHistoryForStats()
+      // is uncapped and used for both the list and the stats here.
+      final items = await _repo.fetchDriverHistoryForStats(session.phone);
       if (!mounted) return;
       setState(() {
         _items = items;

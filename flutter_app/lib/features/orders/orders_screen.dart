@@ -91,7 +91,14 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
       return;
     }
     try {
-      final items = await _repo.fetchHistory(session.phone);
+      // fetchHistory() caps each of orders/rides at 50 rows — fine for a
+      // recent-activity list, but this screen also derives "all time"
+      // stats (status/type breakdown, month/week totals) from the same
+      // list, which silently froze those totals at the cap for any
+      // customer past 50 lifetime rows. fetchHistoryForStats() is
+      // uncapped and used for both the list and the stats here so the
+      // two can never show inconsistent numbers.
+      final items = await _repo.fetchHistoryForStats(session.phone);
       if (!mounted) return;
       setState(() {
         _items = items;

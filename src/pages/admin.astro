@@ -2365,6 +2365,28 @@ async function sbGet(path) {
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
+// Exact row count via PostgREST's Prefer: count=exact + a 1-row fetch —
+// for an "إجمالي..." KPI tile, never take `.length` off an sbGet() result
+// that has its own `&limit=N`: that silently reports N (the cap) instead
+// of the real total for anyone past it (e.g. a customer detail's "إجمالي
+// الرحلات" showed a frozen 200 for a customer with 236 real rides). Use
+// this instead wherever the UI claims to show a true total.
+async function sbCount(path) {
+  const pass = await getAdminPass();
+  if (!pass) return null;
+  const ctrl = new AbortController();
+  const tid  = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const sep = path.includes('?') ? '&' : '?';
+    const r = await fetch(`${SB_URL}/rest/v1/${path}${sep}limit=1`, {
+      headers: { ...SB_H, Prefer: 'count=exact' }, signal: ctrl.signal,
+    });
+    clearTimeout(tid);
+    if (!r.ok) return null;
+    const range = r.headers.get('content-range'); // "0-0/1234"
+    return range ? (parseInt(range.split('/')[1], 10) || 0) : null;
+  } catch { return null; }
+}
 // Offset pagination on top of PostgREST's own Range/count support — no new
 // RPC needed since these tables are already read via direct sbGet() (see
 // the comment above sbGet about why, and security-171+ for the larger,
@@ -3712,7 +3734,14 @@ async function openUserProfile(phone) {
 
   let walletBal = 0;
   try { walletBal = await sbRpcJson('get_my_wallet_balance', { p_phone: acc.phone }); } catch {}
-  const balance = Math.round(walletBal || 0);
+  // Math.round() rounds a negative .5 UP (toward 0) — e.g. -88.50 → -88 —
+  // while the Flutter app's own wallet screen uses toStringAsFixed(0),
+  // which rounds AWAY from zero like Dart's num.round() — e.g. -88.50 →
+  // -89. Same real balance, two different displayed integers between
+  // admin and the app (reported as the two not matching). Round away
+  // from zero here too so they always agree.
+  const rawBalance = Number(walletBal) || 0;
+  const balance = Math.sign(rawBalance) * Math.round(Math.abs(rawBalance));
   const kpis = [];
   const activityRows = [];
   const ratingsBox = document.getElementById('up-ratings');
@@ -3829,9 +3858,16 @@ async function openUserProfile(phone) {
     ordersArr.slice(0,15).forEach(o => activityRows.push({ type:'🛍️ طلب', detail:`#${o.code||'—'}`, amount:o.total, status:o.status, date:o.created_at }));
 
   } else if (acc.role === 'customer') {
+    // No &limit here, deliberately — this is one customer's lifetime
+    // history, viewed one at a time by an admin, not a hot path looped
+    // over many accounts, so there's no real cost to fetching it all.
+    // The previous &limit=200 silently froze "إجمالي الرحلات" at 200 (and
+    // undercounted "إجمالي الإنفاق") for any customer past that many
+    // lifetime rides — reported as the admin panel not matching the
+    // customer's own app (236 real rides showing as 200 here).
     const [orders, rides, ratings, risk] = await Promise.all([
-      sbGet(`orders?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=code,total,status,created_at&order=created_at.desc&limit=200`),
-      sbGet(`rides?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=from_area,to_area,fare,status,created_at&order=created_at.desc&limit=200`),
+      sbGet(`orders?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=code,total,status,created_at&order=created_at.desc`),
+      sbGet(`rides?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=from_area,to_area,fare,status,created_at&order=created_at.desc`),
       sbGet(`ratings?${phoneOrFilter(acc.phone,'customer_phone')}&rated_by=eq.customer&rating=not.is.null&select=rating,comment,created_at&order=created_at.desc&limit=30`),
       sbRpcJson('customer_cancellation_risk', { p_customer_phone: acc.phone }).catch(() => null),
     ]);
