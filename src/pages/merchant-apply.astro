@@ -245,22 +245,34 @@ import Layout from '../components/layout.astro';
         <div class="card__body">
           <div class="form-grid">
             <div class="form-group">
+              <label>اسم المنشأة كما هو مسجل في السجل التجاري <span class="req">*</span></label>
+              <input class="form-input" id="creg-establishment-name" type="text" placeholder="الاسم الرسمي المسجل"/>
+              <span id="creg-establishment-name-err" style="display:none;color:#dc2626;font-size:.78rem;margin-top:4px;"></span>
+            </div>
+            <div class="form-group">
               <label>رقم السجل التجاري <span class="req">*</span></label>
               <input class="form-input" id="creg-num" type="text" placeholder="رقم السجل"/>
+              <span id="creg-num-err" style="display:none;color:#dc2626;font-size:.78rem;margin-top:4px;"></span>
             </div>
             <div class="form-group">
               <label>تاريخ إصدار السجل <span class="req">*</span></label>
               <input class="form-input" id="creg-date" type="date"/>
+            </div>
+            <div class="form-group">
+              <label>تاريخ انتهاء السجل <span class="req">*</span></label>
+              <input class="form-input" id="creg-expiry" type="date"/>
+              <span id="creg-expiry-err" style="display:none;color:#dc2626;font-size:.78rem;margin-top:4px;"></span>
             </div>
             <div class="form-group form-group--full">
               <label>صورة السجل التجاري <span class="req">*</span></label>
               <div class="upload-zone" id="zone-creg">
                 <div class="upload-zone__icon">📜</div>
                 <div class="upload-zone__text">صورة السجل التجاري</div>
-                <div class="upload-zone__sub" style="font-size:.72rem;color:#64748B;margin-top:4px">JPG / PNG / PDF</div>
+                <div class="upload-zone__sub" style="font-size:.72rem;color:#64748B;margin-top:4px">JPG / PNG / PDF — يفضَّل أن تظهر فيها شعار جمهورية مصر العربية بوضوح</div>
                 <input type="file" accept="image/*,application/pdf" onchange="handleUpload(this,'creg','zone-creg')"/>
               </div>
               <img id="prev-creg" class="upload-preview" alt=""/>
+              <div id="creg-ocr-note" style="display:none;font-size:.78rem;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:.5rem .7rem;margin-top:6px"></div>
             </div>
           </div>
         </div>
@@ -310,6 +322,7 @@ import Layout from '../components/layout.astro';
             <div class="form-group">
               <label>رقم البطاقة الضريبية <span class="req">*</span></label>
               <input class="form-input" id="tax-num" type="text" placeholder="الرقم الضريبي"/>
+              <span id="tax-num-err" style="display:none;color:#dc2626;font-size:.78rem;margin-top:4px;"></span>
             </div>
             <div class="form-group">
               <label>صورة البطاقة الضريبية <span class="req">*</span></label>
@@ -326,14 +339,32 @@ import Layout from '../components/layout.astro';
       <div class="card">
         <div class="card__head">رخصة مزاولة النشاط</div>
         <div class="card__body">
-          <div class="form-group">
-            <label>صورة رخصة مزاولة النشاط / رخصة العمل <span class="req">*</span></label>
-            <div class="upload-zone" id="zone-permit">
-              <div class="upload-zone__icon">📄</div>
-              <div class="upload-zone__text">رخصة مزاولة النشاط</div>
-              <input type="file" accept="image/*,application/pdf" onchange="handleUpload(this,'permit','zone-permit')"/>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>رقم رخصة مزاولة النشاط <span class="req">*</span></label>
+              <input class="form-input" id="permit-num" type="text" placeholder="رقم الرخصة"/>
+              <span id="permit-num-err" style="display:none;color:#dc2626;font-size:.78rem;margin-top:4px;"></span>
             </div>
-            <img id="prev-permit" class="upload-preview" alt=""/>
+            <div class="form-group">
+              <label>تاريخ إصدار الرخصة <span class="req">*</span></label>
+              <input class="form-input" id="permit-issue-date" type="date"/>
+            </div>
+            <div class="form-group">
+              <label>تاريخ انتهاء الرخصة <span class="req">*</span></label>
+              <input class="form-input" id="permit-expiry" type="date"/>
+              <span id="permit-expiry-err" style="display:none;color:#dc2626;font-size:.78rem;margin-top:4px;"></span>
+            </div>
+            <div class="form-group form-group--full">
+              <label>صورة رخصة مزاولة النشاط / رخصة العمل <span class="req">*</span></label>
+              <div class="upload-zone" id="zone-permit">
+                <div class="upload-zone__icon">📄</div>
+                <div class="upload-zone__text">رخصة مزاولة النشاط</div>
+                <div class="upload-zone__sub" style="font-size:.72rem;color:#64748B;margin-top:4px">يفضَّل أن تظهر فيها شعار جمهورية مصر العربية بوضوح</div>
+                <input type="file" accept="image/*,application/pdf" onchange="handleUpload(this,'permit','zone-permit')"/>
+              </div>
+              <img id="prev-permit" class="upload-preview" alt=""/>
+              <div id="permit-ocr-note" style="display:none;font-size:.78rem;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:.5rem .7rem;margin-top:6px"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -453,6 +484,131 @@ document.getElementById('nat-id-expiry')?.addEventListener('input', function() {
     el.style.display = 'none';
   }
 });
+
+// ── Live "already registered" checks — same shape as nat-id-num above,
+//    mirrored for commercial reg / tax card / work permit numbers
+//    (security-221). Each sets a *Taken flag consulted at submit time. ──
+function wireDuplicateCheck(fieldId, errId, rpcName, takenFlagSetter) {
+  let timer = null;
+  document.getElementById(fieldId)?.addEventListener('input', function() {
+    const el = document.getElementById(errId);
+    const v = this.value.trim();
+    takenFlagSetter(false);
+    clearTimeout(timer);
+    el.style.display = 'none';
+    if (!v) return;
+    timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${SB_URL}/rest/v1/rpc/${rpcName}`, {
+          method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_value: v }),
+        });
+        if (!res.ok) return;
+        const available = await res.json();
+        if (available === false) {
+          takenFlagSetter(true);
+          el.textContent = 'هذا الرقم مسجّل بالفعل';
+          el.style.display = 'block';
+        }
+      } catch {}
+    }, 600);
+  });
+}
+let _cregNumTaken = false, _taxNumTaken = false, _permitNumTaken = false;
+wireDuplicateCheck('creg-num', 'creg-num-err', 'check_commercial_reg_availability', v => _cregNumTaken = v);
+wireDuplicateCheck('tax-num', 'tax-num-err', 'check_tax_card_availability', v => _taxNumTaken = v);
+wireDuplicateCheck('permit-num', 'permit-num-err', 'check_work_permit_number_availability', v => _permitNumTaken = v);
+
+document.getElementById('creg-expiry')?.addEventListener('input', function() {
+  const el = document.getElementById('creg-expiry-err');
+  if (this.value && !isFutureDate(this.value)) {
+    el.textContent = 'السجل التجاري منتهي الصلاحية — أدخل تاريخاً سارياً';
+    el.style.display = 'block';
+  } else { el.style.display = 'none'; }
+});
+document.getElementById('permit-expiry')?.addEventListener('input', function() {
+  const el = document.getElementById('permit-expiry-err');
+  if (this.value && !isFutureDate(this.value)) {
+    el.textContent = 'رخصة مزاولة النشاط منتهية الصلاحية — أدخل تاريخاً سارياً';
+    el.style.display = 'block';
+  } else { el.style.display = 'none'; }
+});
+
+// ── Lightweight client-side document-authenticity check (security-221).
+//    Runs free in-browser OCR (tesseract.js, same CDN tier as
+//    driver.astro's face-api.js selfie check) over the uploaded photo and
+//    looks for the typed issue/expiry dates anywhere in the extracted
+//    text. This is informational only — it NEVER blocks or auto-rejects
+//    a submission, it only leaves a note for admin review in
+//    document_ocr_flags, since OCR on a photographed official document
+//    (skew, glare, Arabic text) is not reliable enough to gate on. No
+//    attempt is made to detect the Egyptian state emblem itself — no
+//    accurate free model exists for that specific seal, so this is
+//    intentionally scoped to date cross-checking only. ──
+let _tesseractReady = null;
+function loadTesseract() {
+  if (_tesseractReady) return _tesseractReady;
+  _tesseractReady = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    s.onload = () => resolve(true);
+    s.onerror = () => reject(new Error('tesseract_load_failed'));
+    document.head.appendChild(s);
+  });
+  return _tesseractReady;
+}
+const ocrFlags = {};
+function toAsciiDigits(s) {
+  // OCR of Arabic documents often reads Arabic-Indic numerals (٠١٢٣٤٥٦٧٨٩).
+  const map = { '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
+  return s.replace(/[٠-٩]/g, d => map[d] || d);
+}
+function dateAppearsIn(text, isoDate) {
+  if (!text || !isoDate) return false;
+  const [y, m, d] = isoDate.split('-');
+  const dd = d, mm = m;
+  // Accept common Egyptian document date orders: DD/MM/YYYY, DD-MM-YYYY,
+  // and the ISO order, with either / or - as separator.
+  const variants = [
+    `${dd}/${mm}/${y}`, `${dd}-${mm}-${y}`,
+    `${parseInt(dd,10)}/${parseInt(mm,10)}/${y}`, `${parseInt(dd,10)}-${parseInt(mm,10)}-${y}`,
+    `${y}/${mm}/${dd}`, `${y}-${mm}-${dd}`,
+  ];
+  return variants.some(v => text.includes(v));
+}
+async function runDocumentOcrCheck(key, dataUrl, dateFields, noteElId, label) {
+  const noteEl = document.getElementById(noteElId);
+  try {
+    await loadTesseract();
+    const { data } = await Tesseract.recognize(dataUrl, 'ara+eng');
+    const text = toAsciiDigits(data?.text || '');
+    const enteredDates = dateFields.map(id => document.getElementById(id)?.value).filter(Boolean);
+    if (!enteredDates.length) return;
+    const matched = enteredDates.filter(d => dateAppearsIn(text, d));
+    if (matched.length < enteredDates.length) {
+      const note = `⚠️ لم يتمكن الفحص التلقائي من مطابقة كل التواريخ المدخلة مع ما يظهر في صورة ${label} — سيُراجعها الفريق يدويًا قبل القبول.`;
+      ocrFlags[key] = note;
+      if (noteEl) { noteEl.textContent = note; noteEl.style.display = 'block'; }
+    } else {
+      ocrFlags[key] = null;
+      if (noteEl) noteEl.style.display = 'none';
+    }
+  } catch {
+    // OCR is best-effort only — never block the upload or submission if
+    // it fails to load or run (slow connection, unsupported file type).
+  }
+}
+const lastPhotoDataUrl = {};
+function runOcrCheckFor(key) {
+  if (!lastPhotoDataUrl[key]) return;
+  if (key === 'creg') {
+    runDocumentOcrCheck('creg', lastPhotoDataUrl.creg, ['creg-date', 'creg-expiry'], 'creg-ocr-note', 'السجل التجاري');
+  } else if (key === 'permit') {
+    runDocumentOcrCheck('work_permit', lastPhotoDataUrl.permit, ['permit-issue-date', 'permit-expiry'], 'permit-ocr-note', 'رخصة مزاولة النشاط');
+  }
+}
+['creg-date', 'creg-expiry'].forEach(id => document.getElementById(id)?.addEventListener('change', () => runOcrCheckFor('creg')));
+['permit-issue-date', 'permit-expiry'].forEach(id => document.getElementById(id)?.addEventListener('change', () => runOcrCheckFor('permit')));
 
 function normPhone(p) {
   p = p.replace(/\s+/g, '');
@@ -635,7 +791,13 @@ async function handleUpload(input, key, zoneId) {
   const file = input.files[0]; if (!file) return;
   const prev = document.getElementById(`prev-${key}`);
   const reader = new FileReader();
-  reader.onload = e => { if (prev) { prev.src = e.target.result; prev.style.display = 'block'; } };
+  reader.onload = e => {
+    if (prev) { prev.src = e.target.result; prev.style.display = 'block'; }
+    if (file.type.startsWith('image/') && (key === 'creg' || key === 'permit')) {
+      lastPhotoDataUrl[key] = e.target.result;
+      runOcrCheckFor(key);
+    }
+  };
   reader.readAsDataURL(file);
   document.getElementById(zoneId).style.borderColor = '#16A34A';
   const ext  = file.name.split('.').pop() || 'jpg';
@@ -663,11 +825,16 @@ function buildReview() {
     ['نوع النشاط', document.getElementById('biz-type')?.options[document.getElementById('biz-type')?.selectedIndex]?.text],
     ['عنوان النشاط', document.getElementById('biz-address')?.value],
     ['جوال النشاط', document.getElementById('biz-phone')?.value],
+    ['اسم المنشأة المسجل', document.getElementById('creg-establishment-name')?.value],
     ['رقم السجل التجاري', document.getElementById('creg-num')?.value],
-    ['تاريخ السجل', document.getElementById('creg-date')?.value],
+    ['تاريخ إصدار السجل', document.getElementById('creg-date')?.value],
+    ['تاريخ انتهاء السجل', document.getElementById('creg-expiry')?.value],
     ['رقم الهوية', document.getElementById('nat-id-num')?.value],
     ['انتهاء الهوية', document.getElementById('nat-id-expiry')?.value],
     ['رقم الضريبة', document.getElementById('tax-num')?.value],
+    ['رقم رخصة مزاولة النشاط', document.getElementById('permit-num')?.value],
+    ['تاريخ إصدار الرخصة', document.getElementById('permit-issue-date')?.value],
+    ['تاريخ انتهاء الرخصة', document.getElementById('permit-expiry')?.value],
   ];
   const html = `
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.75rem">
@@ -683,8 +850,10 @@ async function submitApplication() {
   err.style.display = 'none';
   const required = {
     'biz-name':'اسم النشاط','biz-type':'نوع النشاط','biz-address':'عنوان النشاط',
-    'creg-num':'رقم السجل التجاري','creg-date':'تاريخ السجل',
+    'creg-establishment-name':'اسم المنشأة كما هو مسجل في السجل التجاري',
+    'creg-num':'رقم السجل التجاري','creg-date':'تاريخ إصدار السجل','creg-expiry':'تاريخ انتهاء السجل',
     'nat-id-num':'رقم الهوية','tax-num':'رقم البطاقة الضريبية',
+    'permit-num':'رقم رخصة مزاولة النشاط','permit-issue-date':'تاريخ إصدار الرخصة','permit-expiry':'تاريخ انتهاء الرخصة',
   };
   for (const [id, label] of Object.entries(required)) {
     if (!document.getElementById(id)?.value?.trim()) {
@@ -701,7 +870,23 @@ async function submitApplication() {
   if (!isFutureDate(document.getElementById('nat-id-expiry').value)) {
     err.textContent = '⚠️ الهوية منتهية — أدخل تاريخاً سارياً'; err.style.display = 'block'; return;
   }
+  if (_cregNumTaken) {
+    err.textContent = '⚠️ رقم السجل التجاري مسجّل بالفعل'; err.style.display = 'block'; return;
+  }
+  if (!isFutureDate(document.getElementById('creg-expiry').value)) {
+    err.textContent = '⚠️ السجل التجاري منتهي الصلاحية — أدخل تاريخاً سارياً'; err.style.display = 'block'; return;
+  }
+  if (_taxNumTaken) {
+    err.textContent = '⚠️ الرقم الضريبي مسجّل بالفعل'; err.style.display = 'block'; return;
+  }
+  if (_permitNumTaken) {
+    err.textContent = '⚠️ رقم رخصة مزاولة النشاط مسجّل بالفعل'; err.style.display = 'block'; return;
+  }
+  if (!isFutureDate(document.getElementById('permit-expiry').value)) {
+    err.textContent = '⚠️ رخصة مزاولة النشاط منتهية الصلاحية — أدخل تاريخاً سارياً'; err.style.display = 'block'; return;
+  }
   btn.disabled = true; btn.textContent = '⏳ جاري الإرسال…';
+  const ocrFlagsClean = Object.fromEntries(Object.entries(ocrFlags).filter(([,v]) => v));
   const payload = {
     id: `mrc-${Date.now()}`,
     phone:                USER.phone,
@@ -709,15 +894,21 @@ async function submitApplication() {
     business_name:        document.getElementById('biz-name').value.trim(),
     business_type:        document.getElementById('biz-type').value,
     business_address:     document.getElementById('biz-address').value.trim(),
+    registered_establishment_name: document.getElementById('creg-establishment-name').value.trim(),
     commercial_reg_number:document.getElementById('creg-num').value.trim(),
     commercial_reg_date:  document.getElementById('creg-date').value,
+    commercial_reg_expiry:document.getElementById('creg-expiry').value,
     commercial_reg_url:   uploads['creg'] || null,
     national_id_number:   document.getElementById('nat-id-num').value.trim(),
     national_id_expiry:   document.getElementById('nat-id-expiry').value || null,
     national_id_url:      uploads['natid'] || null,
     tax_card_number:      document.getElementById('tax-num').value.trim(),
     tax_card_url:         uploads['tax'] || null,
+    work_permit_number:     document.getElementById('permit-num').value.trim(),
+    work_permit_issue_date: document.getElementById('permit-issue-date').value,
+    work_permit_expiry:     document.getElementById('permit-expiry').value,
     work_permit_url:      uploads['permit'] || null,
+    document_ocr_flags:   Object.keys(ocrFlagsClean).length ? ocrFlagsClean : null,
     created_at:           new Date().toISOString(),
   };
   try {
@@ -746,8 +937,11 @@ async function submitApplication() {
     document.getElementById('step-success').classList.remove('hidden');
   } catch (e) {
     console.error('[merchant-apply] submit failed', e);
-    err.textContent = e?.message?.includes('مسجّل بالفعل')
-      ? '❌ هذا الرقم القومي مسجّل بالفعل'
+    // Server-side triggers (security-219/221) raise their own Arabic
+    // message for a duplicate or expired document — surface that
+    // verbatim instead of guessing which field it was about.
+    err.textContent = (e?.message?.includes('مسجّل بالفعل') || e?.message?.includes('منتهي') || e?.message?.includes('منتهية'))
+      ? `❌ ${e.message.replace(/^.*?:\s*/, '')}`
       : '❌ حدث خطأ أثناء الإرسال. تحقق من اتصالك وحاول مجدداً.';
     err.style.display = 'block';
     btn.disabled = false; btn.textContent = '📤 إرسال الطلب';

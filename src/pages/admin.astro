@@ -4218,22 +4218,31 @@ async function openMerchantModal(phone) {
     <h3 style="font-size:.85rem;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem">📋 معلومات النشاط التجاري</h3>
     <div class="info-grid">
       ${infoF('اسم النشاط', a.business_name)}
+      ${infoF('اسم المنشأة المسجل بالسجل التجاري', a.registered_establishment_name)}
       ${infoF('نوع النشاط', a.business_type)}
       ${infoF('عنوان النشاط', a.business_address)}
       ${infoF('رقم الجوال', a.phone)}
       ${infoF('رقم السجل التجاري', a.commercial_reg_number)}
-      ${infoF('تاريخ السجل', a.commercial_reg_date)}
+      ${infoF('تاريخ إصدار السجل', a.commercial_reg_date)}
+      ${infoF('تاريخ انتهاء السجل', a.commercial_reg_expiry)}
       ${infoF('رقم الهوية الوطنية', a.national_id_number)}
       ${infoF('انتهاء الهوية', a.national_id_expiry)}
       ${infoF('رقم البطاقة الضريبية', a.tax_card_number)}
+      ${infoF('رقم رخصة مزاولة النشاط', a.work_permit_number)}
+      ${infoF('تاريخ إصدار رخصة مزاولة النشاط', a.work_permit_issue_date)}
+      ${infoF('تاريخ انتهاء رخصة مزاولة النشاط', a.work_permit_expiry)}
     </div>
     <h3 style="font-size:.85rem;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem;margin-top:1rem">📸 المستندات</h3>
     <div class="doc-grid">
       ${docItem('السجل التجاري', a.commercial_reg_url)}
       ${docItem('الهوية الوطنية', a.national_id_url)}
       ${docItem('البطاقة الضريبية', a.tax_card_url)}
-      ${docItem('رخصة العمل', a.work_permit_url)}
+      ${docItem('رخصة مزاولة النشاط', a.work_permit_url)}
     </div>
+    ${a.document_ocr_flags && Object.keys(a.document_ocr_flags).length ? `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:.75rem 1rem;margin-top:1rem">
+      <div style="font-size:.8rem;font-weight:700;color:#92400E;margin-bottom:.4rem">⚠️ تنبيهات الفحص التلقائي للمستندات — لم تُطابق التواريخ المدخلة بالكامل، يُرجى المراجعة اليدوية:</div>
+      ${Object.values(a.document_ocr_flags).map(note => `<div style="font-size:.78rem;color:#92400E;margin-top:2px">• ${escapeHtml(note)}</div>`).join('')}
+    </div>` : ''}
     ${a.rejection_reason ? `<div style="background:#FEE2E2;border:1px solid #FECACA;border-radius:8px;padding:.75rem 1rem;margin-top:1rem"><span style="font-size:.8rem;font-weight:700;color:#DC2626">سبب الرفض السابق:</span> <span style="font-size:.85rem;color:#DC2626">${escapeHtml(a.rejection_reason)}</span></div>` : ''}
     ${a.status !== 'pending' ? `<div style="background:#F8FAFC;border-radius:8px;padding:.75rem 1rem;margin-top:.75rem;font-size:.82rem;color:#64748B">تمت المراجعة بواسطة إدارة وصّلها — ${fmtDate(a.reviewed_at)}</div>` : ''}
   `;
