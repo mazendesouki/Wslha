@@ -744,6 +744,14 @@ label .req { color: #DC2626; }
               <label class="radio-pill" data-v="borrowed"><input type="radio" name="ownership" value="borrowed"/> مستعارة</label>
             </div>
           </div>
+          <div class="fg">
+            <label>حالة السيارة <span class="req">*</span></label>
+            <div class="radio-row" id="grp-condition">
+              <label class="radio-pill" data-v="new"><input type="radio" name="condition" value="new"/> 🆕 جديدة</label>
+              <label class="radio-pill" data-v="used"><input type="radio" name="condition" value="used"/> 🔁 مستعملة</label>
+            </div>
+            <span class="field-err" id="err-v-condition"></span>
+          </div>
         </div>
         <div class="fg" style="margin-top:var(--sp-4)">
           <label>هل تتعاطى أي نوع من المخدرات؟ <span class="req">*</span></label>
@@ -1344,6 +1352,61 @@ $('p-nat-id') && $('p-nat-id').addEventListener('input', function() {
   }, 600);
 });
 
+var licenseNumTaken = false;
+var licenseNumCheckTimer = null;
+$('d-lic-num') && $('d-lic-num').addEventListener('input', function() {
+  var v = this.value.trim();
+  licenseNumTaken = false;
+  clearTimeout(licenseNumCheckTimer);
+  clearFieldErr('err-d-lic-num');
+  if (!v) return;
+  licenseNumCheckTimer = setTimeout(async function() {
+    try {
+      var res = await fetch(SB_URL + '/rest/v1/rpc/check_license_number_availability', {
+        method: 'POST', headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_value: v }),
+      });
+      if (!res.ok) return;
+      var available = await res.json();
+      if (available === false) {
+        licenseNumTaken = true;
+        fieldErr('err-d-lic-num', 'رقم رخصة القيادة مسجّل بالفعل');
+      }
+    } catch {}
+  }, 600);
+});
+
+var vregNumTaken = false;
+var vregNumCheckTimer = null;
+function checkVregAvailability(v) {
+  vregNumTaken = false;
+  clearTimeout(vregNumCheckTimer);
+  if (!v) return;
+  vregNumCheckTimer = setTimeout(async function() {
+    try {
+      var res = await fetch(SB_URL + '/rest/v1/rpc/check_vehicle_reg_availability', {
+        method: 'POST', headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_value: v }),
+      });
+      if (!res.ok) return;
+      var available = await res.json();
+      if (available === false) {
+        vregNumTaken = true;
+        fieldErr('err-d-vreg-num', 'رقم رخصة السيارة مسجّل بالفعل');
+        fieldErr('err-v-plate', 'رقم رخصة السيارة مسجّل بالفعل');
+      }
+    } catch {}
+  }, 600);
+}
+$('d-vreg-num') && $('d-vreg-num').addEventListener('input', function() {
+  clearFieldErr('err-d-vreg-num');
+  checkVregAvailability(this.value.trim());
+});
+$('v-plate') && $('v-plate').addEventListener('input', function() {
+  clearFieldErr('err-v-plate');
+  checkVregAvailability(this.value.trim());
+});
+
 // ── كشف وجه (مجاني، في المتصفح) على الصورة الشخصية بس — يمنع رفع صورة
 //    عشوائية (منظر، مستند، شعار...) بدل صورة شخصية فعلية.
 var _faceApiReady = null;
@@ -1770,6 +1833,7 @@ function validateDocs() {
 
   // Driving license
   if (!$('d-lic-num').value.trim()) { fieldErr('err-d-lic-num', 'رقم رخصة القيادة مطلوب'); ok = false; }
+  else if (licenseNumTaken) { fieldErr('err-d-lic-num', 'رقم رخصة القيادة مسجّل بالفعل'); ok = false; }
   else clearFieldErr('err-d-lic-num');
   var le = $('d-lic-exp').value;
   if (!le) { fieldErr('err-d-lic-exp', 'تاريخ انتهاء الرخصة مطلوب'); ok = false; }
@@ -1780,6 +1844,7 @@ function validateDocs() {
   // Vehicle registration — wording kept generic ("المركبة") since this
   // step applies the same to سيارة/دراجة نارية/سيارة نقل.
   if (!$('d-vreg-num').value.trim()) { fieldErr('err-d-vreg-num', 'رقم رخصة المركبة مطلوب'); ok = false; }
+  else if (vregNumTaken) { fieldErr('err-d-vreg-num', 'رقم رخصة السيارة مسجّل بالفعل'); ok = false; }
   else clearFieldErr('err-d-vreg-num');
   var ve = $('d-vreg-exp').value;
   if (!ve) { showErr('err-docs', ''); ok = false; miss.push('تاريخ انتهاء رخصة المركبة'); }
@@ -1822,6 +1887,17 @@ function validateVehicle() {
   // Year sanity
   var yr = parseInt(($('v-year').value || '').trim(), 10);
   if (yr && (yr < 2000 || yr > 2030)) { fieldErr('err-v-year', 'سنة صنع غير صحيحة'); ok = false; }
+
+  // Vehicle condition (new/used) — distinct from ownership, no default selected.
+  if (!document.querySelector('input[name="condition"]:checked')) {
+    fieldErr('err-v-condition', 'يرجى تحديد حالة السيارة'); ok = false;
+  } else clearFieldErr('err-v-condition');
+
+  // Plate number doubles as vehicle_reg_number at submit time (see payload
+  // comment below) — block it here too if it's already registered.
+  if (vregNumTaken && ($('v-plate').value || '').trim()) {
+    fieldErr('err-v-plate', 'رقم رخصة السيارة مسجّل بالفعل'); ok = false;
+  }
 
   // Required vehicle photos (4 sides + plate)
   if (!needUpload('veh-front', 'zone-veh-front', 'status-veh-front', miss, 'صورة أمامية')) ok = false;
@@ -1871,6 +1947,7 @@ function buildReview() {
     ['سنة الصنع', $('v-year').value],
     ['رقم اللوحة', $('v-plate').value],
     ['الملكية', {owned:'ملكي',rented:'إيجار',borrowed:'مستعارة'}[document.querySelector('input[name="ownership"]:checked') && document.querySelector('input[name="ownership"]:checked').value] || '—'],
+    ['حالة السيارة', {new:'جديدة',used:'مستعملة'}[document.querySelector('input[name="condition"]:checked') && document.querySelector('input[name="condition"]:checked').value] || '—'],
     ['مخدرات', (document.querySelector('input[name="drugs"]:checked') || {}).value === 'no' ? '❌ لا' : '⚠️ نعم'],
   ];
   $('review-vehicle').innerHTML = '<div class="review-grid">' +
@@ -1927,6 +2004,7 @@ window.submitApp = async function() {
     vehicle_year:       parseInt($('v-year').value, 10) || null,
     vehicle_purchase_date: $('v-purchase').value || null,
     vehicle_ownership:  (document.querySelector('input[name="ownership"]:checked') || {}).value || 'owned',
+    vehicle_condition:  (document.querySelector('input[name="condition"]:checked') || {}).value || null,
     vehicle_front_url:  uploads['veh-front'] || null,
     vehicle_back_url:   uploads['veh-back']  || null,
     vehicle_right_url:  uploads['veh-right'] || null,
