@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'driver_repository.dart';
 import 'vehicle_service_detail_screen.dart';
 import 'vehicle_service_monthly_report_screen.dart';
@@ -117,34 +118,36 @@ class _VehicleServiceScreenState extends State<VehicleServiceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(
-        title: const Text('🔧 خدمات المركبة'),
-        actions: [
-          IconButton(
-            tooltip: 'الملخص العام',
-            icon: const Text('📋', style: TextStyle(fontSize: 18)),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => VehicleServiceSummaryScreen(repo: _repo, driverPhone: widget.driverPhone)),
-            ),
-          ),
-          IconButton(
-            tooltip: 'التقرير الشهري',
-            icon: const Text('📊', style: TextStyle(fontSize: 18)),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => VehicleServiceMonthlyReportScreen(repo: _repo, driverPhone: widget.driverPhone)),
-            ),
-          ),
-        ],
-      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openTypeSelection,
         icon: const Icon(Icons.add),
         label: const Text('سجّل عملية'),
       ),
       body: SafeArea(
-        top: false,
         child: Column(
           children: [
+            BrandedHeader(
+              title: '🔧 خدمات المركبة',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'الملخص العام',
+                    icon: const Text('📋', style: TextStyle(fontSize: 18)),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => VehicleServiceSummaryScreen(repo: _repo, driverPhone: widget.driverPhone)),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'التقرير الشهري',
+                    icon: const Text('📊', style: TextStyle(fontSize: 18)),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => VehicleServiceMonthlyReportScreen(repo: _repo, driverPhone: widget.driverPhone)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             FutureBuilder<Map<String, dynamic>?>(
               future: _vehicleInfoFuture,
               builder: (context, snap) => _VehicleInfoHeaderCard(vehicle: snap.data),
@@ -475,10 +478,8 @@ class _LogCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14))),
-                if (log.approvalStatus != 'approved') ...[
-                  VehicleServiceApprovalBadge(status: log.approvalStatus),
-                  const SizedBox(width: 6),
-                ],
+                VehicleServiceApprovalBadge(status: log.approvalStatus),
+                const SizedBox(width: 6),
                 Text(dateStr, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
                 const SizedBox(width: 4),
                 const Icon(Icons.chevron_left, size: 18, color: AppColors.textFaint),

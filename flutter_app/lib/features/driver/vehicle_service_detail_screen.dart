@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'vehicle_service_form_screen.dart';
 import 'vehicle_service_repository.dart';
 import 'vehicle_service_shared.dart';
@@ -79,51 +80,72 @@ class _VehicleServiceDetailScreenState extends State<VehicleServiceDetailScreen>
     final dateStr = '${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
     final quantityConfig = vehicleServiceQuantityUnitConfigs[log.serviceType];
 
+    // Split into a 4-tile "at a glance" grid for the most commonly
+    // populated fields, and a secondary "تفاصيل إضافية" card for
+    // everything else — same fields as before, just grouped visually
+    // instead of one long flat list, matching the mockup's layout.
+    final glanceTiles = <Widget>[
+      _StatTile(icon: Icons.calendar_today, label: 'تاريخ الصيانة', value: dateStr),
+      if (log.odometerKm != null) _StatTile(icon: Icons.speed, label: 'قراءة العداد', value: '${log.odometerKm!.toStringAsFixed(0)} كم'),
+      if (log.cost != null) _StatTile(icon: Icons.payments, label: 'التكلفة الإجمالية', value: '${log.cost!.toStringAsFixed(0)} ج.م', emphasize: true),
+      if (log.serviceCenter != null && log.serviceCenter!.isNotEmpty) _StatTile(icon: Icons.store, label: 'مركز الصيانة', value: log.serviceCenter!),
+    ];
+    final extraRows = <Widget>[
+      if (log.fuelLiters != null) _DetailRow(label: 'نوع الزيت/الوقود', value: '${log.fuelLiters!.toStringAsFixed(1)} لتر'),
+      if (log.pricePerLiter != null) _DetailRow(label: 'سعر اللتر', value: '${log.pricePerLiter!.toStringAsFixed(2)} ج.م'),
+      if (log.quantity != null)
+        _DetailRow(label: quantityConfig?.quantityLabel ?? 'الكمية', value: '${formatVehicleServiceQuantity(log.quantity)} ${quantityConfig?.quantitySuffix ?? ''}'),
+      if (log.unitPrice != null)
+        _DetailRow(label: quantityConfig?.unitPriceLabel ?? 'سعر الوحدة', value: '${log.unitPrice!.toStringAsFixed(2)} ج.م'),
+      if (log.serviceType == 'other' && log.customCategory != null && log.customCategory!.isNotEmpty) _DetailRow(label: 'تصنيف الخدمة', value: log.customCategory!),
+      if (log.serviceType == 'other' && log.customDescription != null && log.customDescription!.isNotEmpty) _DetailRow(label: 'وصف الخدمة', value: log.customDescription!),
+      if (log.serviceType == 'other' && log.warrantyInfo != null && log.warrantyInfo!.isNotEmpty) _DetailRow(label: 'الضمان', value: log.warrantyInfo!),
+      if (log.sparePartsBrand != null && log.sparePartsBrand!.isNotEmpty) _DetailRow(label: 'ماركة قطع الغيار', value: log.sparePartsBrand!),
+      if (log.partsCost != null) _DetailRow(label: 'تكلفة القطع', value: '${log.partsCost!.toStringAsFixed(0)} ج.م'),
+      if (log.laborCost != null) _DetailRow(label: 'أجرة العمل', value: '${log.laborCost!.toStringAsFixed(0)} ج.م'),
+      if (log.nextMaintenanceDate != null)
+        _DetailRow(
+          label: 'الصيانة الجاية',
+          value: '${log.nextMaintenanceDate!.year}/${log.nextMaintenanceDate!.month.toString().padLeft(2, '0')}/${log.nextMaintenanceDate!.day.toString().padLeft(2, '0')}',
+        ),
+      if (log.nextMaintenanceMileage != null) _DetailRow(label: 'أو عند عداد', value: '${log.nextMaintenanceMileage!.toStringAsFixed(0)} كم'),
+      if (log.notes != null && log.notes!.isNotEmpty) _DetailRow(label: 'ملاحظات', value: log.notes!),
+      if (log.reviewNotes != null && log.reviewNotes!.isNotEmpty) _DetailRow(label: 'ملاحظات المراجعة', value: log.reviewNotes!),
+    ];
+
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(label)),
       body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
+        child: Column(children: [
+          BrandedHeader(title: label),
+          Expanded(
+            child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Align(alignment: Alignment.centerRight, child: VehicleServiceApprovalBadge(status: log.approvalStatus)),
               const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.borderColor)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _DetailRow(label: 'التاريخ', value: dateStr),
-                    if (log.odometerKm != null) _DetailRow(label: 'قراءة العداد', value: '${log.odometerKm!.toStringAsFixed(0)} كم'),
-                    if (log.fuelLiters != null) _DetailRow(label: 'نوع الزيت/الوقود', value: '${log.fuelLiters!.toStringAsFixed(1)} لتر'),
-                    if (log.pricePerLiter != null) _DetailRow(label: 'سعر اللتر', value: '${log.pricePerLiter!.toStringAsFixed(2)} ج.م'),
-                    if (log.quantity != null)
-                      _DetailRow(label: quantityConfig?.quantityLabel ?? 'الكمية', value: '${formatVehicleServiceQuantity(log.quantity)} ${quantityConfig?.quantitySuffix ?? ''}'),
-                    if (log.unitPrice != null)
-                      _DetailRow(label: quantityConfig?.unitPriceLabel ?? 'سعر الوحدة', value: '${log.unitPrice!.toStringAsFixed(2)} ج.م'),
-                    if (log.serviceCenter != null && log.serviceCenter!.isNotEmpty) _DetailRow(label: 'مركز الصيانة', value: log.serviceCenter!),
-                    if (log.serviceType == 'other' && log.customCategory != null && log.customCategory!.isNotEmpty) _DetailRow(label: 'تصنيف الخدمة', value: log.customCategory!),
-                    if (log.serviceType == 'other' && log.customDescription != null && log.customDescription!.isNotEmpty) _DetailRow(label: 'وصف الخدمة', value: log.customDescription!),
-                    if (log.serviceType == 'other' && log.warrantyInfo != null && log.warrantyInfo!.isNotEmpty) _DetailRow(label: 'الضمان', value: log.warrantyInfo!),
-                    if (log.sparePartsBrand != null && log.sparePartsBrand!.isNotEmpty) _DetailRow(label: 'ماركة قطع الغيار', value: log.sparePartsBrand!),
-                    if (log.partsCost != null) _DetailRow(label: 'تكلفة القطع', value: '${log.partsCost!.toStringAsFixed(0)} ج.م'),
-                    if (log.laborCost != null) _DetailRow(label: 'أجرة العمل', value: '${log.laborCost!.toStringAsFixed(0)} ج.م'),
-                    if (log.cost != null) _DetailRow(label: 'التكلفة الإجمالية', value: '${log.cost!.toStringAsFixed(0)} ج.م', emphasize: true),
-                    if (log.nextMaintenanceDate != null)
-                      _DetailRow(
-                        label: 'الصيانة الجاية',
-                        value: '${log.nextMaintenanceDate!.year}/${log.nextMaintenanceDate!.month.toString().padLeft(2, '0')}/${log.nextMaintenanceDate!.day.toString().padLeft(2, '0')}',
-                      ),
-                    if (log.nextMaintenanceMileage != null) _DetailRow(label: 'أو عند عداد', value: '${log.nextMaintenanceMileage!.toStringAsFixed(0)} كم'),
-                    if (log.notes != null && log.notes!.isNotEmpty) _DetailRow(label: 'ملاحظات', value: log.notes!),
-                    if (log.reviewNotes != null && log.reviewNotes!.isNotEmpty) _DetailRow(label: 'ملاحظات المراجعة', value: log.reviewNotes!),
-                  ],
-                ),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: glanceTiles.map((t) => SizedBox(width: (MediaQuery.of(context).size.width - 16 * 2 - 10) / 2, child: t)).toList(),
               ),
+              if (extraRows.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.borderColor)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text('تفاصيل إضافية', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: AppColors.textFaint)),
+                      const SizedBox(height: 4),
+                      ...extraRows,
+                    ],
+                  ),
+                ),
+              ],
               FutureBuilder<List<Map<String, String>>>(
                 future: _attachmentsFuture,
                 builder: (context, snap) {
@@ -155,14 +177,30 @@ class _VehicleServiceDetailScreenState extends State<VehicleServiceDetailScreen>
               ),
               const SizedBox(height: 20),
               if (log.canEditOrDelete) ...[
-                FilledButton(onPressed: _deleting ? null : _edit, child: const Text('تعديل')),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: _deleting ? null : _delete,
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.error, side: const BorderSide(color: AppColors.error)),
-                  child: _deleting
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.error))
-                      : const Text('🗑️ حذف السجل'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _deleting ? null : _edit,
+                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
+                        child: const Text('✏️ تعديل'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _deleting ? null : _delete,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          side: const BorderSide(color: AppColors.error),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: _deleting
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.error))
+                            : const Text('🗑️ حذف'),
+                      ),
+                    ),
+                  ],
                 ),
               ] else
                 Container(
@@ -176,7 +214,40 @@ class _VehicleServiceDetailScreenState extends State<VehicleServiceDetailScreen>
                 ),
             ],
           ),
-        ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool emphasize;
+  const _StatTile({required this.icon, required this.label, required this.value, this.emphasize = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.borderColor)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: emphasize ? AppColors.primary : AppColors.textFaint),
+          const SizedBox(height: 6),
+          Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: emphasize ? AppColors.primary : null),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ),
     );
   }

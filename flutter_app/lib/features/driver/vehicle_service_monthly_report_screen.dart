@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'vehicle_service_detail_screen.dart';
 import 'vehicle_service_filter_screen.dart';
 import 'vehicle_service_repository.dart';
@@ -119,14 +120,13 @@ class _VehicleServiceMonthlyReportScreenState extends State<VehicleServiceMonthl
 
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(
-        title: const Text('📊 التقرير الشهري'),
-        actions: [IconButton(tooltip: 'تصفية', icon: const Icon(Icons.filter_list), onPressed: _openFilter)],
-      ),
       body: SafeArea(
-        top: false,
         child: Column(
           children: [
+            BrandedHeader(
+              title: '📊 التقرير الشهري',
+              trailing: IconButton(tooltip: 'تصفية', icon: const Icon(Icons.filter_list, color: Colors.white), onPressed: _openFilter),
+            ),
             if (_availableYears.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),

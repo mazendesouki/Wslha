@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'vehicle_service_confirmation_screen.dart';
 import 'vehicle_service_repository.dart';
 import 'vehicle_service_shared.dart';
@@ -362,10 +363,11 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
 
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(_editing ? '✏️ تعديل العملية' : vehicleServiceTypeLabels[_type] ?? 'نموذج الخدمة')),
       body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
+        child: Column(children: [
+          BrandedHeader(title: _editing ? '✏️ تعديل العملية' : vehicleServiceTypeLabels[_type] ?? 'نموذج الخدمة'),
+          Expanded(
+            child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -747,15 +749,25 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _submitting ? null : _submit,
-                child: _submitting
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : Text(_editing ? 'حفظ التعديل' : 'حفظ'),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _submitting ? null : _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: _submitting
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text(_editing ? 'حفظ التعديل' : 'حفظ'),
+                ),
               ),
             ],
           ),
-        ),
+            ),
+          ),
+        ]),
       ),
     );
   }

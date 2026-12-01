@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'vehicle_service_form_screen.dart';
 import 'vehicle_service_repository.dart';
 import 'vehicle_service_shared.dart';
@@ -13,66 +14,90 @@ class VehicleServiceTypeSelectionScreen extends StatelessWidget {
   final String driverPhone;
   const VehicleServiceTypeSelectionScreen({super.key, required this.repo, required this.driverPhone});
 
+  // Rotating pastel icon-badge backgrounds (mockup gives each service tile
+  // a distinct soft color) — fixed small palette, cycles if there are ever
+  // more types than colors.
+  static const _badgeColors = [
+    Color(0xFFDCEEFC), // light blue
+    Color(0xFFDFF5E3), // light green
+    Color(0xFFFDEBD3), // light orange
+    Color(0xFFEBE0F7), // light purple
+    Color(0xFFFCE1E6), // light pink
+    Color(0xFFDFF3F1), // light teal
+  ];
+
   @override
   Widget build(BuildContext context) {
+    final entries = vehicleServiceTypeLabels.entries.toList();
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: const Text('اختيار نوع الخدمة')),
       body: SafeArea(
-        top: false,
-        child: ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: vehicleServiceTypeLabels.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
-          itemBuilder: (context, i) {
-            final entry = vehicleServiceTypeLabels.entries.elementAt(i);
-            final guidance = vehicleServiceTypeGuidance[entry.key];
-            return InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => VehicleServiceFormScreen(repo: repo, driverPhone: driverPhone, initialType: entry.key),
+        child: Column(
+          children: [
+            const BrandedHeader(title: 'خدمات المركبة'),
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.05,
                 ),
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: context.surfaceColor,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: context.borderColor),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(12)),
-                      child: Icon(vehicleServiceTypeIcons[entry.key] ?? Icons.build, color: AppColors.primary),
+                itemCount: entries.length,
+                itemBuilder: (context, i) {
+                  final entry = entries[i];
+                  final guidance = vehicleServiceTypeGuidance[entry.key];
+                  final badgeColor = _badgeColors[i % _badgeColors.length];
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => VehicleServiceFormScreen(repo: repo, driverPhone: driverPhone, initialType: entry.key),
+                      ),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: context.surfaceColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: context.borderColor),
+                      ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(entry.value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(color: badgeColor, shape: BoxShape.circle),
+                            child: Icon(vehicleServiceTypeIcons[entry.key] ?? Icons.build, color: AppColors.primary, size: 26),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            entry.value,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                          ),
                           if (guidance != null) ...[
                             const SizedBox(height: 2),
                             Text(
                               guidance.description,
+                              textAlign: TextAlign.center,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 11, color: AppColors.textFaint),
+                              style: const TextStyle(fontSize: 10, color: AppColors.textFaint),
                             ),
                           ],
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_left, color: AppColors.textFaint),
-                  ],
-                ),
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     );
