@@ -65,6 +65,11 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
   final _attachmentPicker = ImagePicker();
   final List<_PickedAttachment> _attachments = [];
 
+  // db/security-226 — custom ('other') service fields only.
+  late final TextEditingController _customCategoryCtrl;
+  late final TextEditingController _customDescriptionCtrl;
+  late final TextEditingController _warrantyInfoCtrl;
+
   bool get _editing => widget.existingLog != null;
 
   @override
@@ -91,6 +96,9 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
     _sparePartsBrandCtrl = TextEditingController(text: log?.sparePartsBrand ?? '');
     _nextMaintenanceMileageCtrl = TextEditingController(text: log?.nextMaintenanceMileage?.toStringAsFixed(0) ?? '');
     _nextMaintenanceDate = log?.nextMaintenanceDate;
+    _customCategoryCtrl = TextEditingController(text: log?.customCategory ?? '');
+    _customDescriptionCtrl = TextEditingController(text: log?.customDescription ?? '');
+    _warrantyInfoCtrl = TextEditingController(text: log?.warrantyInfo ?? '');
     for (final c in [_fuelLitersCtrl, _pricePerLiterCtrl, _quantityCtrl, _unitPriceCtrl, _laborCostCtrl, _filterCostCtrl, _mPartsCostCtrl, _mLaborCostCtrl]) {
       c.addListener(() => setState(() {}));
     }
@@ -113,6 +121,9 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
     _mLaborCostCtrl.dispose();
     _sparePartsBrandCtrl.dispose();
     _nextMaintenanceMileageCtrl.dispose();
+    _customCategoryCtrl.dispose();
+    _customDescriptionCtrl.dispose();
+    _warrantyInfoCtrl.dispose();
     super.dispose();
   }
 
@@ -202,6 +213,9 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
     // (maintenance/other) get dedicated parts/labor fields instead.
     final partsCost = isOil ? _computedQuantityTotal : (usesFlatCost ? double.tryParse(_mPartsCostCtrl.text.trim()) : null);
     final laborCost = isOil ? double.tryParse(_laborCostCtrl.text.trim()) : (usesFlatCost ? double.tryParse(_mLaborCostCtrl.text.trim()) : null);
+    final customCategory = _type == 'other' && _customCategoryCtrl.text.trim().isNotEmpty ? _customCategoryCtrl.text.trim() : null;
+    final customDescription = _type == 'other' && _customDescriptionCtrl.text.trim().isNotEmpty ? _customDescriptionCtrl.text.trim() : null;
+    final warrantyInfo = _type == 'other' && _warrantyInfoCtrl.text.trim().isNotEmpty ? _warrantyInfoCtrl.text.trim() : null;
 
     final String? error;
     String? newLogId;
@@ -228,6 +242,9 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
         sparePartsBrand: sparePartsBrand,
         nextMaintenanceDate: _nextMaintenanceDate,
         nextMaintenanceMileage: nextMaintenanceMileage,
+        customCategory: customCategory,
+        customDescription: customDescription,
+        warrantyInfo: warrantyInfo,
       );
       newLogId = widget.existingLog!.id;
     } else {
@@ -252,6 +269,9 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
         sparePartsBrand: sparePartsBrand,
         nextMaintenanceDate: _nextMaintenanceDate,
         nextMaintenanceMileage: nextMaintenanceMileage,
+        customCategory: customCategory,
+        customDescription: customDescription,
+        warrantyInfo: warrantyInfo,
       );
       error = logError;
       newLogId = logId;
@@ -379,6 +399,16 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
               ],
               if (_type == 'other') ...[
                 TextField(controller: _customLabelCtrl, decoration: const InputDecoration(labelText: 'اسم الخدمة')),
+                const SizedBox(height: 10),
+                TextField(controller: _customCategoryCtrl, decoration: const InputDecoration(labelText: 'تصنيف الخدمة (اختياري)', hintText: 'مثال: محرك، كهرباء، هيكل، إطارات')),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _customDescriptionCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'وصف الخدمة (اختياري)', alignLabelWithHint: true),
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: _warrantyInfoCtrl, decoration: const InputDecoration(labelText: 'الضمان (اختياري)', hintText: 'مثال: 6 أشهر')),
                 const SizedBox(height: 10),
               ],
               if (isFuel) ...[

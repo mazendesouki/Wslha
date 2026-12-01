@@ -6404,12 +6404,14 @@ async function loadVehicleServices() {
   const phoneFilter = document.getElementById('vs-filter-phone').value.trim();
   const typeFilter = document.getElementById('vs-filter-type').value;
   const statusFilter = document.getElementById('vs-filter-status').value;
-  // _v5 (security-224): adds approval_status/review fields, parts/labor
-  // split, next-maintenance, and attachment_paths — v4 (still present as
-  // admin_list_vehicle_service_logs_v4_deprecated) didn't have any of
-  // these, same "new name per enhanced version" convention as before
-  // since CREATE OR REPLACE can't change a function's return shape.
-  const rows = await sbRpcRows('admin_list_vehicle_service_logs_v5', {
+  // _v6 (security-226): adds custom_category/custom_description/
+  // warranty_info on top of v5's approval_status/review fields,
+  // parts/labor split, next-maintenance, and attachment_paths — v5 (still
+  // present as admin_list_vehicle_service_logs_v5_deprecated) didn't have
+  // the 3 custom-service fields, same "new name per enhanced version"
+  // convention as before since CREATE OR REPLACE can't change a
+  // function's return shape.
+  const rows = await sbRpcRows('admin_list_vehicle_service_logs_v6', {
     p_admin_phone: ADMIN.phone, p_admin_password: pass,
     p_driver_phone: phoneFilter || null, p_service_type: typeFilter || null,
     p_approval_status: statusFilter || null,
@@ -6497,6 +6499,9 @@ async function openVehicleServiceReviewModal(id) {
       ${field('الكمية', r.quantity)}
       ${field('سعر الوحدة', r.unit_price != null ? Number(r.unit_price).toFixed(2) + ' ج.م' : null)}
       ${field('مركز الصيانة', r.service_center)}
+      ${field('تصنيف الخدمة', r.custom_category)}
+      ${field('وصف الخدمة', r.custom_description)}
+      ${field('الضمان', r.warranty_info)}
       ${field('تاريخ التنفيذ', r.performed_at ? new Date(r.performed_at).toLocaleDateString('ar-EG') : null)}
       ${field('الصيانة القادمة (تاريخ)', r.next_maintenance_date ? new Date(r.next_maintenance_date).toLocaleDateString('ar-EG') : null)}
       ${field('الصيانة القادمة (عداد)', r.next_maintenance_mileage != null ? Number(r.next_maintenance_mileage).toLocaleString('ar-EG') + ' كم' : null)}
@@ -6514,8 +6519,16 @@ async function openVehicleServiceReviewModal(id) {
   `;
 
   const footEl = document.getElementById('vs-review-modal-foot');
-  if (r.approval_status !== 'pending') { footEl.innerHTML = ''; return; }
+  // A custom ('other') service that's already been approved can be
+  // published into the general catalog — shown regardless of the
+  // pending/not-pending branch below, since this applies only to
+  // already-approved records.
+  const publishBtn = (r.service_type === 'other' && r.approval_status === 'approved')
+    ? `<button class="btn btn--outline" onclick="publishCustomServiceToCatalog('${jsAttrSafe(r.custom_label || '')}')">📋 نشر كخدمة في الكتالوج العام</button>`
+    : '';
+  if (r.approval_status !== 'pending') { footEl.innerHTML = publishBtn; return; }
   footEl.innerHTML = `
+    ${publishBtn}
     <div class="reject-area" id="vs-review-reason-area" style="display:none">
       <label style="font-size:.8rem;font-weight:700;color:#64748B;display:block;margin-bottom:.4rem">السبب</label>
       <textarea id="vs-review-reason"></textarea>
@@ -6524,6 +6537,20 @@ async function openVehicleServiceReviewModal(id) {
     <button class="btn btn--red" id="vs-review-reject-btn" onclick="vsReviewPromptReason('rejected')">❌ رفض</button>
     <button class="btn btn--green" onclick="vsReviewSubmit('approved')">✅ اعتماد</button>
   `;
+}
+
+// Reuses the ENTIRE existing catalog add/save flow (openMaintenanceCatalogItemModal
+// + saveMaintenanceCatalogItem) — opened with no argument so item_key
+// stays editable (this is a genuinely new catalog entry, not an edit of
+// an existing one), then pre-filled with the custom service's own label.
+// Admin still picks importance/intervals themselves, since a driver's
+// one-off submission doesn't tell us the real recurring maintenance
+// interval for this service.
+function publishCustomServiceToCatalog(customLabel) {
+  openMaintenanceCatalogItemModal();
+  document.getElementById('mc-item-label').value = customLabel;
+  const slug = 'custom_' + customLabel.trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 40) + '_' + Math.random().toString(36).slice(2, 6);
+  document.getElementById('mc-item-key').value = slug;
 }
 let _vsReviewPendingStatus = null;
 function vsReviewPromptReason(status) {

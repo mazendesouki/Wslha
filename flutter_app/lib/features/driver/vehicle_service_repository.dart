@@ -30,6 +30,10 @@ class VehicleServiceLog {
   final String? sparePartsBrand;
   final DateTime? nextMaintenanceDate;
   final double? nextMaintenanceMileage;
+  // db/security-226 — custom ('other') service fields.
+  final String? customCategory;
+  final String? customDescription;
+  final String? warrantyInfo;
 
   VehicleServiceLog({
     required this.id,
@@ -52,6 +56,9 @@ class VehicleServiceLog {
     this.sparePartsBrand,
     this.nextMaintenanceDate,
     this.nextMaintenanceMileage,
+    this.customCategory,
+    this.customDescription,
+    this.warrantyInfo,
   });
 
   bool get canEditOrDelete => approvalStatus == 'pending';
@@ -77,6 +84,9 @@ class VehicleServiceLog {
         sparePartsBrand: r['spare_parts_brand'] as String?,
         nextMaintenanceDate: r['next_maintenance_date'] != null ? DateTime.tryParse(r['next_maintenance_date'] as String) : null,
         nextMaintenanceMileage: (r['next_maintenance_mileage'] as num?)?.toDouble(),
+        customCategory: r['custom_category'] as String?,
+        customDescription: r['custom_description'] as String?,
+        warrantyInfo: r['warranty_info'] as String?,
       );
 }
 
@@ -256,6 +266,9 @@ class VehicleServiceRepository {
     String? sparePartsBrand,
     DateTime? nextMaintenanceDate,
     double? nextMaintenanceMileage,
+    String? customCategory,
+    String? customDescription,
+    String? warrantyInfo,
   }) async {
     try {
       final row = await sb.rpc('log_vehicle_service', params: {
@@ -277,6 +290,9 @@ class VehicleServiceRepository {
         'p_spare_parts_brand': sparePartsBrand,
         'p_next_maintenance_date': nextMaintenanceDate?.toIso8601String().split('T').first,
         'p_next_maintenance_mileage': nextMaintenanceMileage,
+        'p_custom_category': customCategory,
+        'p_custom_description': customDescription,
+        'p_warranty_info': warrantyInfo,
       });
       final id = (row as Map<String, dynamic>?)?['id']?.toString();
       return (null, id);
@@ -309,6 +325,9 @@ class VehicleServiceRepository {
     String? sparePartsBrand,
     DateTime? nextMaintenanceDate,
     double? nextMaintenanceMileage,
+    String? customCategory,
+    String? customDescription,
+    String? warrantyInfo,
   }) async {
     try {
       await sb.rpc('update_vehicle_service_log', params: {
@@ -331,6 +350,9 @@ class VehicleServiceRepository {
         'p_spare_parts_brand': sparePartsBrand,
         'p_next_maintenance_date': nextMaintenanceDate?.toIso8601String().split('T').first,
         'p_next_maintenance_mileage': nextMaintenanceMileage,
+        'p_custom_category': customCategory,
+        'p_custom_description': customDescription,
+        'p_warranty_info': warrantyInfo,
       });
       return null;
     } catch (e) {

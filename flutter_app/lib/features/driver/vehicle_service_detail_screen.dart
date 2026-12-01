@@ -106,6 +106,9 @@ class _VehicleServiceDetailScreenState extends State<VehicleServiceDetailScreen>
                     if (log.unitPrice != null)
                       _DetailRow(label: quantityConfig?.unitPriceLabel ?? 'سعر الوحدة', value: '${log.unitPrice!.toStringAsFixed(2)} ج.م'),
                     if (log.serviceCenter != null && log.serviceCenter!.isNotEmpty) _DetailRow(label: 'مركز الصيانة', value: log.serviceCenter!),
+                    if (log.serviceType == 'other' && log.customCategory != null && log.customCategory!.isNotEmpty) _DetailRow(label: 'تصنيف الخدمة', value: log.customCategory!),
+                    if (log.serviceType == 'other' && log.customDescription != null && log.customDescription!.isNotEmpty) _DetailRow(label: 'وصف الخدمة', value: log.customDescription!),
+                    if (log.serviceType == 'other' && log.warrantyInfo != null && log.warrantyInfo!.isNotEmpty) _DetailRow(label: 'الضمان', value: log.warrantyInfo!),
                     if (log.sparePartsBrand != null && log.sparePartsBrand!.isNotEmpty) _DetailRow(label: 'ماركة قطع الغيار', value: log.sparePartsBrand!),
                     if (log.partsCost != null) _DetailRow(label: 'تكلفة القطع', value: '${log.partsCost!.toStringAsFixed(0)} ج.م'),
                     if (log.laborCost != null) _DetailRow(label: 'أجرة العمل', value: '${log.laborCost!.toStringAsFixed(0)} ج.م'),
