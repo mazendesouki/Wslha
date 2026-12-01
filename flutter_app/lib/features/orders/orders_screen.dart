@@ -54,7 +54,7 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
   int? _selectedMonth; // null = whole _selectedYear (monthly breakdown); set = one month (weekly breakdown)
   String _statusFilter = 'all'; // 'all' | 'completed' | 'cancelled' | 'active'
   String _typeFilter = 'all'; // 'all' | 'order' | 'local' | 'external' | 'airport'
-  bool _statsExpanded = false;
+  bool _statsExpanded = true;
   final _searchCtrl = TextEditingController();
   String _search = '';
 
@@ -279,6 +279,24 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
     );
   }
 
+  /// A single-line horizontally-scrolling chip row — the year/month picker
+  /// previously used Wrap, which pushed every chip past the first row's
+  /// width onto a new line, eating vertical space before any real data
+  /// was visible (reported from a screenshot with years+months wrapping
+  /// across 3 rows). A fixed-height scrollable row keeps the picker to one
+  /// line no matter how many years/months an account has activity in.
+  Widget _chipScrollRow(List<Widget> chips) {
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: chips.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) => chips[i],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final byKind = _items == null
@@ -416,34 +434,26 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _periodChip(context.tr('orders_year_all'), _selectedYear == null, () => setState(() {
-                      _selectedYear = null;
+            child: _chipScrollRow([
+              _periodChip(context.tr('orders_year_all'), _selectedYear == null, () => setState(() {
+                    _selectedYear = null;
+                    _selectedMonth = null;
+                  })),
+              for (final y in _availableYears())
+                _periodChip('$y', _selectedYear == y, () => setState(() {
+                      _selectedYear = y;
                       _selectedMonth = null;
                     })),
-                for (final y in _availableYears())
-                  _periodChip('$y', _selectedYear == y, () => setState(() {
-                        _selectedYear = y;
-                        _selectedMonth = null;
-                      })),
-              ],
-            ),
+            ]),
           ),
           if (_selectedYear != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _periodChip(context.tr('orders_month_all'), _selectedMonth == null, () => setState(() => _selectedMonth = null)),
-                  for (final m in _availableMonths(_selectedYear!))
-                    _periodChip(_monthName(m), _selectedMonth == m, () => setState(() => _selectedMonth = m)),
-                ],
-              ),
+              child: _chipScrollRow([
+                _periodChip(context.tr('orders_month_all'), _selectedMonth == null, () => setState(() => _selectedMonth = null)),
+                for (final m in _availableMonths(_selectedYear!))
+                  _periodChip(_monthName(m), _selectedMonth == m, () => setState(() => _selectedMonth = m)),
+              ]),
             ),
           if (statsBase != null && statsBase.isNotEmpty) ...[
             Padding(
