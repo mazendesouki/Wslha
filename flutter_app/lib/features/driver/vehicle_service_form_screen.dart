@@ -27,8 +27,9 @@ class VehicleServiceFormScreen extends StatefulWidget {
   final VehicleServiceRepository repo;
   final String driverPhone;
   final String? initialType;
+  final String? initialMaintenanceItem;
   final VehicleServiceLog? existingLog;
-  const VehicleServiceFormScreen({super.key, required this.repo, required this.driverPhone, this.initialType, this.existingLog});
+  const VehicleServiceFormScreen({super.key, required this.repo, required this.driverPhone, this.initialType, this.initialMaintenanceItem, this.existingLog});
 
   @override
   State<VehicleServiceFormScreen> createState() => _VehicleServiceFormScreenState();
@@ -90,7 +91,7 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
     _serviceCenterCtrl = TextEditingController(text: log?.serviceCenter ?? '');
     _notesCtrl = TextEditingController(text: log?.notes ?? '');
     _date = log?.performedAt ?? DateTime.now();
-    _selectedMaintenanceItem = (log?.maintenanceItems?.isNotEmpty ?? false) ? log!.maintenanceItems!.first : null;
+    _selectedMaintenanceItem = (log?.maintenanceItems?.isNotEmpty ?? false) ? log!.maintenanceItems!.first : widget.initialMaintenanceItem;
     _catalogFuture = widget.repo.listMaintenanceCatalog();
     _mPartsCostCtrl = TextEditingController(text: log?.partsCost?.toStringAsFixed(2) ?? '');
     _mLaborCostCtrl = TextEditingController(text: log?.laborCost?.toStringAsFixed(2) ?? '');
