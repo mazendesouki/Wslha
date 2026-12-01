@@ -1,8 +1,17 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/theme.dart';
 import 'vehicle_service_confirmation_screen.dart';
 import 'vehicle_service_repository.dart';
 import 'vehicle_service_shared.dart';
+
+class _PickedAttachment {
+  final Uint8List bytes;
+  final String ext;
+  final String kind; // 'invoice' | 'photo'
+  const _PickedAttachment({required this.bytes, required this.ext, required this.kind});
+}
 
 /// Step 2 of the "سجّل عملية" flow — a dedicated full-page form per
 /// service type (not a shared bottom sheet). Handles both creating a new
@@ -44,6 +53,18 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
   late Future<List<MaintenanceCatalogItem>> _catalogFuture;
   String? _selectedMaintenanceItem;
 
+  // db/security-224 — parts/labor split (maintenance/other flat-cost
+  // branches only; oil/fuel/tire already have their own cost model, wired
+  // directly into parts_cost/labor_cost at submit time instead), spare
+  // parts brand, next maintenance reminder, and photo/invoice attachments.
+  late final TextEditingController _mPartsCostCtrl;
+  late final TextEditingController _mLaborCostCtrl;
+  late final TextEditingController _sparePartsBrandCtrl;
+  late final TextEditingController _nextMaintenanceMileageCtrl;
+  DateTime? _nextMaintenanceDate;
+  final _attachmentPicker = ImagePicker();
+  final List<_PickedAttachment> _attachments = [];
+
   bool get _editing => widget.existingLog != null;
 
   @override
@@ -65,7 +86,12 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
     _date = log?.performedAt ?? DateTime.now();
     _selectedMaintenanceItem = (log?.maintenanceItems?.isNotEmpty ?? false) ? log!.maintenanceItems!.first : null;
     _catalogFuture = widget.repo.listMaintenanceCatalog();
-    for (final c in [_fuelLitersCtrl, _pricePerLiterCtrl, _quantityCtrl, _unitPriceCtrl, _laborCostCtrl, _filterCostCtrl]) {
+    _mPartsCostCtrl = TextEditingController(text: log?.partsCost?.toStringAsFixed(2) ?? '');
+    _mLaborCostCtrl = TextEditingController(text: log?.laborCost?.toStringAsFixed(2) ?? '');
+    _sparePartsBrandCtrl = TextEditingController(text: log?.sparePartsBrand ?? '');
+    _nextMaintenanceMileageCtrl = TextEditingController(text: log?.nextMaintenanceMileage?.toStringAsFixed(0) ?? '');
+    _nextMaintenanceDate = log?.nextMaintenanceDate;
+    for (final c in [_fuelLitersCtrl, _pricePerLiterCtrl, _quantityCtrl, _unitPriceCtrl, _laborCostCtrl, _filterCostCtrl, _mPartsCostCtrl, _mLaborCostCtrl]) {
       c.addListener(() => setState(() {}));
     }
   }
@@ -83,6 +109,10 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
     _filterCostCtrl.dispose();
     _serviceCenterCtrl.dispose();
     _notesCtrl.dispose();
+    _mPartsCostCtrl.dispose();
+    _mLaborCostCtrl.dispose();
+    _sparePartsBrandCtrl.dispose();
+    _nextMaintenanceMileageCtrl.dispose();
     super.dispose();
   }
 
@@ -121,6 +151,29 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
     if (picked != null) setState(() => _date = picked);
   }
 
+  Future<void> _pickNextMaintenanceDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _nextMaintenanceDate ?? DateTime.now().add(const Duration(days: 90)),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
+    );
+    if (picked != null) setState(() => _nextMaintenanceDate = picked);
+  }
+
+  Future<void> _pickAttachment(ImageSource source, String kind) async {
+    final shot = await _attachmentPicker.pickImage(source: source, imageQuality: 85);
+    if (shot == null || !mounted) return;
+    final bytes = await shot.readAsBytes();
+    setState(() {
+      _attachments.add(_PickedAttachment(
+        bytes: bytes,
+        ext: shot.name.contains('.') ? shot.name.split('.').last.toLowerCase() : 'jpg',
+        kind: kind,
+      ));
+    });
+  }
+
   Future<void> _submit() async {
     if (_type == 'other' && _customLabelCtrl.text.trim().isEmpty) {
       setState(() => _error = 'اكتب اسم الخدمة');
@@ -142,8 +195,16 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
     final odometer = double.tryParse(_odometerCtrl.text.trim());
     final serviceCenter = _serviceCenterCtrl.text.trim().isEmpty ? null : _serviceCenterCtrl.text.trim();
     final notes = _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim();
+    final sparePartsBrand = _sparePartsBrandCtrl.text.trim().isEmpty ? null : _sparePartsBrandCtrl.text.trim();
+    final nextMaintenanceMileage = double.tryParse(_nextMaintenanceMileageCtrl.text.trim());
+    // Oil already has its own labor-cost field (أجرة العمل) feeding the
+    // existing _computedOilPrimaryTotal; the flat-cost branches
+    // (maintenance/other) get dedicated parts/labor fields instead.
+    final partsCost = isOil ? _computedQuantityTotal : (usesFlatCost ? double.tryParse(_mPartsCostCtrl.text.trim()) : null);
+    final laborCost = isOil ? double.tryParse(_laborCostCtrl.text.trim()) : (usesFlatCost ? double.tryParse(_mLaborCostCtrl.text.trim()) : null);
 
     final String? error;
+    String? newLogId;
     if (_editing) {
       error = await widget.repo.updateLog(
         driverPhone: widget.driverPhone,
@@ -162,9 +223,15 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
         serviceCenter: serviceCenter,
         notes: notes,
         performedAt: _date,
+        partsCost: partsCost,
+        laborCost: laborCost,
+        sparePartsBrand: sparePartsBrand,
+        nextMaintenanceDate: _nextMaintenanceDate,
+        nextMaintenanceMileage: nextMaintenanceMileage,
       );
+      newLogId = widget.existingLog!.id;
     } else {
-      error = await widget.repo.logService(
+      final (logError, logId) = await widget.repo.logService(
         driverPhone: widget.driverPhone,
         serviceType: _type,
         customLabel: _type == 'other' ? _customLabelCtrl.text.trim() : null,
@@ -180,7 +247,14 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
         serviceCenter: serviceCenter,
         notes: notes,
         performedAt: _date,
+        partsCost: partsCost,
+        laborCost: laborCost,
+        sparePartsBrand: sparePartsBrand,
+        nextMaintenanceDate: _nextMaintenanceDate,
+        nextMaintenanceMileage: nextMaintenanceMileage,
       );
+      error = logError;
+      newLogId = logId;
 
       // Bundled "also changed the oil filter" — rather than cramming a
       // second item into the oil row (the DB/due-tracking model is one
@@ -201,6 +275,22 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
           notes: 'اتسجّل تلقائيًا مع تغيير الزيت',
           performedAt: _date,
         );
+      }
+
+      // Attachments can only be linked to a real row — upload them now
+      // that logService() returned the new entry's id. Best-effort: a
+      // failed attachment upload never blocks or rolls back the entry
+      // itself, since the maintenance record is already saved correctly.
+      if (error == null && newLogId != null && _attachments.isNotEmpty) {
+        for (final att in _attachments) {
+          await widget.repo.uploadAttachment(
+            driverPhone: widget.driverPhone,
+            serviceLogId: newLogId,
+            bytes: att.bytes,
+            ext: att.ext,
+            kind: att.kind,
+          );
+        }
       }
     }
 
@@ -469,13 +559,15 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
                   },
                 ),
                 const SizedBox(height: 10),
+                _PartsLaborFields(partsCostCtrl: _mPartsCostCtrl, laborCostCtrl: _mLaborCostCtrl),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
                       child: TextField(
                         controller: _costCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'التكلفة (ج.م)'),
+                        decoration: const InputDecoration(labelText: 'التكلفة الإجمالية (ج.م) — سيبها فاضية ليتحسب من القطع والعمالة'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -489,13 +581,15 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
                   ],
                 ),
               ] else ...[
+                _PartsLaborFields(partsCostCtrl: _mPartsCostCtrl, laborCostCtrl: _mLaborCostCtrl),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
                       child: TextField(
                         controller: _costCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'التكلفة (ج.م)'),
+                        decoration: const InputDecoration(labelText: 'التكلفة الإجمالية (ج.م) — سيبها فاضية ليتحسب من القطع والعمالة'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -514,6 +608,99 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
               TextField(controller: _serviceCenterCtrl, decoration: const InputDecoration(labelText: 'مركز/ورشة الصيانة (اختياري)')),
               const SizedBox(height: 10),
               TextField(controller: _notesCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)')),
+              const SizedBox(height: 10),
+              TextField(controller: _sparePartsBrandCtrl, decoration: const InputDecoration(labelText: 'ماركة قطع الغيار (اختياري)')),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: _pickNextMaintenanceDate,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        decoration: BoxDecoration(border: Border.all(color: context.borderColor), borderRadius: BorderRadius.circular(8)),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.event_repeat, size: 16, color: AppColors.textFaint),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _nextMaintenanceDate != null
+                                    ? 'الصيانة الجاية: ${_nextMaintenanceDate!.year}/${_nextMaintenanceDate!.month.toString().padLeft(2, '0')}/${_nextMaintenanceDate!.day.toString().padLeft(2, '0')}'
+                                    : 'موعد الصيانة الجاية (اختياري)',
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                            ),
+                            if (_nextMaintenanceDate != null)
+                              GestureDetector(
+                                onTap: () => setState(() => _nextMaintenanceDate = null),
+                                child: const Icon(Icons.close, size: 16, color: AppColors.textFaint),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _nextMaintenanceMileageCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'أو عند عداد كيلومترات (اختياري)'),
+              ),
+              const SizedBox(height: 14),
+              Text('مرفقات (فاتورة/صور، اختياري)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textFaint)),
+              const SizedBox(height: 8),
+              if (_attachments.isNotEmpty)
+                SizedBox(
+                  height: 90,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _attachments.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) => Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.memory(_attachments[i].bytes, height: 90, width: 90, fit: BoxFit.cover),
+                        ),
+                        Positioned(
+                          top: 4,
+                          left: 4,
+                          child: GestureDetector(
+                            onTap: () => setState(() => _attachments.removeAt(i)),
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                              child: const Icon(Icons.close, color: Colors.white, size: 14),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_attachments.isNotEmpty) const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickAttachment(ImageSource.camera, 'invoice'),
+                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                      label: const Text('كاميرا'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickAttachment(ImageSource.gallery, 'invoice'),
+                      icon: const Icon(Icons.image_outlined, size: 18),
+                      label: const Text('المعرض'),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
               InkWell(
                 onTap: _pickDate,
@@ -540,6 +727,37 @@ class _VehicleServiceFormScreenState extends State<VehicleServiceFormScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Optional parts-cost/labor-cost split — leaving the main cost field
+/// blank makes the server auto-sum these two (db/security-224).
+class _PartsLaborFields extends StatelessWidget {
+  final TextEditingController partsCostCtrl;
+  final TextEditingController laborCostCtrl;
+  const _PartsLaborFields({required this.partsCostCtrl, required this.laborCostCtrl});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: partsCostCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'تكلفة القطع (اختياري)'),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: TextField(
+            controller: laborCostCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'أجرة العمل (اختياري)'),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -211,3 +211,46 @@ const Map<String, IconData> vehicleServiceTypeIcons = {
   'inspection': Icons.search_rounded,
   'other': Icons.add_circle_outline_rounded,
 };
+
+/// db/security-224 — admin review state. 'approved' covers both every
+/// entry logged before this column existed (grandfathered in) and any
+/// entry an admin has since actually approved.
+const Map<String, String> vehicleServiceApprovalLabels = {
+  'pending': '⏳ قيد المراجعة',
+  'approved': '✅ معتمد',
+  'rejected': '❌ مرفوض',
+  'more_info_requested': 'ℹ️ مطلوب معلومات إضافية',
+};
+
+Color vehicleServiceApprovalColor(String status) {
+  switch (status) {
+    case 'approved':
+      return AppColors.success;
+    case 'rejected':
+      return AppColors.error;
+    case 'more_info_requested':
+      return AppColors.accent;
+    default:
+      return const Color(0xFFD97706); // amber — 'pending'
+  }
+}
+
+/// Small pill badge for a log entry's approval_status — used on the list
+/// card and the detail screen.
+class VehicleServiceApprovalBadge extends StatelessWidget {
+  final String status;
+  const VehicleServiceApprovalBadge({super.key, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = vehicleServiceApprovalColor(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
+      child: Text(
+        vehicleServiceApprovalLabels[status] ?? status,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color),
+      ),
+    );
+  }
+}

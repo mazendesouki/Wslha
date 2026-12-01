@@ -21,11 +21,13 @@ class VehicleServiceDetailScreen extends StatefulWidget {
 class _VehicleServiceDetailScreenState extends State<VehicleServiceDetailScreen> {
   late VehicleServiceLog _log;
   bool _deleting = false;
+  late Future<List<Map<String, String>>> _attachmentsFuture;
 
   @override
   void initState() {
     super.initState();
     _log = widget.log;
+    _attachmentsFuture = widget.repo.fetchAttachmentSignedUrls(_log.id);
   }
 
   Future<void> _edit() async {
@@ -87,6 +89,8 @@ class _VehicleServiceDetailScreenState extends State<VehicleServiceDetailScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Align(alignment: Alignment.centerRight, child: VehicleServiceApprovalBadge(status: log.approvalStatus)),
+              const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.borderColor)),
@@ -102,21 +106,71 @@ class _VehicleServiceDetailScreenState extends State<VehicleServiceDetailScreen>
                     if (log.unitPrice != null)
                       _DetailRow(label: quantityConfig?.unitPriceLabel ?? 'سعر الوحدة', value: '${log.unitPrice!.toStringAsFixed(2)} ج.م'),
                     if (log.serviceCenter != null && log.serviceCenter!.isNotEmpty) _DetailRow(label: 'مركز الصيانة', value: log.serviceCenter!),
+                    if (log.sparePartsBrand != null && log.sparePartsBrand!.isNotEmpty) _DetailRow(label: 'ماركة قطع الغيار', value: log.sparePartsBrand!),
+                    if (log.partsCost != null) _DetailRow(label: 'تكلفة القطع', value: '${log.partsCost!.toStringAsFixed(0)} ج.م'),
+                    if (log.laborCost != null) _DetailRow(label: 'أجرة العمل', value: '${log.laborCost!.toStringAsFixed(0)} ج.م'),
                     if (log.cost != null) _DetailRow(label: 'التكلفة الإجمالية', value: '${log.cost!.toStringAsFixed(0)} ج.م', emphasize: true),
+                    if (log.nextMaintenanceDate != null)
+                      _DetailRow(
+                        label: 'الصيانة الجاية',
+                        value: '${log.nextMaintenanceDate!.year}/${log.nextMaintenanceDate!.month.toString().padLeft(2, '0')}/${log.nextMaintenanceDate!.day.toString().padLeft(2, '0')}',
+                      ),
+                    if (log.nextMaintenanceMileage != null) _DetailRow(label: 'أو عند عداد', value: '${log.nextMaintenanceMileage!.toStringAsFixed(0)} كم'),
                     if (log.notes != null && log.notes!.isNotEmpty) _DetailRow(label: 'ملاحظات', value: log.notes!),
+                    if (log.reviewNotes != null && log.reviewNotes!.isNotEmpty) _DetailRow(label: 'ملاحظات المراجعة', value: log.reviewNotes!),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
-              FilledButton(onPressed: _deleting ? null : _edit, child: const Text('تعديل')),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: _deleting ? null : _delete,
-                style: OutlinedButton.styleFrom(foregroundColor: AppColors.error, side: const BorderSide(color: AppColors.error)),
-                child: _deleting
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.error))
-                    : const Text('🗑️ حذف السجل'),
+              FutureBuilder<List<Map<String, String>>>(
+                future: _attachmentsFuture,
+                builder: (context, snap) {
+                  final atts = snap.data ?? const [];
+                  if (atts.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('المرفقات', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textFaint)),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 100,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: atts.length,
+                            separatorBuilder: (_, _) => const SizedBox(width: 8),
+                            itemBuilder: (_, i) => ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(atts[i]['url']!, height: 100, width: 100, fit: BoxFit.cover),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
+              const SizedBox(height: 20),
+              if (log.canEditOrDelete) ...[
+                FilledButton(onPressed: _deleting ? null : _edit, child: const Text('تعديل')),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _deleting ? null : _delete,
+                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.error, side: const BorderSide(color: AppColors.error)),
+                  child: _deleting
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.error))
+                      : const Text('🗑️ حذف السجل'),
+                ),
+              ] else
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: AppColors.textFaint.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)),
+                  child: const Text(
+                    'السجل ده اتراجع من الإدارة بالفعل — معرفش تتعدّل أو تتحذف دلوقتي.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textFaint),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
             ],
           ),
         ),

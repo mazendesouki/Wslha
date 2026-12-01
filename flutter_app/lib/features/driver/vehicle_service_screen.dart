@@ -475,6 +475,10 @@ class _LogCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14))),
+                if (log.approvalStatus != 'approved') ...[
+                  VehicleServiceApprovalBadge(status: log.approvalStatus),
+                  const SizedBox(width: 6),
+                ],
                 Text(dateStr, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
                 const SizedBox(width: 4),
                 const Icon(Icons.chevron_left, size: 18, color: AppColors.textFaint),

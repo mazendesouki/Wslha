@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
+import '../../core/api_session.dart';
 import '../../core/data_cache.dart';
+import '../../core/image_upload_helper.dart';
 import '../../core/supabase_client.dart';
 
 /// One log entry covering any kind of vehicle service — maintenance, fuel,
@@ -18,6 +22,14 @@ class VehicleServiceLog {
   final String? serviceCenter;
   final String? notes;
   final DateTime performedAt;
+  // db/security-224 — approval workflow + parts/labor split + attachments.
+  final String approvalStatus; // 'pending' | 'approved' | 'rejected' | 'more_info_requested'
+  final String? reviewNotes;
+  final double? partsCost;
+  final double? laborCost;
+  final String? sparePartsBrand;
+  final DateTime? nextMaintenanceDate;
+  final double? nextMaintenanceMileage;
 
   VehicleServiceLog({
     required this.id,
@@ -33,7 +45,16 @@ class VehicleServiceLog {
     this.serviceCenter,
     this.notes,
     required this.performedAt,
+    this.approvalStatus = 'approved',
+    this.reviewNotes,
+    this.partsCost,
+    this.laborCost,
+    this.sparePartsBrand,
+    this.nextMaintenanceDate,
+    this.nextMaintenanceMileage,
   });
+
+  bool get canEditOrDelete => approvalStatus == 'pending';
 
   factory VehicleServiceLog.fromRow(Map<String, dynamic> r) => VehicleServiceLog(
         id: r['id'].toString(),
@@ -49,6 +70,29 @@ class VehicleServiceLog {
         serviceCenter: r['service_center'] as String?,
         notes: r['notes'] as String?,
         performedAt: DateTime.parse(r['performed_at'] as String),
+        approvalStatus: r['approval_status'] as String? ?? 'approved',
+        reviewNotes: r['review_notes'] as String?,
+        partsCost: (r['parts_cost'] as num?)?.toDouble(),
+        laborCost: (r['labor_cost'] as num?)?.toDouble(),
+        sparePartsBrand: r['spare_parts_brand'] as String?,
+        nextMaintenanceDate: r['next_maintenance_date'] != null ? DateTime.tryParse(r['next_maintenance_date'] as String) : null,
+        nextMaintenanceMileage: (r['next_maintenance_mileage'] as num?)?.toDouble(),
+      );
+}
+
+/// One attachment (invoice or photo) on a service log — db/security-224's
+/// vehicle_service_attachments.
+class VehicleServiceAttachment {
+  final String id;
+  final String kind; // 'invoice' | 'photo'
+  final String storagePath;
+
+  VehicleServiceAttachment({required this.id, required this.kind, required this.storagePath});
+
+  factory VehicleServiceAttachment.fromRow(Map<String, dynamic> r) => VehicleServiceAttachment(
+        id: r['id'].toString(),
+        kind: r['kind'] as String? ?? 'photo',
+        storagePath: r['storage_path'] as String,
       );
 }
 
@@ -170,11 +214,13 @@ class VehicleServiceRepository {
     return (rows as List).map((r) => VehicleServiceLog.fromRow(r as Map<String, dynamic>)).toList();
   }
 
-  /// Returns an error message on failure, null on success — same
-  /// convention as DriverRepository.submitPriceOffer. When [cost] is left
-  /// null, the server computes it: pricePerLiter * fuelLiters (fuel), else
-  /// quantity * unitPrice (oil: liters, tire: count).
-  Future<String?> logService({
+  /// Returns (error, newLogId) — error is null on success, in which case
+  /// newLogId is the created row's id (used to attach photos/invoices
+  /// right after creation). When [cost] is left null, the server computes
+  /// it: partsCost + laborCost, else pricePerLiter * fuelLiters (fuel),
+  /// else quantity * unitPrice (oil: liters, tire: count) — checked in
+  /// that order, first non-null wins.
+  Future<(String?, String?)> logService({
     required String driverPhone,
     required String serviceType,
     String? customLabel,
@@ -188,9 +234,14 @@ class VehicleServiceRepository {
     String? serviceCenter,
     String? notes,
     DateTime? performedAt,
+    double? partsCost,
+    double? laborCost,
+    String? sparePartsBrand,
+    DateTime? nextMaintenanceDate,
+    double? nextMaintenanceMileage,
   }) async {
     try {
-      await sb.rpc('log_vehicle_service', params: {
+      final row = await sb.rpc('log_vehicle_service', params: {
         'p_driver_phone': driverPhone,
         'p_service_type': serviceType,
         'p_custom_label': customLabel,
@@ -204,15 +255,23 @@ class VehicleServiceRepository {
         'p_service_center': serviceCenter,
         'p_notes': notes,
         'p_performed_at': (performedAt ?? DateTime.now()).toIso8601String(),
+        'p_parts_cost': partsCost,
+        'p_labor_cost': laborCost,
+        'p_spare_parts_brand': sparePartsBrand,
+        'p_next_maintenance_date': nextMaintenanceDate?.toIso8601String().split('T').first,
+        'p_next_maintenance_mileage': nextMaintenanceMileage,
       });
-      return null;
+      final id = (row as Map<String, dynamic>?)?['id']?.toString();
+      return (null, id);
     } catch (e) {
-      return 'تعذّر حفظ السجل، حاول مرة أخرى.';
+      return ('تعذّر حفظ السجل، حاول مرة أخرى.', null);
     }
   }
 
   /// Same shape/contract as [logService], but edits an existing entry the
-  /// driver already owns instead of creating a new one.
+  /// driver already owns instead of creating a new one. Fails with
+  /// 'log_not_found_or_already_reviewed' once an admin has reviewed the
+  /// record — see [VehicleServiceLog.canEditOrDelete].
   Future<String?> updateLog({
     required String driverPhone,
     required String logId,
@@ -228,6 +287,11 @@ class VehicleServiceRepository {
     String? serviceCenter,
     String? notes,
     DateTime? performedAt,
+    double? partsCost,
+    double? laborCost,
+    String? sparePartsBrand,
+    DateTime? nextMaintenanceDate,
+    double? nextMaintenanceMileage,
   }) async {
     try {
       await sb.rpc('update_vehicle_service_log', params: {
@@ -245,11 +309,77 @@ class VehicleServiceRepository {
         'p_service_center': serviceCenter,
         'p_notes': notes,
         'p_performed_at': (performedAt ?? DateTime.now()).toIso8601String(),
+        'p_parts_cost': partsCost,
+        'p_labor_cost': laborCost,
+        'p_spare_parts_brand': sparePartsBrand,
+        'p_next_maintenance_date': nextMaintenanceDate?.toIso8601String().split('T').first,
+        'p_next_maintenance_mileage': nextMaintenanceMileage,
       });
       return null;
     } catch (e) {
+      final msg = e.toString();
+      if (msg.contains('log_not_found_or_already_reviewed')) {
+        return 'السجل ده اتراجع بالفعل من الإدارة، معرفش تتعدّل.';
+      }
       return 'تعذّر حفظ التعديل، حاول مرة أخرى.';
     }
+  }
+
+  /// Uploads a picked photo/invoice to the existing private `driver-docs`
+  /// bucket (security-125) under a vehicle-service/ prefix, same recipe as
+  /// AirportRepository.attachTicketPhoto, then records it via
+  /// add_vehicle_service_attachment(). Returns true only if both the
+  /// upload and the RPC succeeded.
+  Future<bool> uploadAttachment({
+    required String driverPhone,
+    required String serviceLogId,
+    required Uint8List bytes,
+    required String ext,
+    String kind = 'photo',
+  }) async {
+    final converted = await toWebpForUpload(bytes, ext);
+    final path = 'vehicle-service/$driverPhone/$serviceLogId-${DateTime.now().millisecondsSinceEpoch}.${converted.fileExt}';
+    try {
+      final uploadRes = await http.post(
+        Uri.parse('$supabaseUrl/storage/v1/object/driver-docs/$path'),
+        headers: {
+          'apikey': supabaseAnonKey,
+          'Authorization': 'Bearer $supabaseAnonKey',
+          'Content-Type': 'image/${converted.fileExt}',
+        },
+        body: converted.bytes,
+      ).timeout(const Duration(seconds: 20));
+      if (uploadRes.statusCode != 200 && uploadRes.statusCode != 201) return false;
+    } catch (_) {
+      return false;
+    }
+
+    try {
+      final ok = await sb.rpc('add_vehicle_service_attachment', params: {
+        'p_service_log_id': serviceLogId,
+        'p_driver_phone': driverPhone,
+        'p_storage_path': 'private:driver-docs:$path',
+        'p_kind': kind,
+      });
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Short-lived (2 min) signed URLs for every attachment on one service
+  /// log — fetched fresh each time a screen needs to show them, same
+  /// pattern as AirportRepository.fetchTicketSignedUrl, just returning a
+  /// list since a service log can have several attachments.
+  Future<List<Map<String, String>>> fetchAttachmentSignedUrls(String serviceLogId) async {
+    final data = await ApiSession.postJson('/api/vehicle-service/attachment-signed-url', {'serviceLogId': serviceLogId});
+    final list = data?['attachments'];
+    if (list is! List) return const [];
+    return list
+        .whereType<Map>()
+        .map((m) => {'id': '${m['id']}', 'kind': '${m['kind']}', 'url': '${m['url']}'})
+        .where((m) => m['url'] != 'null' && m['url']!.isNotEmpty)
+        .toList();
   }
 
   Future<bool> deleteLog(String driverPhone, String logId) async {
