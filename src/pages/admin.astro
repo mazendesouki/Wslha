@@ -645,6 +645,11 @@
         </div>
       </div>
 
+      <div class="card" id="up-breakdown-card" style="margin-top:1.25rem;display:none">
+        <div class="card__head"><span class="card__title">📊 تفصيل حسب السنة/الشهر — نفس التفصيل الظاهر للعميل في التطبيق</span></div>
+        <div class="card__body" id="up-breakdown-body"></div>
+      </div>
+
       <div class="card" style="margin-top:1.25rem">
         <div class="card__head"><span class="card__title">⭐ التقييمات</span></div>
         <div class="card__body" id="up-ratings">
@@ -3703,6 +3708,8 @@ async function openUserProfile(phone) {
   document.getElementById('up-kpi-grid').innerHTML = '';
   document.getElementById('up-account-fields').innerHTML = '';
   document.getElementById('up-side-card').style.display = 'none';
+  document.getElementById('up-breakdown-card').style.display = 'none';
+  _breakdownYear = null; _breakdownMonth = null;
   document.getElementById('up-ratings').innerHTML = '<p style="color:#94A3B8;font-size:.875rem">جاري التحميل…</p>';
   document.getElementById('up-activity-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr>';
 
@@ -3867,7 +3874,7 @@ async function openUserProfile(phone) {
     // customer's own app (236 real rides showing as 200 here).
     const [orders, rides, ratings, risk] = await Promise.all([
       sbGet(`orders?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=code,total,status,created_at&order=created_at.desc`),
-      sbGet(`rides?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=from_area,to_area,fare,status,created_at&order=created_at.desc`),
+      sbGet(`rides?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=from_area,to_area,fare,status,created_at,ride_type&order=created_at.desc`),
       sbGet(`ratings?${phoneOrFilter(acc.phone,'customer_phone')}&rated_by=eq.customer&rating=not.is.null&select=rating,comment,created_at&order=created_at.desc&limit=30`),
       sbRpcJson('customer_cancellation_risk', { p_customer_phone: acc.phone }).catch(() => null),
     ]);
@@ -3875,6 +3882,13 @@ async function openUserProfile(phone) {
     const spend =
       ordersArr.filter(o => o.status === 'delivered' || o.status === 'completed').reduce((s,o) => s + (Number(o.total)||0), 0) +
       ridesArr.filter(r => r.status === 'completed').reduce((s,r) => s + (Number(r.fare)||0), 0);
+    // Same year → month → week drill-down as the customer's own app
+    // (orders_screen.dart) — "management-only" comprehensive detail synced
+    // to the exact same underlying data (no separate aggregate here).
+    renderBreakdownCard([
+      ...ordersArr.map(o => ({ kind: 'order', status: o.status, total: Number(o.total) || 0, rideType: null, createdAt: o.created_at })),
+      ...ridesArr.map(r => ({ kind: 'ride', status: r.status, total: Number(r.fare) || 0, rideType: r.ride_type || 'local', createdAt: r.created_at })),
+    ]);
     kpis.push(
       kpiTile('blue', '🛍️', fmt(ordersArr.length), 'إجمالي الطلبات'),
       kpiTile('green', '🚕', fmt(ridesArr.length), 'إجمالي الرحلات'),
@@ -3922,6 +3936,128 @@ async function openUserProfile(phone) {
         <td style="font-size:.78rem">${fmtTime(r.date)}</td>
       </tr>`).join('')
     : '<tr><td colspan="5" style="text-align:center;color:#94A3B8;padding:2rem">لا يوجد نشاط بعد</td></tr>';
+}
+
+/* ── Year/month/week drill-down (security-223) — same breakdown the
+   customer sees in orders_screen.dart's own picker, built from the exact
+   same uncapped data this modal already fetched, so admin can never show
+   a different total than the app for the same account. ── */
+const MONTH_NAMES_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const BREAKDOWN_COMPLETED = new Set(['delivered','completed']);
+const BREAKDOWN_CANCELLED = new Set(['cancelled','rejected']);
+function breakdownStatusBucket(it) {
+  if (BREAKDOWN_COMPLETED.has(it.status)) return 'completed';
+  if (BREAKDOWN_CANCELLED.has(it.status)) return 'cancelled';
+  return 'active';
+}
+function breakdownTypeBucket(it) {
+  if (it.kind === 'order') return 'delivery';
+  return it.rideType || 'local';
+}
+let _breakdownItems = [];
+let _breakdownYear = null;   // null = all years / lifetime
+let _breakdownMonth = null;  // null = whole _breakdownYear (monthly split); set = one month (weekly split)
+
+function renderBreakdownCard(items) {
+  _breakdownItems = items.filter(it => it.createdAt);
+  _breakdownYear = null;
+  _breakdownMonth = null;
+  document.getElementById('up-breakdown-card').style.display = _breakdownItems.length ? '' : 'none';
+  renderBreakdownBody();
+}
+function breakdownSelectYear(y) {
+  _breakdownYear = y;
+  _breakdownMonth = null;
+  renderBreakdownBody();
+}
+function breakdownSelectMonth(m) {
+  _breakdownMonth = m;
+  renderBreakdownBody();
+}
+function renderBreakdownBody() {
+  const el = document.getElementById('up-breakdown-body');
+  if (!_breakdownItems.length) { el.innerHTML = '<p style="color:#94A3B8;font-size:.875rem">لا يوجد نشاط بعد</p>'; return; }
+
+  const years = [...new Set(_breakdownItems.map(it => new Date(it.createdAt).getFullYear()))].sort((a,b) => b - a);
+  const periodItems = _breakdownItems.filter(it => {
+    const d = new Date(it.createdAt);
+    if (_breakdownYear !== null && d.getFullYear() !== _breakdownYear) return false;
+    if (_breakdownMonth !== null && d.getMonth() + 1 !== _breakdownMonth) return false;
+    return true;
+  });
+
+  const byMonth = {}, byWeek = {};
+  if (_breakdownYear !== null && _breakdownMonth === null) {
+    periodItems.forEach(it => {
+      const m = new Date(it.createdAt).getMonth() + 1;
+      (byMonth[m] = byMonth[m] || []).push(it);
+    });
+  } else if (_breakdownYear !== null && _breakdownMonth !== null) {
+    periodItems.forEach(it => {
+      const d = new Date(it.createdAt);
+      const w = Math.floor((d.getDate() - 1) / 7) + 1;
+      (byWeek[w] = byWeek[w] || []).push(it);
+    });
+  }
+
+  let totalCost = 0, completedCount = 0, cancelledCount = 0, cancelledTotal = 0, activeCount = 0, activeTotal = 0;
+  const typeCounts = { delivery: 0, local: 0, external: 0, airport: 0 };
+  periodItems.forEach(it => {
+    const bucket = breakdownStatusBucket(it);
+    if (bucket === 'completed') { totalCost += it.total; completedCount++; }
+    else if (bucket === 'cancelled') { cancelledCount++; cancelledTotal += it.total; }
+    else { activeCount++; activeTotal += it.total; }
+    typeCounts[breakdownTypeBucket(it)] = (typeCounts[breakdownTypeBucket(it)] || 0) + 1;
+  });
+
+  const yearChips = [
+    `<button class="btn ${_breakdownYear === null ? 'btn--primary' : 'btn--outline'} btn--sm" onclick="breakdownSelectYear(null)">⏳ كل السنوات</button>`,
+    ...years.map(y => `<button class="btn ${_breakdownYear === y ? 'btn--primary' : 'btn--outline'} btn--sm" onclick="breakdownSelectYear(${y})">${y}</button>`),
+  ].join(' ');
+
+  const availableMonths = _breakdownYear === null ? [] :
+    [...new Set(_breakdownItems.filter(it => new Date(it.createdAt).getFullYear() === _breakdownYear).map(it => new Date(it.createdAt).getMonth() + 1))].sort((a,b) => b - a);
+  const monthChips = _breakdownYear === null ? '' : `<div style="margin-top:.5rem">` + [
+    `<button class="btn ${_breakdownMonth === null ? 'btn--primary' : 'btn--outline'} btn--sm" onclick="breakdownSelectMonth(null)">كل الشهور</button>`,
+    ...availableMonths.map(m => `<button class="btn ${_breakdownMonth === m ? 'btn--primary' : 'btn--outline'} btn--sm" onclick="breakdownSelectMonth(${m})">${MONTH_NAMES_AR[m-1]}</button>`),
+  ].join(' ') + `</div>`;
+
+  const periodLabel = _breakdownYear === null ? 'كل الوقت' : _breakdownMonth === null ? `سنة ${_breakdownYear}` : `${MONTH_NAMES_AR[_breakdownMonth-1]} ${_breakdownYear}`;
+
+  const monthRows = Object.keys(byMonth).sort((a,b) => b - a).map(m => {
+    const rows = byMonth[m];
+    const cost = rows.filter(it => breakdownStatusBucket(it) === 'completed').reduce((s,it) => s + it.total, 0);
+    return `<div style="display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--bdr)"><span>${MONTH_NAMES_AR[m-1]}</span><span>${rows.length} رحلة/طلب — ${fmt(Math.round(cost))} ج.م</span></div>`;
+  }).join('');
+
+  const weekRows = Object.keys(byWeek).sort((a,b) => a - b).map(w => {
+    const rows = byWeek[w];
+    const cost = rows.filter(it => breakdownStatusBucket(it) === 'completed').reduce((s,it) => s + it.total, 0);
+    return `<div style="display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--bdr)"><span>الأسبوع ${w} (${(w-1)*7+1}–${w*7})</span><span>${rows.length} رحلة/طلب — ${fmt(Math.round(cost))} ج.م</span></div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:.4rem;align-items:center">${yearChips}</div>
+    ${monthChips}
+    <div style="margin-top:1rem;background:#F8FAFC;border-radius:10px;padding:.85rem 1rem;display:flex;justify-content:space-between;align-items:center">
+      <div><div style="font-size:.72rem;color:#64748B">الفترة</div><div style="font-weight:800">${periodLabel}</div></div>
+      <div><div style="font-size:.72rem;color:#64748B">عدد الرحلات/الطلبات</div><div style="font-weight:800">${periodItems.length}</div></div>
+      <div><div style="font-size:.72rem;color:#64748B">إجمالي التكلفة (المكتملة)</div><div style="font-weight:800;color:var(--pr)">${fmt(Math.round(totalCost))} ج.م</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.75rem">
+      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800;color:#16A34A">✅ ${completedCount}</div><div style="font-size:.72rem;color:#64748B">مكتملة</div></div>
+      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800;color:#DC2626">❌ ${cancelledCount}</div><div style="font-size:.72rem;color:#64748B">ملغاة — ${fmt(Math.round(cancelledTotal))} ج.م</div></div>
+      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800;color:#D97706">⏳ ${activeCount}</div><div style="font-size:.72rem;color:#64748B">قيد التنفيذ — ${fmt(Math.round(activeTotal))} ج.م</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin-top:.5rem">
+      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800">🛵 ${typeCounts.delivery}</div><div style="font-size:.72rem;color:#64748B">توصيل</div></div>
+      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800">🚗 ${typeCounts.local}</div><div style="font-size:.72rem;color:#64748B">داخلي</div></div>
+      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800">🛣️ ${typeCounts.external}</div><div style="font-size:.72rem;color:#64748B">خارجي</div></div>
+      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800">✈️ ${typeCounts.airport}</div><div style="font-size:.72rem;color:#64748B">مطار</div></div>
+    </div>
+    ${monthRows ? `<div style="margin-top:.75rem"><div style="font-weight:800;font-size:.8rem;margin-bottom:.3rem">📅 تقسيم شهري — ${_breakdownYear}</div>${monthRows}</div>` : ''}
+    ${weekRows ? `<div style="margin-top:.75rem"><div style="font-weight:800;font-size:.8rem;margin-bottom:.3rem">📅 تقسيم أسبوعي — ${MONTH_NAMES_AR[_breakdownMonth-1]} ${_breakdownYear}</div>${weekRows}</div>` : ''}
+  `;
 }
 
 /* ═══════════════════ DRIVERS ═══════════════════════════════ */

@@ -58,7 +58,8 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
   static const _kinds = ['all', 'ride', 'order'];
   late final TabController _tabController;
   String _kindFilter = 'all'; // 'all' | 'ride' | 'order'
-  String _periodFilter = 'all'; // 'all' | 'today' | 'week' | 'month'
+  int? _selectedYear; // null = all years / lifetime total
+  int? _selectedMonth; // null = whole _selectedYear (monthly breakdown); set = one month (weekly breakdown)
   String _statusFilter = 'all'; // 'all' | 'completed' | 'cancelled' | 'active'
   String _typeFilter = 'all'; // 'all' | 'order' | 'local' | 'external' | 'airport'
   bool _statsExpanded = false;
@@ -120,25 +121,42 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
   }
 
   bool _withinPeriod(DateTime? date) {
-    if (_periodFilter == 'all') return true;
+    if (_selectedYear == null) return true;
     if (date == null) return false;
-    final now = DateTime.now();
-    // created_at comes back from Supabase as UTC — comparing its raw
-    // year/month/day against DateTime.now() (local) misclassifies "اليوم"
-    // near midnight (an order from 1am Cairo time is still "yesterday"
-    // in UTC), silently dropping today's real items from the filter.
     final local = date.toLocal();
-    switch (_periodFilter) {
-      case 'today':
-        return local.year == now.year && local.month == now.month && local.day == now.day;
-      case 'week':
-        return now.difference(local).inDays < 7;
-      case 'month':
-        return local.year == now.year && local.month == now.month;
-      default:
-        return true;
-    }
+    if (local.year != _selectedYear) return false;
+    if (_selectedMonth != null && local.month != _selectedMonth) return false;
+    return true;
   }
+
+  /// Years/months that actually have at least one job — "the months the
+  /// driver has worked in", never a blank picker.
+  List<int> _availableYears() {
+    final years = <int>{};
+    for (final it in _items ?? const <HistoryItem>[]) {
+      final d = it.createdAt?.toLocal();
+      if (d != null) years.add(d.year);
+    }
+    final list = years.toList()..sort((a, b) => b.compareTo(a));
+    return list;
+  }
+
+  List<int> _availableMonths(int year) {
+    final months = <int>{};
+    for (final it in _items ?? const <HistoryItem>[]) {
+      final d = it.createdAt?.toLocal();
+      if (d != null && d.year == year) months.add(d.month);
+    }
+    final list = months.toList()..sort((a, b) => b.compareTo(a));
+    return list;
+  }
+
+  static const _monthNameKeys = [
+    'orders_month_name_1', 'orders_month_name_2', 'orders_month_name_3', 'orders_month_name_4',
+    'orders_month_name_5', 'orders_month_name_6', 'orders_month_name_7', 'orders_month_name_8',
+    'orders_month_name_9', 'orders_month_name_10', 'orders_month_name_11', 'orders_month_name_12',
+  ];
+  String _monthName(int month) => context.tr(_monthNameKeys[month - 1]);
 
   String _itemStatusBucket(HistoryItem it) {
     if (_completedStatuses.contains(it.status)) return 'completed';
@@ -195,6 +213,17 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
     );
   }
 
+  Widget _periodChip(String label, bool selected, VoidCallback onSelect) {
+    return ChoiceChip(
+      label: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: selected ? Colors.white : AppColors.textFaint)),
+      selected: selected,
+      selectedColor: AppColors.primary,
+      backgroundColor: Colors.white,
+      side: BorderSide(color: selected ? AppColors.primary : const Color(0xFFE9ECEB)),
+      onSelected: (_) => onSelect(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final byKind = _items == null
@@ -214,24 +243,42 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
             it.subtitle.toLowerCase().contains(_search))
         .toList();
 
-    // Independent of the period chip — always "this calendar month" — so
-    // the driver/customer can see monthly cost+count even while "اليوم" or
-    // "الأسبوع" is the active period filter, plus a week-by-week split.
-    final now = DateTime.now();
-    final monthItems = byKind?.where((it) {
-          final d = it.createdAt?.toLocal();
-          return d != null && d.year == now.year && d.month == now.month;
-        }).toList() ??
-        const <HistoryItem>[];
-    final monthCount = monthItems.length;
-    num monthTotal = 0;
-    final Map<int, List<HistoryItem>> byWeek = {};
-    for (final it in monthItems) {
-      if (_completedStatuses.contains(it.status)) monthTotal += it.total;
-      final week = ((it.createdAt!.toLocal().day - 1) ~/ 7) + 1;
-      byWeek.putIfAbsent(week, () => []).add(it);
+    // The summary banner + its breakdown follow the year/month picker —
+    // see orders_screen.dart's identical comment for the full rationale.
+    final periodItems = statsBase ?? const <HistoryItem>[];
+    final periodCount = periodItems.length;
+    num periodTotal = 0;
+    for (final it in periodItems) {
+      if (_completedStatuses.contains(it.status)) periodTotal += it.total;
     }
+    final Map<int, List<HistoryItem>> byMonth = {};
+    final Map<int, List<HistoryItem>> byWeek = {};
+    if (_selectedYear != null && _selectedMonth == null) {
+      for (final it in periodItems) {
+        final d = it.createdAt?.toLocal();
+        if (d == null) continue;
+        byMonth.putIfAbsent(d.month, () => []).add(it);
+      }
+    } else if (_selectedYear != null && _selectedMonth != null) {
+      for (final it in periodItems) {
+        final d = it.createdAt?.toLocal();
+        if (d == null) continue;
+        final week = ((d.day - 1) ~/ 7) + 1;
+        byWeek.putIfAbsent(week, () => []).add(it);
+      }
+    }
+    final monthKeys = byMonth.keys.toList()..sort((a, b) => b.compareTo(a));
     final weekKeys = byWeek.keys.toList()..sort();
+    final String periodCountLabel = _selectedYear == null
+        ? context.tr('driver_orders_count_label_all_time')
+        : _selectedMonth == null
+            ? context.tr('driver_orders_count_label_year')
+            : context.tr('driver_orders_month_count_label');
+    final String periodCostLabel = _selectedYear == null
+        ? context.tr('driver_orders_cost_label_all_time')
+        : _selectedMonth == null
+            ? context.tr('driver_orders_cost_label_year')
+            : context.tr('driver_orders_month_earnings_label');
 
     // Status counts are scoped by the selected type tile, so tapping
     // "داخلي" narrows مكتملة/ملغاة/قيد التنفيذ to داخلي rides only.
@@ -306,18 +353,36 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                _chip('today', context.tr('driver_orders_period_today'), _periodFilter, (v) => setState(() => _periodFilter = v)),
-                _chip('week', context.tr('driver_orders_period_week'), _periodFilter, (v) => setState(() => _periodFilter = v)),
-                _chip('month', context.tr('driver_orders_period_month'), _periodFilter, (v) => setState(() => _periodFilter = v)),
-                _chip('all', context.tr('driver_orders_period_all'), _periodFilter, (v) => setState(() => _periodFilter = v)),
+                _periodChip(context.tr('orders_year_all'), _selectedYear == null, () => setState(() {
+                      _selectedYear = null;
+                      _selectedMonth = null;
+                    })),
+                for (final y in _availableYears())
+                  _periodChip('$y', _selectedYear == y, () => setState(() {
+                        _selectedYear = y;
+                        _selectedMonth = null;
+                      })),
               ],
             ),
           ),
+          if (_selectedYear != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _periodChip(context.tr('orders_month_all'), _selectedMonth == null, () => setState(() => _selectedMonth = null)),
+                  for (final m in _availableMonths(_selectedYear!))
+                    _periodChip(_monthName(m), _selectedMonth == m, () => setState(() => _selectedMonth = m)),
+                ],
+              ),
+            ),
           if (statsBase != null && statsBase.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -344,11 +409,11 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
                             Expanded(
                               child: Row(
                                 children: [
-                                  _summaryStat('$monthCount', context.tr('driver_orders_month_count_label')),
+                                  _summaryStat('$periodCount', periodCountLabel),
                                   const SizedBox(width: 18),
                                   Container(width: 1, height: 26, color: Colors.white24),
                                   const SizedBox(width: 18),
-                                  _summaryStat('${monthTotal.toStringAsFixed(0)} ${context.tr('driver_orders_currency')}', context.tr('driver_orders_month_earnings_label')),
+                                  _summaryStat('${periodTotal.toStringAsFixed(0)} ${context.tr('driver_orders_currency')}', periodCostLabel),
                                 ],
                               ),
                             ),
@@ -390,6 +455,36 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
                         Expanded(child: _typeTile('✈️', context.tr('driver_orders_type_airport'), airportCount, selected: _typeFilter == 'airport', onTap: () => _toggleTypeFilter('airport'))),
                       ],
                     ),
+                    if (monthKeys.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.borderColor)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(context.tr('orders_monthly_breakdown_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                                Text('$_selectedYear', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: AppColors.textFaint)),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            for (final m in monthKeys)
+                              InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => setState(() => _selectedMonth = m),
+                                child: _weekRow(
+                                  _monthName(m),
+                                  byMonth[m]!.length,
+                                  byMonth[m]!.where((it) => _completedStatuses.contains(it.status)).fold<num>(0, (sum, it) => sum + it.total),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (weekKeys.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Container(
@@ -398,7 +493,13 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(context.tr('driver_orders_weekly_breakdown_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(context.tr('driver_orders_weekly_breakdown_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                                Text('${_monthName(_selectedMonth!)} $_selectedYear', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: AppColors.textFaint)),
+                              ],
+                            ),
                             const SizedBox(height: 6),
                             for (final w in weekKeys)
                               _weekRow(
