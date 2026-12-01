@@ -33,6 +33,13 @@ class _VehicleServiceMonthlyReportScreenState extends State<VehicleServiceMonthl
   late Future<List<VehicleServiceMonthlyTotal>> _totalsFuture;
   late Future<List<VehicleServiceLog>> _entriesFuture;
 
+  // Year picker (db/security-225) — only years with real activity, and a
+  // collapsible month-by-month overview for the selected year so a driver
+  // can jump straight to any month instead of paging one at a time.
+  List<int> _availableYears = [];
+  bool _yearOverviewOpen = false;
+  Future<List<VehicleServiceYearlyMonthTotal>>? _yearlyFuture;
+
   @override
   void initState() {
     super.initState();
@@ -40,11 +47,30 @@ class _VehicleServiceMonthlyReportScreenState extends State<VehicleServiceMonthl
     _year = now.year;
     _month = now.month;
     _load();
+    widget.repo.getAvailableYears(widget.driverPhone).then((years) {
+      if (mounted) setState(() => _availableYears = years);
+    });
   }
 
   void _load() {
     _totalsFuture = widget.repo.getMonthlyTotals(widget.driverPhone, _year, _month);
     _entriesFuture = widget.repo.listMonthlyReport(widget.driverPhone, _year, _month);
+  }
+
+  void _selectYear(int year) {
+    setState(() {
+      _year = year;
+      _yearOverviewOpen = true;
+      _yearlyFuture = widget.repo.getYearlyBreakdown(widget.driverPhone, year);
+    });
+  }
+
+  void _selectMonthFromOverview(int month) {
+    setState(() {
+      _month = month;
+      _yearOverviewOpen = false;
+      _load();
+    });
   }
 
   void _shiftMonth(int delta) {
@@ -101,27 +127,115 @@ class _VehicleServiceMonthlyReportScreenState extends State<VehicleServiceMonthl
         top: false,
         child: Column(
           children: [
+            if (_availableYears.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _availableYears.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) {
+                      final y = _availableYears[i];
+                      final selected = y == _year;
+                      return ChoiceChip(
+                        label: Text('$y', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: selected ? Colors.white : context.bodyText)),
+                        selected: selected,
+                        selectedColor: AppColors.primary,
+                        backgroundColor: context.surfaceColor,
+                        side: BorderSide(color: selected ? AppColors.primary : context.borderColor),
+                        onSelected: (_) => _selectYear(y),
+                      );
+                    },
+                  ),
+                ),
+              ),
             Container(
-              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.borderColor)),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  IconButton(onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_right)),
-                  Column(
-                    children: [
-                      Text('${_arabicMonthNames[_month - 1]} $_year', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                      if (_typeFilter != null)
-                        Text(vehicleServiceTypeLabels[_typeFilter] ?? _typeFilter!, style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w700)),
-                    ],
+                  IconButton(onPressed: () => setState(() { _yearOverviewOpen = false; _shiftMonth(-1); }), icon: const Icon(Icons.chevron_right)),
+                  InkWell(
+                    onTap: () => _selectYear(_year),
+                    child: Column(
+                      children: [
+                        Text(
+                          _yearOverviewOpen ? 'نظرة عامة على سنة $_year' : '${_arabicMonthNames[_month - 1]} $_year',
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                        ),
+                        if (!_yearOverviewOpen && _typeFilter != null)
+                          Text(vehicleServiceTypeLabels[_typeFilter] ?? _typeFilter!, style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
                   ),
-                  IconButton(onPressed: isCurrentMonth ? null : () => _shiftMonth(1), icon: const Icon(Icons.chevron_left)),
+                  IconButton(onPressed: isCurrentMonth || _yearOverviewOpen ? null : () => _shiftMonth(1), icon: const Icon(Icons.chevron_left)),
                 ],
               ),
             ),
             Expanded(
-              child: RefreshIndicator(
+              child: _yearOverviewOpen
+                  ? FutureBuilder<List<VehicleServiceYearlyMonthTotal>>(
+                      future: _yearlyFuture,
+                      builder: (context, snap) {
+                        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                        final months = snap.data!;
+                        final yearTotal = months.fold<double>(0, (s, m) => s + m.totalCost);
+                        final yearEntries = months.fold<int>(0, (s, m) => s + m.entriesCount);
+                        return ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(14)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Text('💰 إجمالي مصاريف الصيانة هذه السنة', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 4),
+                                  Text('${yearTotal.toStringAsFixed(0)} ج.م', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.primary)),
+                                  Text('$yearEntries عملية مسجّلة', style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            if (months.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 40),
+                                child: Center(child: Text('مفيش سجلات في السنة دي', style: TextStyle(color: AppColors.textFaint))),
+                              )
+                            else ...[
+                              const Text('التفصيل الشهري', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                              const SizedBox(height: 8),
+                              for (final m in months)
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => _selectMonthFromOverview(m.month),
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(10), border: Border.all(color: context.borderColor)),
+                                    child: Row(
+                                      children: [
+                                        Expanded(child: Text(_arabicMonthNames[m.month - 1], style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+                                        Text('${m.entriesCount} عملية', style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                                        const SizedBox(width: 10),
+                                        Text('${m.totalCost.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                                        const SizedBox(width: 4),
+                                        const Icon(Icons.chevron_left, size: 16, color: AppColors.textFaint),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ],
+                        );
+                      },
+                    )
+                  : RefreshIndicator(
                 onRefresh: () async {
                   setState(_load);
                   await Future.wait([_totalsFuture, _entriesFuture]);

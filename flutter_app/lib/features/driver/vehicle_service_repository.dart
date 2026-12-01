@@ -112,6 +112,23 @@ class VehicleServiceMonthlyTotal {
       );
 }
 
+/// One month's totals within a year — db/security-225's
+/// get_my_vehicle_service_yearly_breakdown (rejected entries already
+/// excluded server-side, same as getMonthlyTotals).
+class VehicleServiceYearlyMonthTotal {
+  final int month; // 1-12
+  final int entriesCount;
+  final double totalCost;
+
+  VehicleServiceYearlyMonthTotal({required this.month, required this.entriesCount, required this.totalCost});
+
+  factory VehicleServiceYearlyMonthTotal.fromRow(Map<String, dynamic> r) => VehicleServiceYearlyMonthTotal(
+        month: (r['month'] as num).toInt(),
+        entriesCount: (r['entries_count'] as num).toInt(),
+        totalCost: (r['total_cost'] as num?)?.toDouble() ?? 0,
+      );
+}
+
 /// One row of db/security-151's get_my_vehicle_service_summary — a
 /// lifetime rollup per distinct "service" (a specific maintenance catalog
 /// item, a service type like fuel/oil/tire/inspection, or a custom "other"
@@ -471,5 +488,27 @@ class VehicleServiceRepository {
   Future<List<VehicleServiceSummaryRow>> getServiceSummary(String driverPhone) async {
     final rows = await sb.rpc('get_my_vehicle_service_summary', params: {'p_driver_phone': driverPhone});
     return (rows as List).map((r) => VehicleServiceSummaryRow.fromRow(r as Map<String, dynamic>)).toList();
+  }
+
+  /// Years with at least one real (non-rejected) entry, descending — db/
+  /// security-225. Powers the monthly report screen's year picker so it
+  /// never shows an empty year.
+  Future<List<int>> getAvailableYears(String driverPhone) async {
+    try {
+      final rows = await sb.rpc('get_my_vehicle_service_available_years', params: {'p_driver_phone': driverPhone});
+      return (rows as List).map((r) => ((r as Map<String, dynamic>)['year'] as num).toInt()).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Month-by-month totals for one year — db/security-225.
+  Future<List<VehicleServiceYearlyMonthTotal>> getYearlyBreakdown(String driverPhone, int year) async {
+    try {
+      final rows = await sb.rpc('get_my_vehicle_service_yearly_breakdown', params: {'p_driver_phone': driverPhone, 'p_year': year});
+      return (rows as List).map((r) => VehicleServiceYearlyMonthTotal.fromRow(r as Map<String, dynamic>)).toList();
+    } catch (_) {
+      return [];
+    }
   }
 }

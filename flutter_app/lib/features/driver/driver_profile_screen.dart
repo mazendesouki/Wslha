@@ -19,6 +19,8 @@ import '../ratings/ratings_list_screen.dart';
 import '../ratings/ratings_repository.dart';
 import '../referrals/referral_screen.dart';
 import 'driver_repository.dart';
+import 'vehicle_service_monthly_report_screen.dart';
+import 'vehicle_service_repository.dart';
 
 /// The driver's own profile tab — replaces the generic AccountScreen for
 /// the driver flavor only (customer/merchant still use AccountScreen).
@@ -63,6 +65,15 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   int? _performanceScore;
   bool _loading = true;
   bool _uploadingAvatar = false;
+
+  // Maintenance summary (db/security-224/225, Phase 3) — this month's
+  // spend/count + the single most urgent due/overdue catalog item, if
+  // any. Best-effort like every other section here: a failure just
+  // leaves these empty and the card hides itself rather than blocking
+  // the rest of the profile from loading.
+  final _vsRepo = VehicleServiceRepository();
+  List<VehicleServiceMonthlyTotal> _maintenanceMonthTotals = [];
+  MaintenanceDueStatus? _mostUrgentMaintenance;
 
   // Ratings arrive on THIS device from a rating another party (the
   // customer) submits on THEIRS — a tab-reselect refresh on the driver's
@@ -144,6 +155,35 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       _loading = false;
     });
     await _loadEarnings();
+    await _loadMaintenanceSummary();
+  }
+
+  Future<void> _loadMaintenanceSummary() async {
+    final phone = widget.session.phone;
+    final now = DateTime.now();
+    final results = await Future.wait([
+      _vsRepo.getMonthlyTotals(phone, now.year, now.month).catchError((_) => <VehicleServiceMonthlyTotal>[]),
+      _vsRepo.getMaintenanceDueStatus(phone).catchError((_) => <MaintenanceDueStatus>[]),
+    ]);
+    if (!mounted) return;
+    final due = results[1] as List<MaintenanceDueStatus>;
+    // Same priority order as vehicle_service_screen.dart's due-status
+    // banner: overdue first (most overdue — i.e. most km/time past the
+    // interval — first within that), then due_soon, else nothing shown.
+    MaintenanceDueStatus? urgent;
+    final overdue = due.where((i) => i.status == 'overdue').toList()
+      ..sort((a, b) => (b.kmSince ?? 0).compareTo(a.kmSince ?? 0));
+    final dueSoon = due.where((i) => i.status == 'due_soon').toList()
+      ..sort((a, b) => (b.kmSince ?? 0).compareTo(a.kmSince ?? 0));
+    if (overdue.isNotEmpty) {
+      urgent = overdue.first;
+    } else if (dueSoon.isNotEmpty) {
+      urgent = dueSoon.first;
+    }
+    setState(() {
+      _maintenanceMonthTotals = results[0] as List<VehicleServiceMonthlyTotal>;
+      _mostUrgentMaintenance = urgent;
+    });
   }
 
   Future<void> _loadEarnings() async {
@@ -343,6 +383,8 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             if (_vehicle != null) ...[
               const SizedBox(height: 16),
               _buildVehicleCard(),
+              const SizedBox(height: 16),
+              _buildMaintenanceSummaryCard(),
             ],
             const SizedBox(height: 16),
             _buildInfoCard(city, email),
@@ -757,6 +799,84 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                 Text('$count', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.primaryDark)),
                 Text(label, style: const TextStyle(fontSize: 10, color: AppColors.primaryDark), maxLines: 1, overflow: TextOverflow.ellipsis),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// "ملخص الصيانة" — this month's spend/count (db/security-225) plus the
+  /// single most urgent due/overdue catalog item, if any
+  /// (get_maintenance_due_status, same source as vehicle_service_screen.dart's
+  /// own due-status banner — this is just a compact one-item summary of
+  /// it, not a duplicate of that full banner). Hidden entirely if there's
+  /// nothing to show yet (no entries this month and nothing due) so it
+  /// never displays an empty-looking card.
+  Widget _buildMaintenanceSummaryCard() {
+    final monthTotal = _maintenanceMonthTotals.fold<double>(0, (s, t) => s + t.totalCost);
+    final monthCount = _maintenanceMonthTotals.fold<int>(0, (s, t) => s + t.entriesCount);
+    final urgent = _mostUrgentMaintenance;
+    if (monthCount == 0 && urgent == null) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
+        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
+      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('🔧 ملخص الصيانة', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _statTile('💰', 'مصاريف الشهر: ${monthTotal.toStringAsFixed(0)} ج.م', monthCount)),
+            ],
+          ),
+          if (urgent != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: urgent.status == 'overdue' ? AppColors.error.withValues(alpha: 0.08) : const Color(0xFFFFEDD5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${urgent.status == 'overdue' ? '⛔' : '⏰'} الصيانة القادمة: ${urgent.labelAr}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: urgent.status == 'overdue' ? AppColors.error : const Color(0xFFB45309),
+                    ),
+                  ),
+                  if (urgent.intervalKm != null && urgent.kmSince != null) ...[
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: (urgent.kmSince! / urgent.intervalKm!).clamp(0.0, 1.0),
+                        minHeight: 6,
+                        backgroundColor: Colors.white,
+                        valueColor: AlwaysStoppedAnimation(urgent.status == 'overdue' ? AppColors.error : const Color(0xFFB45309)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => VehicleServiceMonthlyReportScreen(repo: _vsRepo, driverPhone: widget.session.phone)),
+              ),
+              child: const Text('📊 التقارير التفصيلية'),
             ),
           ),
         ],
