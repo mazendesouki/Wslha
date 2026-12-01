@@ -1602,17 +1602,24 @@
               <option value="inspection">🔍 فحص المحرك</option>
               <option value="other">➕ خدمة تانية</option>
             </select>
+            <select class="search-input" id="vs-filter-status" style="max-width:180px">
+              <option value="">كل الحالات</option>
+              <option value="pending">⏳ قيد المراجعة</option>
+              <option value="approved">✅ معتمد</option>
+              <option value="rejected">❌ مرفوض</option>
+              <option value="more_info_requested">ℹ️ مطلوب معلومات إضافية</option>
+            </select>
             <button class="btn btn--primary btn--sm" onclick="loadVehicleServices()">🔍 فلترة</button>
           </div>
           <div style="overflow-x:auto">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>السائق</th><th>النوع</th><th>التكلفة</th><th>العداد</th><th>لتر الوقود</th><th>سعر اللتر</th><th>الكمية</th><th>سعر الوحدة</th><th>مركز الصيانة</th><th>ملاحظات</th><th>التاريخ</th>
+                  <th>السائق</th><th>النوع</th><th>التكلفة</th><th>العداد</th><th>لتر الوقود</th><th>سعر اللتر</th><th>الكمية</th><th>سعر الوحدة</th><th>مركز الصيانة</th><th>ملاحظات</th><th>التاريخ</th><th>الحالة</th><th></th>
                 </tr>
               </thead>
               <tbody id="vs-logs-body">
-                <tr><td colspan="11" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr>
+                <tr><td colspan="13" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr>
               </tbody>
             </table>
           </div>
@@ -2065,6 +2072,20 @@
       <button class="btn btn--red hidden" id="merchant-reject-confirm" onclick="confirmReject('merchant')">تأكيد الرفض</button>
       <button class="btn btn--green" id="merchant-approve-btn" onclick="confirmApprove('merchant')">✅ اعتماد التاجر</button>
     </div>
+  </div>
+</div>
+
+<!-- Vehicle service log review modal (security-224) -->
+<div class="modal-bg hidden" id="vs-review-modal">
+  <div class="modal">
+    <div class="modal__head">
+      <span class="modal__title">🔧 مراجعة سجل خدمة المركبة</span>
+      <button class="modal__close" onclick="closeModal('vs-review-modal')">✕</button>
+    </div>
+    <div class="modal__body" id="vs-review-modal-body">
+      <p style="color:#94A3B8">جاري التحميل…</p>
+    </div>
+    <div class="modal__foot" id="vs-review-modal-foot"></div>
   </div>
 </div>
 
@@ -6382,15 +6403,19 @@ async function loadVehicleServices() {
 
   const phoneFilter = document.getElementById('vs-filter-phone').value.trim();
   const typeFilter = document.getElementById('vs-filter-type').value;
-  // _v4: db/security-150 added service_center to the output columns —
-  // CREATE OR REPLACE can't change a function's return shape, so each
-  // enhanced version gets a new name instead of replacing the previous
-  // admin_list_vehicle_service_logs_vN in place.
-  const rows = await sbRpcRows('admin_list_vehicle_service_logs_v4', {
+  const statusFilter = document.getElementById('vs-filter-status').value;
+  // _v5 (security-224): adds approval_status/review fields, parts/labor
+  // split, next-maintenance, and attachment_paths — v4 (still present as
+  // admin_list_vehicle_service_logs_v4_deprecated) didn't have any of
+  // these, same "new name per enhanced version" convention as before
+  // since CREATE OR REPLACE can't change a function's return shape.
+  const rows = await sbRpcRows('admin_list_vehicle_service_logs_v5', {
     p_admin_phone: ADMIN.phone, p_admin_password: pass,
     p_driver_phone: phoneFilter || null, p_service_type: typeFilter || null,
+    p_approval_status: statusFilter || null,
   });
-  if (rows === null) { clearAdminPass(); bodyEl.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#DC2626;padding:2rem">فشل التحقق — أعد المحاولة</td></tr>'; return; }
+  if (rows === null) { clearAdminPass(); bodyEl.innerHTML = '<tr><td colspan="13" style="text-align:center;color:#DC2626;padding:2rem">فشل التحقق — أعد المحاولة</td></tr>'; return; }
+  _vsRows = rows;
   bodyEl.innerHTML = rows.length
     ? rows.map(r => `
       <tr>
@@ -6405,8 +6430,138 @@ async function loadVehicleServices() {
         <td>${escapeHtml(r.service_center || '—')}</td>
         <td style="max-width:200px">${escapeHtml(r.notes || '—')}</td>
         <td>${new Date(r.performed_at).toLocaleDateString('ar-EG')}</td>
+        <td>${vsStatusBadge(r.approval_status)}</td>
+        <td><button class="btn btn--outline btn--sm" onclick="openVehicleServiceReviewModal('${r.id}')">🔍 مراجعة</button></td>
       </tr>`).join('')
-    : '<tr><td colspan="11" style="text-align:center;color:#94A3B8;padding:2rem">مفيش سجلات تطابق الفلترة</td></tr>';
+    : '<tr><td colspan="13" style="text-align:center;color:#94A3B8;padding:2rem">مفيش سجلات تطابق الفلترة</td></tr>';
+}
+
+/* ── Vehicle service review modal (security-224) ──────────────── */
+let _vsRows = [];
+const VS_STATUS_LABELS = {
+  pending: ['⏳ قيد المراجعة', '#D97706', '#FFFBEB'],
+  approved: ['✅ معتمد', '#16A34A', '#F0FDF4'],
+  rejected: ['❌ مرفوض', '#DC2626', '#FEF2F2'],
+  more_info_requested: ['ℹ️ مطلوب معلومات إضافية', '#EA580C', '#FFF7ED'],
+};
+function vsStatusBadge(status) {
+  const [label, color, bg] = VS_STATUS_LABELS[status] || VS_STATUS_LABELS.approved;
+  return `<span style="display:inline-block;padding:.2rem .6rem;border-radius:999px;font-size:.72rem;font-weight:800;color:${color};background:${bg}">${label}</span>`;
+}
+
+// Array-aware sibling of resolvePrivateDocUrls — that one only resolves
+// an object's own string properties, not an array field like
+// attachment_paths, but reuses the exact same /api/admin/sign-document
+// fetch/parsing logic.
+async function resolvePrivateDocUrlList(paths, pass) {
+  const PREFIX = 'private:driver-docs:';
+  const targets = (paths || []).filter(p => typeof p === 'string' && p.startsWith(PREFIX)).map(p => p.slice(PREFIX.length));
+  if (!targets.length) return [];
+  let urls = {};
+  try {
+    const res = await fetch('/api/admin/sign-document', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminPhone: ADMIN.phone, adminPassword: pass, paths: targets }),
+    });
+    if (res.ok) ({ urls } = await res.json());
+  } catch {}
+  return targets.map(p => urls[p] || null).filter(Boolean);
+}
+
+let _vsReviewId = null;
+async function openVehicleServiceReviewModal(id) {
+  _vsReviewId = id;
+  const r = _vsRows.find(x => x.id === id);
+  document.getElementById('vs-review-modal-foot').innerHTML = '';
+  document.getElementById('vs-review-modal').classList.remove('hidden');
+  const bodyEl = document.getElementById('vs-review-modal-body');
+  if (!r) { bodyEl.innerHTML = '<p style="color:#DC2626">تعذّر العثور على السجل</p>'; return; }
+  bodyEl.innerHTML = '<p style="color:#94A3B8">جاري التحميل…</p>';
+
+  const pass = await getAdminPass();
+  if (!pass) { bodyEl.innerHTML = '<p style="color:#DC2626">محتاج كلمة مرور المشرف</p>'; return; }
+  const attachmentUrls = await resolvePrivateDocUrlList(r.attachment_paths, pass);
+
+  const field = (label, val) => val != null && val !== '' ? `<div class="info-field"><div class="info-field__label">${escapeHtml(label)}</div><div class="info-field__val">${escapeHtml(String(val))}</div></div>` : '';
+  bodyEl.innerHTML = `
+    <div class="info-grid">
+      ${field('السائق', r.driver_name || r.driver_phone)}
+      ${field('النوع', r.service_type === 'other' && r.custom_label ? r.custom_label : (VS_TYPE_LABELS[r.service_type] || r.service_type))}
+      ${field('التكلفة الإجمالية', r.cost != null ? Number(r.cost).toLocaleString('ar-EG') + ' ج.م' : null)}
+      ${field('تكلفة قطع الغيار', r.parts_cost != null ? Number(r.parts_cost).toLocaleString('ar-EG') + ' ج.م' : null)}
+      ${field('تكلفة المصنعية', r.labor_cost != null ? Number(r.labor_cost).toLocaleString('ar-EG') + ' ج.م' : null)}
+      ${field('ماركة قطع الغيار', r.spare_parts_brand)}
+      ${field('العداد', r.odometer_km != null ? Number(r.odometer_km).toLocaleString('ar-EG') + ' كم' : null)}
+      ${field('لتر الوقود', r.fuel_liters != null ? Number(r.fuel_liters).toFixed(1) : null)}
+      ${field('سعر اللتر', r.price_per_liter != null ? Number(r.price_per_liter).toFixed(2) + ' ج.م' : null)}
+      ${field('الكمية', r.quantity)}
+      ${field('سعر الوحدة', r.unit_price != null ? Number(r.unit_price).toFixed(2) + ' ج.م' : null)}
+      ${field('مركز الصيانة', r.service_center)}
+      ${field('تاريخ التنفيذ', r.performed_at ? new Date(r.performed_at).toLocaleDateString('ar-EG') : null)}
+      ${field('الصيانة القادمة (تاريخ)', r.next_maintenance_date ? new Date(r.next_maintenance_date).toLocaleDateString('ar-EG') : null)}
+      ${field('الصيانة القادمة (عداد)', r.next_maintenance_mileage != null ? Number(r.next_maintenance_mileage).toLocaleString('ar-EG') + ' كم' : null)}
+      ${field('ملاحظات السائق', r.notes)}
+    </div>
+    <div style="margin-top:1rem">${vsStatusBadge(r.approval_status)}</div>
+    ${r.review_notes ? `<div style="margin-top:.5rem;background:#F8FAFC;border:1px solid var(--bdr);border-radius:8px;padding:.6rem .85rem;font-size:.85rem"><b>ملاحظات المراجعة:</b> ${escapeHtml(r.review_notes)}</div>` : ''}
+    ${attachmentUrls.length ? `
+      <div style="margin-top:1rem">
+        <div style="font-weight:800;font-size:.85rem;margin-bottom:.5rem">📎 المرفقات</div>
+        <div class="doc-grid">
+          ${attachmentUrls.map(u => `<div class="doc-card"><img class="doc-card__img" src="${escapeHtml(u)}" alt="مرفق" onclick="document.getElementById('lightbox-img').src='${jsAttrSafe(u)}';document.getElementById('lightbox').classList.remove('hidden')" loading="lazy"/></div>`).join('')}
+        </div>
+      </div>` : ''}
+  `;
+
+  const footEl = document.getElementById('vs-review-modal-foot');
+  if (r.approval_status !== 'pending') { footEl.innerHTML = ''; return; }
+  footEl.innerHTML = `
+    <div class="reject-area" id="vs-review-reason-area" style="display:none">
+      <label style="font-size:.8rem;font-weight:700;color:#64748B;display:block;margin-bottom:.4rem">السبب</label>
+      <textarea id="vs-review-reason"></textarea>
+    </div>
+    <button class="btn btn--outline" id="vs-review-info-btn" onclick="vsReviewPromptReason('more_info_requested')">ℹ️ طلب معلومات إضافية</button>
+    <button class="btn btn--red" id="vs-review-reject-btn" onclick="vsReviewPromptReason('rejected')">❌ رفض</button>
+    <button class="btn btn--green" onclick="vsReviewSubmit('approved')">✅ اعتماد</button>
+  `;
+}
+let _vsReviewPendingStatus = null;
+function vsReviewPromptReason(status) {
+  _vsReviewPendingStatus = status;
+  const area = document.getElementById('vs-review-reason-area');
+  const reasonEl = document.getElementById('vs-review-reason');
+  const infoBtn = document.getElementById('vs-review-info-btn');
+  const rejectBtn = document.getElementById('vs-review-reject-btn');
+  // Second tap on the same button (reason box already open) submits it —
+  // mirrors the reject-toggle/reject-confirm two-step pattern used by
+  // driver/merchant review, just folded into one button per action here.
+  if (area.style.display === 'none') {
+    area.style.display = 'block';
+    reasonEl.value = '';
+    reasonEl.placeholder = status === 'rejected' ? 'اكتب سبب الرفض…' : 'اكتب المعلومات المطلوبة من السائق…';
+    (status === 'rejected' ? rejectBtn : infoBtn).textContent = status === 'rejected' ? 'تأكيد الرفض' : 'تأكيد الطلب';
+    return;
+  }
+  const reason = reasonEl.value.trim();
+  if (!reason) { reasonEl.focus(); return; }
+  vsReviewSubmit(status, reason);
+}
+async function vsReviewSubmit(status, reason) {
+  if (status !== 'approved' && !reason) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_review_vehicle_service_log', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass,
+    p_service_log_id: _vsReviewId, p_status: status, p_review_notes: reason || null,
+  });
+  if (ok) {
+    showToast(status === 'approved' ? '✅ تم الاعتماد' : status === 'rejected' ? '✅ تم الرفض' : '✅ تم طلب معلومات إضافية', '#16A34A');
+    closeModal('vs-review-modal');
+    loadVehicleServices();
+  } else {
+    clearAdminPass();
+    showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626');
+  }
 }
 
 async function saveMerchantDeliveryFee() {
