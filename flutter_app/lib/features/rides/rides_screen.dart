@@ -41,6 +41,65 @@ const Map<String, String> _tierShortLabels = {
   'modern': 'حديثة',
 };
 
+// Matches the mockup's named price-card picker (icon + label + price per
+// tier) instead of the old plain percentage pills — same four tiers, same
+// qualityMultiplier-driven numbers, just restyled.
+const Map<String, IconData> _tierIcons = {
+  'regular': Icons.directions_car,
+  'clean': Icons.cleaning_services,
+  'ac': Icons.ac_unit,
+  'modern': Icons.auto_awesome,
+};
+
+/// One tile in the quality-tier picker — icon + label + the real price for
+/// that tier (once a destination is set) or a fallback "+X%" badge before
+/// that, matching the mockup's named price-card style.
+class _TierPriceCard extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final int? price;
+  final String? percentBadge;
+  final bool selected;
+  final VoidCallback onTap;
+  const _TierPriceCard({
+    required this.label,
+    required this.icon,
+    required this.price,
+    required this.percentBadge,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary.withValues(alpha: 0.1) : context.surfaceColor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? AppColors.primary : context.borderColor, width: selected ? 1.5 : 1),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20, color: selected ? AppColors.primary : AppColors.textFaint),
+            const SizedBox(height: 4),
+            Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: selected ? AppColors.primaryDark : null)),
+            const SizedBox(height: 2),
+            Text(
+              price != null ? '$price ج' : (percentBadge ?? ''),
+              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: selected ? AppColors.primaryDark : AppColors.textFaint),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class RidesScreen extends StatefulWidget {
   // Prefills the from/destination fields — used by "احجز تاني" (rebook)
   // on invoices_screen.dart's ride history, so a customer can reuse a past
@@ -142,8 +201,9 @@ class _RidesScreenState extends State<RidesScreen> {
   /// per-model price preview below — both must compute the exact same
   /// number for a given (vehicle, year), or picking a car in the sheet
   /// wouldn't visibly match what the booking screen then shows.
-  int _fareForVehicle(VehicleModel? vehicle, int year) {
+  int _fareForVehicle(VehicleModel? vehicle, int year, {String? tierOverride}) {
     if (_straightKm <= 0) return 0;
+    final tier = tierOverride ?? _qualityTier;
     // fareForDistance() re-derives roadKm internally as straightKm ×
     // roadFactor — when a real routed distance came back, feed it that
     // straightKm-equivalent (_roadKm ÷ roadFactor) so its internal
@@ -154,7 +214,7 @@ class _RidesScreenState extends State<RidesScreen> {
     return _isExternal
         ? fare_calc.externalFareForDistance(
             _roadKm,
-            qualityTier: _qualityTier,
+            qualityTier: tier,
             surgeMultiplier: _surgeMult,
             category: vehicle?.category ?? 'sedan',
             year: year,
@@ -163,7 +223,7 @@ class _RidesScreenState extends State<RidesScreen> {
         : fare_calc.fareForDistance(
             fareInputKm,
             toArea: _filledPoints.last.name,
-            qualityTier: _qualityTier,
+            qualityTier: tier,
             surgeMultiplier: _surgeMult,
             category: vehicle?.category ?? 'sedan',
             year: year,
@@ -773,16 +833,23 @@ class _RidesScreenState extends State<RidesScreen> {
                     const SizedBox(height: 4),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                      child: Row(
                         children: [
                           for (final tier in const ['regular', 'clean', 'ac', 'modern'])
-                            SelectablePill(
-                              label: '${_tierShortLabels[tier]!}'
-                                  '${tier == 'regular' ? '' : ' (+${(((qualityMultiplier[tier] ?? 1) - 1) * 100).round()}%)'}',
-                              selected: _qualityTier == tier,
-                              onTap: () => setState(() => _qualityTier = tier),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3),
+                                child: _TierPriceCard(
+                                  label: _tierShortLabels[tier]!,
+                                  icon: _tierIcons[tier]!,
+                                  price: _straightKm > 0
+                                      ? _fareForVehicle(findVehicleById(_availableVehicles, _vehicleModelId), _vehicleYear, tierOverride: tier)
+                                      : null,
+                                  percentBadge: tier == 'regular' ? null : '+${(((qualityMultiplier[tier] ?? 1) - 1) * 100).round()}%',
+                                  selected: _qualityTier == tier,
+                                  onTap: () => setState(() => _qualityTier = tier),
+                                ),
+                              ),
                             ),
                         ],
                       ),
