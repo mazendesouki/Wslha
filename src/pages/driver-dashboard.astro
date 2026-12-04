@@ -633,6 +633,16 @@ import PageHero from '../components/PageHero.astro';
       <!-- Tab: Account (wallet, points, ratings) -->
       <div class="tab-pane" id="tab-account">
 
+        <!-- Cash reminders (db/security-92, read RPC security-236) — amounts
+             the company flagged as owed back, not yet settled by an admin.
+             Hidden entirely when there's nothing due. -->
+        <div class="acct-card" id="cash-reminders-card" style="display:none;border:1.5px solid #FDE68A;background:#FFFBEB">
+          <div class="acct-card__header">
+            <div class="acct-card__title" style="color:#92400E">⚠️ مبالغ مستحقة عليك</div>
+          </div>
+          <div id="cash-reminders-list"></div>
+        </div>
+
         <!-- Wallet -->
         <div class="acct-card">
           <div class="acct-card__header">
@@ -777,6 +787,17 @@ import PageHero from '../components/PageHero.astro';
           </div>
 
           <div class="acct-card">
+            <div class="acct-card__header"><div class="acct-card__title">📊 الأرباح حسب الفترة والخدمة</div></div>
+            <div class="activity-filters" style="margin-bottom:var(--sp-3)">
+              <button class="activity-filter-chip" data-earn-period="day" onclick="setEarningsPeriod('day')">اليوم</button>
+              <button class="activity-filter-chip" data-earn-period="week" onclick="setEarningsPeriod('week')">الأسبوع</button>
+              <button class="activity-filter-chip active" data-earn-period="month" onclick="setEarningsPeriod('month')">الشهر</button>
+              <button class="activity-filter-chip" data-earn-period="year" onclick="setEarningsPeriod('year')">السنة</button>
+            </div>
+            <div id="category-earnings-list" class="acct-tx-list"><div class="acct-empty">جاري التحميل...</div></div>
+          </div>
+
+          <div class="acct-card">
             <div class="acct-card__header"><div class="acct-card__title">🗺️ توزيع الرحلات على المحافظات</div></div>
             <div id="stats-gov-list" class="acct-tx-list"><div class="acct-empty">لا توجد رحلات خارجية بعد</div></div>
           </div>
@@ -853,6 +874,25 @@ import PageHero from '../components/PageHero.astro';
         </div>
         <button class="receipt-collect-btn" id="receipt-collect-btn" type="button">
           استلم <span id="receipt-collect-amount">—</span> ج.م
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pay-now modal: company payment numbers (db/security-236) for
+       settling a cash reminder — informational only, admin confirms the
+       actual settlement (admin_settle_cash_reminder) once seen. -->
+  <div class="receipt-overlay" id="pay-now-overlay">
+    <div class="receipt-card">
+      <div class="receipt-header" style="background:#92400E">
+        <div class="receipt-header__icon">🏦</div>
+        <div class="receipt-header__title">سداد المبلغ المستحق</div>
+        <div class="receipt-header__sub" id="pay-now-amount">—</div>
+      </div>
+      <div class="receipt-body">
+        <div id="pay-now-numbers"></div>
+        <button class="receipt-collect-btn" type="button" onclick="document.getElementById('pay-now-overlay').classList.remove('visible')" style="background:var(--color-bg-soft);color:var(--color-text-muted)">
+          إغلاق
         </button>
       </div>
     </div>
@@ -1102,6 +1142,9 @@ import PageHero from '../components/PageHero.astro';
   });
   document.getElementById('receipt-overlay').addEventListener('click', (e) => {
     if (e.target === document.getElementById('receipt-overlay')) hideReceiptModal();
+  });
+  document.getElementById('pay-now-overlay').addEventListener('click', (e) => {
+    if (e.target === document.getElementById('pay-now-overlay')) e.currentTarget.classList.remove('visible');
   });
 
   /* ── Driver rates the customer after completion (bidirectional ratings) ── */
@@ -1967,7 +2010,7 @@ import PageHero from '../components/PageHero.astro';
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${name}`));
     if (name === 'account')  loadAccountData();
     if (name === 'activity') loadActivityLog();
-    if (name === 'stats')    loadTripStats();
+    if (name === 'stats')    { loadTripStats(); loadEarningsByCategory(); }
   }
 
   /* ── Trip stats (governorate / airport / payment breakdown) ── */
@@ -2059,6 +2102,8 @@ import PageHero from '../components/PageHero.astro';
   window.switchTab = switchTab;
   window.sendReply = sendReply;
   window.setActivityFilter = setActivityFilter;
+  window.openPayNowModal = openPayNowModal;
+  window.setEarningsPeriod = setEarningsPeriod;
 
   /* ── Load approval status ── */
   async function loadApprovalStatus() {
@@ -2234,6 +2279,7 @@ import PageHero from '../components/PageHero.astro';
 
   async function loadAccountData() {
     if (!driver) return;
+    loadCashReminders();
     const phone = encodeURIComponent(driver.phone);
     // Parallel fetches
     const [walletBalance, walletTxs, pointsSummary, ratingsRes, ridesCountRes, ordersCountRes, appRes] = await Promise.allSettled([
@@ -2339,6 +2385,118 @@ import PageHero from '../components/PageHero.astro';
         }).join('');
       }
     } catch {}
+  }
+
+  /* ── Cash reminders (db/security-92) + pay-now modal (security-236) ── */
+  let _cashReminders = [];
+
+  async function loadCashReminders() {
+    if (!driver) return;
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/get_driver_active_cash_reminders`, {
+        method: 'POST',
+        headers: { ...SB_H, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_driver_phone: driver.phone }),
+      });
+      if (!res.ok) throw new Error('reminders_failed');
+      _cashReminders = await res.json();
+      renderCashReminders();
+    } catch (e) {
+      console.error('loadCashReminders error', e);
+    }
+  }
+
+  function renderCashReminders() {
+    const card = document.getElementById('cash-reminders-card');
+    const list = document.getElementById('cash-reminders-list');
+    if (!Array.isArray(_cashReminders) || !_cashReminders.length) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = 'block';
+    const now = Date.now();
+    list.innerHTML = _cashReminders.map((r, i) => {
+      const due = r.due_at ? new Date(r.due_at) : null;
+      const daysLeft = due ? Math.ceil((due.getTime() - now) / 86400000) : null;
+      let dueText = 'بدون موعد محدد', dueColor = 'var(--color-text-faint)';
+      if (daysLeft !== null) {
+        if (daysLeft < 0) { dueText = `متأخر ${Math.abs(daysLeft)} يوم`; dueColor = '#DC2626'; }
+        else if (daysLeft === 0) { dueText = 'المستحق اليوم'; dueColor = '#D97706'; }
+        else if (daysLeft <= 2) { dueText = `باقي ${daysLeft} يوم`; dueColor = '#D97706'; }
+        else { dueText = `باقي ${daysLeft} يوم`; dueColor = 'var(--color-text-faint)'; }
+      }
+      return `
+        <div class="stats-row" style="margin-bottom:8px">
+          <span class="stats-row__name">${escapeHtml(r.note || r.reason || 'مبلغ مستحق')}<br/><span style="font-size:.72rem;color:${dueColor}">${dueText}</span></span>
+          <span class="stats-row__amt">${Math.round(r.amount || 0)} ج.م</span>
+          <button class="btn btn--primary" style="padding:6px 14px;font-size:.78rem;width:auto" onclick="openPayNowModal(${i})">سداد الآن</button>
+        </div>`;
+    }).join('');
+  }
+
+  async function openPayNowModal(idx) {
+    const reminder = _cashReminders[idx];
+    if (!reminder) return;
+    document.getElementById('pay-now-amount').textContent = `${Math.round(reminder.amount || 0)} ج.م مستحقة`;
+    const numbersEl = document.getElementById('pay-now-numbers');
+    numbersEl.innerHTML = '<div class="acct-empty">جاري تحميل أرقام السداد...</div>';
+    document.getElementById('pay-now-overlay').classList.add('visible');
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/get_company_payment_numbers`, {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      const numbers = res.ok ? await res.json() : {};
+      const labels = { vodafone: 'فودافون كاش', orange: 'أورانج كاش', etisalat: 'اتصالات كاش', instapay: 'إنستا باي', bank: 'تحويل بنكي' };
+      const entries = Object.entries(numbers || {}).filter(([, v]) => v);
+      numbersEl.innerHTML = entries.length
+        ? entries.map(([k, v]) => `
+            <div class="receipt-fare-row" style="cursor:pointer" onclick="navigator.clipboard?.writeText('${escapeHtml(v)}');showToast('تم نسخ الرقم')">
+              <span>${labels[k] || k}</span><span style="font-weight:900" dir="ltr">${escapeHtml(v)} 📋</span>
+            </div>`).join('')
+        : '<div class="acct-empty">لا توجد أرقام سداد متاحة حاليًا — تواصل مع الدعم</div>';
+    } catch (e) {
+      numbersEl.innerHTML = '<div class="acct-empty">تعذر تحميل أرقام السداد</div>';
+    }
+  }
+
+  /* ── Earnings-by-category stats (db/security-235) ── */
+  let _earningsPeriod = 'month';
+  const CATEGORY_LABELS = { ride_local: '🚗 رحلات داخلية', ride_external: '🚕 رحلات خارجية', ride_airport: '✈️ رحلات مطار', order_store: '🏪 طلبات متاجر', order_delivery: '📦 توصيل عام', other: '📋 أخرى' };
+
+  async function setEarningsPeriod(period) {
+    _earningsPeriod = period;
+    document.querySelectorAll('#tab-stats [data-earn-period]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.earnPeriod === period);
+    });
+    await loadEarningsByCategory();
+  }
+
+  async function loadEarningsByCategory() {
+    if (!driver) return;
+    const list = document.getElementById('category-earnings-list');
+    list.innerHTML = '<div class="acct-empty">جاري التحميل...</div>';
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/get_driver_earnings_by_category`, {
+        method: 'POST',
+        headers: { ...SB_H, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_driver_phone: driver.phone, p_period: _earningsPeriod }),
+      });
+      if (!res.ok) throw new Error('earnings_failed');
+      const rows = await res.json();
+      if (!Array.isArray(rows) || !rows.length) {
+        list.innerHTML = '<div class="acct-empty">لا توجد أرباح في هذه الفترة</div>';
+        return;
+      }
+      list.innerHTML = rows.map(r => `
+        <div class="stats-row">
+          <span class="stats-row__name">${CATEGORY_LABELS[r.service_category] || r.service_category}</span>
+          <span class="stats-row__count">${r.trips} رحلة</span>
+          <span class="stats-row__amt">${Math.round(r.total_earnings)} ج.م</span>
+        </div>`).join('');
+    } catch (e) {
+      console.error('loadEarningsByCategory error', e);
+      list.innerHTML = '<div class="acct-empty">⚠️ تعذر تحميل الأرباح</div>';
+    }
   }
 
   async function sendReply(ratingId, btn) {
@@ -2463,7 +2621,7 @@ import PageHero from '../components/PageHero.astro';
 
   function setActivityFilter(filter) {
     activityFilter = filter;
-    document.querySelectorAll('.activity-filter-chip').forEach(btn => {
+    document.querySelectorAll('#tab-activity .activity-filter-chip').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.filter === filter);
     });
     renderActivityList();

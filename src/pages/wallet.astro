@@ -48,6 +48,19 @@ import Layout from '../components/layout.astro';
     font-size: .78rem; color: #16a34a; font-weight: 700; margin-top: 14px;
   }
   .connected-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+  .spend-card {
+    background: #fff; margin: 0 14px 14px; border-radius: 16px;
+    padding: 18px 16px; box-shadow: 0 2px 12px rgba(0,0,0,.07);
+  }
+  .spend-card__header { font-size: .95rem; font-weight: 900; color: #111; margin-bottom: 12px; }
+  .period-row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .period-btn {
+    flex: 1; min-width: 60px; padding: 9px 6px;
+    border: 1.5px solid #e5e7eb; border-radius: 10px;
+    background: none; cursor: pointer; font-family: var(--font-body);
+    font-size: .825rem; font-weight: 700; color: #6b7280; text-align: center; transition: all .15s;
+  }
+  .period-btn.sel { border-color: #1a2340; background: #1a2340; color: #fff; }
   .tx-section { margin: 0 14px; }
   .tx-section__header {
     display: flex; align-items: center; justify-content: space-between;
@@ -177,6 +190,16 @@ import Layout from '../components/layout.astro';
           <div class="connected-dot"></div><span>متصل</span>
         </div>
       </div>
+      <div class="spend-card" id="spend-card">
+        <div class="spend-card__header">📊 إنفاقك حسب الفترة والخدمة</div>
+        <div class="period-row" id="spend-periods">
+          <button class="period-btn" data-period="day" type="button">اليوم</button>
+          <button class="period-btn" data-period="week" type="button">الأسبوع</button>
+          <button class="period-btn sel" data-period="month" type="button">الشهر</button>
+          <button class="period-btn" data-period="year" type="button">السنة</button>
+        </div>
+        <div id="spend-list"><div class="tx-empty">جاري التحميل...</div></div>
+      </div>
       <div class="tx-section">
         <div class="tx-section__header">
           <span>المعاملات</span>
@@ -270,7 +293,7 @@ import Layout from '../components/layout.astro';
   var user = null;
   try { var raw = localStorage.getItem('wslha_user'); user = raw ? JSON.parse(raw) : null; } catch {}
   if (!user) { document.getElementById('auth-box').style.display = ''; }
-  else { document.getElementById('wallet-main').style.display = 'block'; loadWallet(); loadLog(); }
+  else { document.getElementById('wallet-main').style.display = 'block'; loadWallet(); loadLog(); loadSpending(); }
 
   function toast(msg, ok) {
     var t = document.getElementById('w-toast');
@@ -396,6 +419,35 @@ import Layout from '../components/layout.astro';
       });
       el.innerHTML = html;
     } catch { document.getElementById('tx-list').innerHTML = '<div class="tx-empty">تعذّر تحميل المعاملات</div>'; }
+  }
+
+  // ── Spending-by-category (db/security-237) — mirrors the Flutter
+  //    customer wallet screen's new stats section. Reads rides/orders
+  //    directly server-side, not wallet_transactions (see that migration's
+  //    header comment for why).
+  var CATEGORY_LABELS_C = { ride_local:'🚗 رحلات داخلية', ride_external:'🚕 رحلات خارجية', ride_airport:'✈️ رحلات مطار', order_store:'🏪 طلبات متاجر', order_delivery:'📦 توصيل عام', other:'📋 أخرى' };
+  var _spendPeriod = 'month';
+  document.querySelectorAll('#spend-periods .period-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#spend-periods .period-btn').forEach(function(b) { b.classList.remove('sel'); });
+      btn.classList.add('sel');
+      _spendPeriod = btn.dataset.period;
+      loadSpending();
+    });
+  });
+  async function loadSpending() {
+    if (!user) return;
+    var list = document.getElementById('spend-list');
+    list.innerHTML = '<div class="tx-empty">جاري التحميل...</div>';
+    try {
+      var rows = await callRpc('get_customer_spending_by_category', { p_customer_phone: user.phone, p_period: _spendPeriod });
+      if (!Array.isArray(rows) || !rows.length) { list.innerHTML = '<div class="tx-empty">لا يوجد إنفاق في هذه الفترة</div>'; return; }
+      list.innerHTML = rows.map(function(r) {
+        return '<div class="tx-item"><div class="tx-item__left"><div class="tx-item__type">' + (CATEGORY_LABELS_C[r.service_category] || r.service_category) + '</div><div class="tx-item__date">' + r.trips + ' رحلة/طلب</div></div><div class="tx-item__amount">' + Math.round(r.total_spent).toLocaleString('ar-EG') + ' ج.م</div></div>';
+      }).join('');
+    } catch (ex) {
+      list.innerHTML = '<div class="tx-empty">تعذّر تحميل بيانات الإنفاق</div>';
+    }
   }
 
   // Map RPC error codes → friendly Arabic messages
