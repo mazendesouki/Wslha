@@ -55,6 +55,19 @@ class WalletRepository {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  /// db/security-237 — customer-side counterpart to
+  /// getEarningsByCategory, but reads rides/orders directly (not
+  /// wallet_transactions — most rides/orders are paid cash or a wallet
+  /// transfer outside the app, never touching the in-app wallet ledger).
+  Future<List<Map<String, dynamic>>> getSpendingByCategory(String phone, String period) async {
+    final rows = await sb.rpc('get_customer_spending_by_category', params: {
+      'p_customer_phone': phone,
+      'p_period': period,
+    });
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
   /// db/security-236 — admin-configured company numbers to pay a cash
   /// reminder into. Settlement itself stays admin-confirmed
   /// (admin_settle_cash_reminder) once the payment is actually seen —

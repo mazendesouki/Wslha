@@ -119,10 +119,8 @@ class _WalletScreenState extends State<WalletScreen> {
         _loyaltyTier = results.length > 3 ? results[3] as String : 'bronze';
         _loading = false;
       });
-      if (widget.isDriver) {
-        unawaited(_loadStats());
-        unawaited(_loadCashReminders());
-      }
+      unawaited(_loadStats());
+      if (widget.isDriver) unawaited(_loadCashReminders());
     } catch (e) {
       // A failed balance/transactions read (RLS denial, network error,
       // etc.) used to leave _loading true forever — an infinite spinner
@@ -139,7 +137,16 @@ class _WalletScreenState extends State<WalletScreen> {
     if (_session == null) return;
     setState(() => _statsLoading = true);
     try {
-      final stats = await _walletRepo.getEarningsByCategory(_session!.phone, _statsPeriod);
+      // Customer spending (db/security-237) reads rides/orders directly
+      // (most are paid cash/wallet-transfer outside the app, so
+      // wallet_transactions would undercount), returning 'total_spent'
+      // instead of the driver RPC's 'total_earnings' — normalized here so
+      // _StatsSummaryRow/_CategoryStatTile below can stay generic.
+      final stats = widget.isDriver
+          ? await _walletRepo.getEarningsByCategory(_session!.phone, _statsPeriod)
+          : (await _walletRepo.getSpendingByCategory(_session!.phone, _statsPeriod))
+              .map((s) => {...s, 'total_earnings': s['total_spent']})
+              .toList();
       if (!mounted) return;
       setState(() {
         _categoryStats = stats;
@@ -650,9 +657,11 @@ class _WalletScreenState extends State<WalletScreen> {
                 ],
               ),
             ),
-            if (widget.isDriver) ...[
-              const SizedBox(height: 20),
-              Text(context.tr('wallet_stats_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+            const SizedBox(height: 20),
+            Text(
+              context.tr(widget.isDriver ? 'wallet_stats_title' : 'wallet_spending_stats_title'),
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+            ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -677,14 +686,18 @@ class _WalletScreenState extends State<WalletScreen> {
               else if (_categoryStats.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Center(child: Text(context.tr('wallet_stats_empty'), style: const TextStyle(color: AppColors.textFaint))),
+                  child: Center(
+                    child: Text(
+                      context.tr(widget.isDriver ? 'wallet_stats_empty' : 'wallet_spending_stats_empty'),
+                      style: const TextStyle(color: AppColors.textFaint),
+                    ),
+                  ),
                 )
               else ...[
-                _StatsSummaryRow(stats: _categoryStats),
+                _StatsSummaryRow(stats: _categoryStats, isDriver: widget.isDriver),
                 const SizedBox(height: 10),
                 ..._categoryStats.map((s) => _CategoryStatTile(stat: s)),
               ],
-            ],
             if (FeatureFlags.loyaltyEnabled) ...[
               const SizedBox(height: 14),
               Container(
@@ -826,7 +839,8 @@ class _WalletPillButton extends StatelessWidget {
 /// period — the headline number above the per-category breakdown.
 class _StatsSummaryRow extends StatelessWidget {
   final List<Map<String, dynamic>> stats;
-  const _StatsSummaryRow({required this.stats});
+  final bool isDriver;
+  const _StatsSummaryRow({required this.stats, required this.isDriver});
 
   @override
   Widget build(BuildContext context) {
@@ -858,7 +872,10 @@ class _StatsSummaryRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(context.tr('wallet_stats_total_earned'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
+                  Text(
+                    context.tr(isDriver ? 'wallet_stats_total_earned' : 'wallet_stats_total_spent'),
+                    style: const TextStyle(fontSize: 11, color: AppColors.textFaint, fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 2),
                   Text('${totalEarned.toStringAsFixed(0)} ج.م', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.primaryDark)),
                 ],
