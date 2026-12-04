@@ -869,7 +869,12 @@ class _RidesScreenState extends State<RidesScreen> {
                         runSpacing: 6,
                         children: [
                           SelectablePill(label: context.tr('rides_payment_cash'), selected: _payment == 'cash', onTap: () => setState(() => _payment = 'cash')),
-                          SelectablePill(label: context.tr('rides_payment_wallet'), selected: false, enabled: false, onTap: () {}),
+                          // db/security-233 — the driver's own wallet number
+                          // only exists (and only shows, ride_tracking_screen.dart)
+                          // once one actually accepts; nothing to show yet at
+                          // request time, so this just records the customer's
+                          // intended payment method, same as 'cash' already does.
+                          SelectablePill(label: context.tr('rides_payment_wallet'), selected: _payment == 'wallet', onTap: () => setState(() => _payment = 'wallet')),
                         ],
                       ),
                     ),

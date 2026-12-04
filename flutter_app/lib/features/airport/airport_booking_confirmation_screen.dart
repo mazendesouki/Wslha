@@ -215,8 +215,6 @@ class _AirportBookingConfirmationScreenState extends State<AirportBookingConfirm
               if (widget.waitAirportFee > 0) _row(context.tr('airport_confirm_row_wait_airport_fee'), '${widget.waitAirportFee} ج.م'),
               const Divider(height: 20),
               _row(context.tr('airport_confirm_row_total'), '${widget.total} ج.م', bold: true),
-              const SizedBox(height: 4),
-              Text(context.tr('airport_confirm_payment_cash_note'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
             ],
           ),
           // Tier-0 "guide, don't book" flight-search convenience — only

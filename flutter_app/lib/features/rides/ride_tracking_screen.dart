@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/contact_launcher.dart';
 import '../../core/date_format_ar.dart';
@@ -448,7 +449,22 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                             }
                             final profile = snap.data;
                             if (profile == null) return const SizedBox.shrink();
-                            return _DriverCard(profile: profile, fallbackName: driverName, driverPhone: driverPhone);
+                            // db/security-233/234 — only relevant for
+                            // wallet-payment rides; the merchant-equivalent
+                            // for store orders already shows at checkout
+                            // (security-232), this is the ride counterpart,
+                            // shown once a driver is actually assigned.
+                            final walletNumbers = (profile['wallet_numbers'] as Map?)?.cast<String, dynamic>() ?? {};
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _DriverCard(profile: profile, fallbackName: driverName, driverPhone: driverPhone),
+                                if (ride['payment'] == 'wallet' && walletNumbers.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  _RideDriverWalletCard(numbers: walletNumbers.map((k, v) => MapEntry(k, v.toString()))),
+                                ],
+                              ],
+                            );
                           },
                         ),
                       ],
@@ -867,6 +883,66 @@ class _Timeline extends StatelessWidget {
           ],
         );
       }),
+    );
+  }
+}
+
+/// db/security-233/234 — the assigned driver's own wallet number(s),
+/// shown once a ride's payment method is 'wallet'. Same visual pattern as
+/// _DriverWalletCard (orders/order_invoice_screen.dart) — duplicated
+/// rather than shared since the two screens otherwise have no dependency
+/// on each other.
+class _RideDriverWalletCard extends StatelessWidget {
+  final Map<String, String> numbers;
+  const _RideDriverWalletCard({required this.numbers});
+
+  String _providerLabel(BuildContext context, String key) {
+    switch (key) {
+      case 'vodafone':
+        return context.tr('merchant_settings_wallet_vodafone');
+      case 'orange':
+        return context.tr('merchant_settings_wallet_orange');
+      case 'etisalat':
+        return context.tr('merchant_settings_wallet_etisalat');
+      case 'instapay':
+        return context.tr('merchant_settings_wallet_instapay');
+      default:
+        return key;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(context.tr('order_invoice_driver_wallet_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF1E40AF))),
+          const SizedBox(height: 8),
+          ...numbers.entries.map((e) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('${_providerLabel(context, e.key)}: ${e.value}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800))),
+                    IconButton(
+                      icon: const Icon(Icons.copy, size: 16, color: Color(0xFF1E40AF)),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: e.value));
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('checkout_wallet_number_copied')), duration: const Duration(seconds: 2)));
+                      },
+                    ),
+                  ],
+                ),
+              )),
+        ],
+      ),
     );
   }
 }

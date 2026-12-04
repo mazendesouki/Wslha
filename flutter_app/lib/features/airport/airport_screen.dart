@@ -72,6 +72,9 @@ class _AirportScreenState extends State<AirportScreen> {
   fare.RegisteredVehicle? _selectedVehicle;
   int _selectedYear = DateTime.now().year;
   String _quality = 'regular';
+  // db/security-233 — 'cash' | 'wallet'. The driver's own wallet number
+  // only shows once one actually accepts (ride_tracking_screen.dart).
+  String _payment = 'cash';
 
   PlaceResult? _from;
   PlaceResult? _airport;
@@ -447,6 +450,7 @@ class _AirportScreenState extends State<AirportScreen> {
         flightNumber: _flightNoCtrl.text.trim(),
         terminal: _terminalCtrl.text.trim(),
         flightCountry: _flightCountryCtrl.text.trim(),
+        payment: _payment,
       );
 
       if (!mounted) return;
@@ -775,6 +779,19 @@ class _AirportScreenState extends State<AirportScreen> {
                             onTap: () => setState(() => _quality = q),
                           ))
                       .toList(),
+                ),
+                const SizedBox(height: 14),
+                Text(context.tr('rides_section_service_payment'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    SelectablePill(label: context.tr('rides_payment_cash'), selected: _payment == 'cash', onTap: () => setState(() => _payment = 'cash')),
+                    // db/security-233 — the driver's own wallet number only
+                    // shows once one actually accepts (ride_tracking_screen.dart).
+                    SelectablePill(label: context.tr('rides_payment_wallet'), selected: _payment == 'wallet', onTap: () => setState(() => _payment = 'wallet')),
+                  ],
                 ),
               ],
             ]),

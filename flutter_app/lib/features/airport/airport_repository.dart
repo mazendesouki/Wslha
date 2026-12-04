@@ -91,6 +91,11 @@ class AirportRepository {
     String? flightNumber,
     String? terminal,
     String? flightCountry,
+    // db/security-233 — 'cash' | 'wallet'. Was always hardcoded to 'cash'
+    // (no payment picker existed for airport rides at all); the driver's
+    // own wallet number only ever shows once one actually accepts
+    // (ride_tracking_screen.dart), same as local/external rides.
+    String payment = 'cash',
   }) async {
     final isArrival = direction == 'arrival';
     final row = await sb.from('rides').insert({
@@ -106,7 +111,7 @@ class AirportRepository {
       'fare': fare,
       'eta_minutes': etaMinutes,
       'passengers': passengers,
-      'payment': 'cash',
+      'payment': payment,
       'vehicle_year': vehicleYear,
       'airport_vehicle_category': vehicleCategory,
       'airport_quality_tier': qualityTier,
