@@ -46,10 +46,33 @@ class _OrderRatingSheetState extends State<OrderRatingSheet> {
     super.dispose();
   }
 
-  List<String> get _activeTags {
+  static final Set<String> _allStoreTags = {...positiveStoreTags, ...negativeStoreTags};
+  static final Set<String> _allDriverTags = {...positiveDriverTags, ...negativeDriverTags};
+
+  List<String> get _activeStoreTags {
     if (_storeMood == null) return const [];
     return _storeMood! >= 3 ? positiveStoreTags : negativeStoreTags;
   }
+
+  List<String> get _activeDriverTags {
+    if (_driverMood == null) return const [];
+    return _driverMood! >= 3 ? positiveDriverTags : negativeDriverTags;
+  }
+
+  Widget _tagsWrap(List<String> tags) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: tags.map((tag) {
+          final selected = _tags.contains(tag);
+          return ChoiceChip(
+            label: Text(tag, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? Colors.white : Colors.black87)),
+            selected: selected,
+            selectedColor: AppColors.primary,
+            backgroundColor: const Color(0xFFF3F4F6),
+            onSelected: (_) => setState(() => selected ? _tags.remove(tag) : _tags.add(tag)),
+          );
+        }).toList(),
+      );
 
   Widget _moodRow(String label, int? selected, ValueChanged<int> onPick) {
     return Column(
@@ -102,28 +125,27 @@ class _OrderRatingSheetState extends State<OrderRatingSheet> {
               const SizedBox(height: 18),
               _moodRow('${widget.storeName} 🏪', _storeMood, (i) => setState(() {
                     _storeMood = i;
-                    _tags.clear();
+                    // Only this target's own tags stop making sense once its
+                    // mood changes (e.g. "تجهيز بطيء" no longer fits after
+                    // switching from a bad store rating to a good one) — the
+                    // driver's already-picked tags are a separate rating and
+                    // shouldn't be wiped just because the store one changed.
+                    _tags.removeWhere(_allStoreTags.contains);
                   })),
+              if (_activeStoreTags.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _tagsWrap(_activeStoreTags),
+              ],
               if (widget.hasDriver) ...[
                 const SizedBox(height: 18),
-                _moodRow(context.tr('order_rating_driver_label'), _driverMood, (i) => setState(() => _driverMood = i)),
-              ],
-              if (_activeTags.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _activeTags.map((tag) {
-                    final selected = _tags.contains(tag);
-                    return ChoiceChip(
-                      label: Text(tag, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? Colors.white : Colors.black87)),
-                      selected: selected,
-                      selectedColor: AppColors.primary,
-                      backgroundColor: const Color(0xFFF3F4F6),
-                      onSelected: (_) => setState(() => selected ? _tags.remove(tag) : _tags.add(tag)),
-                    );
-                  }).toList(),
-                ),
+                _moodRow(context.tr('order_rating_driver_label'), _driverMood, (i) => setState(() {
+                      _driverMood = i;
+                      _tags.removeWhere(_allDriverTags.contains);
+                    })),
+                if (_activeDriverTags.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _tagsWrap(_activeDriverTags),
+                ],
               ],
               const SizedBox(height: 14),
               TextField(controller: _commentCtrl, maxLines: 2, decoration: InputDecoration(hintText: context.tr('order_rating_comment_hint'))),
