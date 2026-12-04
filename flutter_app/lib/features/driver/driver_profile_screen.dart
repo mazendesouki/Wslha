@@ -52,6 +52,16 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
 
   Map<String, dynamic>? _account;
   Map<String, dynamic>? _vehicle;
+  // Wallet-number fields (db/security-233) — prefilled once from the first
+  // _vehicle fetch only (see _load()), same reasoning as
+  // merchant_settings_screen.dart's live-sync guard: a later refresh
+  // shouldn't overwrite text the driver is mid-typing.
+  bool _walletFieldsInitialized = false;
+  bool _savingWallets = false;
+  final _vodafoneCtrl = TextEditingController();
+  final _orangeCtrl = TextEditingController();
+  final _etisalatCtrl = TextEditingController();
+  final _instapayCtrl = TextEditingController();
   Map<String, dynamic> _stats = {};
   (int, int) _progress = (0, 0);
   String _earningsPeriod = 'week';
@@ -108,6 +118,10 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     for (final s in _ratingSubs) {
       s.cancel();
     }
+    _vodafoneCtrl.dispose();
+    _orangeCtrl.dispose();
+    _etisalatCtrl.dispose();
+    _instapayCtrl.dispose();
     super.dispose();
   }
 
@@ -154,6 +168,14 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       _performanceScore = results[4] as int?;
       _loading = false;
     });
+    if (!_walletFieldsInitialized && _vehicle != null) {
+      _walletFieldsInitialized = true;
+      final w = (_vehicle!['wallet_numbers'] as Map?)?.cast<String, dynamic>() ?? {};
+      _vodafoneCtrl.text = w['vodafone'] as String? ?? '';
+      _orangeCtrl.text = w['orange'] as String? ?? '';
+      _etisalatCtrl.text = w['etisalat'] as String? ?? '';
+      _instapayCtrl.text = w['instapay'] as String? ?? '';
+    }
     await _loadEarnings();
     await _loadMaintenanceSummary();
   }
@@ -386,6 +408,8 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
               const SizedBox(height: 16),
               _buildMaintenanceSummaryCard(),
             ],
+            const SizedBox(height: 16),
+            _buildWalletNumbersCard(),
             const SizedBox(height: 16),
             _buildInfoCard(city, email),
             const SizedBox(height: 16),
@@ -967,6 +991,63 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
         ],
       ),
     );
+  }
+
+  /// db/security-233 — shown to a customer on the order tracking screen
+  /// once this driver is assigned to a wallet-payment order, as an
+  /// alternative to the merchant's own wallet numbers (security-232,
+  /// already shown at checkout). Shown regardless of whether _vehicle
+  /// exists yet (unlike the vehicle/maintenance cards above) since a
+  /// driver can set these before their application is even approved.
+  Widget _buildWalletNumbersCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
+        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
+      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.tr('driver_profile_wallets_title'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text(context.tr('driver_profile_wallets_hint'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+          const SizedBox(height: 12),
+          TextField(controller: _vodafoneCtrl, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_vodafone'))),
+          const SizedBox(height: 10),
+          TextField(controller: _orangeCtrl, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_orange'))),
+          const SizedBox(height: 10),
+          TextField(controller: _etisalatCtrl, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_etisalat'))),
+          const SizedBox(height: 10),
+          TextField(controller: _instapayCtrl, decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_instapay'))),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: _savingWallets ? null : _saveWalletNumbers,
+            child: _savingWallets
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : Text(context.tr('driver_profile_wallets_save')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveWalletNumbers() async {
+    setState(() => _savingWallets = true);
+    try {
+      await _driverRepo.setWalletNumbers(widget.session.phone, {
+        'vodafone': _vodafoneCtrl.text.trim(),
+        'orange': _orangeCtrl.text.trim(),
+        'etisalat': _etisalatCtrl.text.trim(),
+        'instapay': _instapayCtrl.text.trim(),
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_wallets_save_success')), backgroundColor: AppColors.success));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_wallets_save_failed')), backgroundColor: AppColors.error));
+    } finally {
+      if (mounted) setState(() => _savingWallets = false);
+    }
   }
 
   /// A single self-declared quality-tier flag (has_ac/is_clean/is_modern) —

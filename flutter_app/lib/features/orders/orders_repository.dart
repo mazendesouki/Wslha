@@ -451,4 +451,18 @@ class OrdersRepository {
       'p_chosen_product_id': ?chosenProductId,
     });
   }
+
+  /// db/security-233 — the assigned driver's own wallet numbers (an
+  /// alternative to the merchant's, which already showed at checkout) —
+  /// null until a driver is actually assigned, or if that driver hasn't
+  /// configured any. get_order_driver_wallet_numbers itself verifies
+  /// customerPhone actually owns orderId.
+  Future<Map<String, String>?> getDriverWalletNumbers(String orderId, String customerPhone) async {
+    final result = await sb.rpc('get_order_driver_wallet_numbers', params: {
+      'p_order_id': orderId,
+      'p_customer_phone': customerPhone,
+    });
+    if (result == null) return null;
+    return (result as Map).map((k, v) => MapEntry(k.toString(), v.toString()));
+  }
 }

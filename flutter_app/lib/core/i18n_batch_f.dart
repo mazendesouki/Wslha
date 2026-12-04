@@ -70,6 +70,7 @@ const Map<String, Map<String, String>> batchFStrings = {
   },
   'order_invoice_items_title': {'ar': '🧾 الأصناف', 'en': '🧾 Items'},
   'order_invoice_substitution_unavailable_prefix': {'ar': '⚠️ للأسف، مش متوفر دلوقتي:', 'en': '⚠️ Unfortunately unavailable right now:'},
+  'order_invoice_driver_wallet_title': {'ar': '🛵 رقم محفظة السائق', 'en': "🛵 Driver's wallet number"},
   'order_invoice_substitution_pick_alternative': {'ar': 'اختار بديل:', 'en': 'Pick an alternative:'},
   'order_invoice_substitution_reject': {'ar': 'لأ، كمّل الطلب من غيره', 'en': "No, proceed without it"},
   'order_invoice_substitution_respond_failed_prefix': {'ar': 'حصل خطأ:', 'en': 'Something went wrong:'},

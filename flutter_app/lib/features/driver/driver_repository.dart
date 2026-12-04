@@ -524,6 +524,19 @@ class DriverRepository {
     await sb.rpc('update_driver_quality_flag', params: {'p_phone': phone, 'p_column': column, 'p_value': value});
   }
 
+  /// db/security-233 — mirrors merchant_set_wallet_numbers
+  /// (merchant_repository.dart): a driver's self-declared receiving wallet
+  /// numbers, shown to the customer on the order tracking screen once this
+  /// driver is actually assigned to a wallet-payment order (not at
+  /// checkout — the merchant's own numbers cover that, before any driver
+  /// exists yet).
+  Future<void> setWalletNumbers(String phone, Map<String, String> walletNumbers) async {
+    await sb.rpc('driver_set_wallet_numbers', params: {
+      'p_driver_phone': phone,
+      'p_wallet_numbers': walletNumbers,
+    });
+  }
+
   Future<RideSettlement?> completeRide(String rideId, String driverPhone) async {
     // driver_update_ride_status (security-48) verifies ride ownership
     // server-side before allowing the transition to 'completed'.

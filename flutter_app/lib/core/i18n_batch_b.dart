@@ -258,6 +258,14 @@ const Map<String, Map<String, String>> batchBStrings = {
     'en': 'Turn it on if your car really is a recent model — you\'ll then get "modern model" requests, which customers pay a higher price for.',
   },
   'driver_profile_quality_toggle_save_failed': {'ar': 'تعذّر الحفظ، حاول تاني', 'en': "Couldn't save — try again"},
+  'driver_profile_wallets_title': {'ar': '📱 أرقام المحافظ الإلكترونية', 'en': '📱 Mobile wallet numbers'},
+  'driver_profile_wallets_hint': {
+    'ar': 'لو طلب دفع بمحفظة اتوصّل بيك، العميل هيشوف الرقم ده كمان على شاشة التتبّع.',
+    'en': "If you're assigned a wallet-payment order, the customer also sees this number on the tracking screen.",
+  },
+  'driver_profile_wallets_save': {'ar': 'حفظ', 'en': 'Save'},
+  'driver_profile_wallets_save_success': {'ar': 'تم الحفظ', 'en': 'Saved'},
+  'driver_profile_wallets_save_failed': {'ar': 'تعذّر الحفظ، حاول تاني', 'en': "Couldn't save — try again"},
   'driver_profile_quality_toggle_warning': {
     'ar': '⚠️ تفعيل الخدمة دي من غير ما تكون العربية فعلًا مطابقة يُعد مخالفة أخلاقية وعدم مصداقية في تقديم الخدمة — من فضلك التزم بالمصداقية حفاظًا على مستوى الخدمة.',
     'en': "⚠️ Turning this on without your car actually matching is a breach of honesty in providing the service — please stay truthful to keep up the service quality.",

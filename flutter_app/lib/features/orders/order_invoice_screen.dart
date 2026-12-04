@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/contact_launcher.dart';
 import '../../core/date_format_ar.dart';
 import '../../core/i18n.dart';
@@ -36,6 +37,7 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
   bool _ratingPrompted = false;
   List<Map<String, dynamic>> _pendingSubstitutions = [];
   bool _respondingToSubstitution = false;
+  Map<String, String>? _driverWalletNumbers;
 
   @override
   void initState() {
@@ -55,6 +57,26 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
       final subs = await _ordersRepo.getSubstitutions(widget.orderId, phone);
       if (!mounted) return;
       setState(() => _pendingSubstitutions = subs.where((s) => s['status'] == 'pending').toList());
+    } catch (_) {
+      // Non-critical — the invoice itself still shows fine without this.
+    }
+  }
+
+  /// db/security-233 — only relevant for wallet-payment orders once a
+  /// driver is actually assigned; the merchant's own numbers already
+  /// showed at checkout (security-232) regardless of this.
+  Future<void> _loadDriverWalletNumbers(Map<String, dynamic> o) async {
+    if (widget.isDriverView) return;
+    final phone = o['customer_phone'] as String?;
+    final driverPhone = o['driver_phone'] as String?;
+    if (phone == null || phone.isEmpty || driverPhone == null || driverPhone.isEmpty || o['payment'] != 'محفظة') {
+      if (_driverWalletNumbers != null && mounted) setState(() => _driverWalletNumbers = null);
+      return;
+    }
+    try {
+      final numbers = await _ordersRepo.getDriverWalletNumbers(widget.orderId, phone);
+      if (!mounted) return;
+      setState(() => _driverWalletNumbers = numbers);
     } catch (_) {
       // Non-critical — the invoice itself still shows fine without this.
     }
@@ -142,6 +164,7 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
         _loading = false;
       });
       unawaited(_loadSubstitutions(row));
+      unawaited(_loadDriverWalletNumbers(row));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -246,6 +269,10 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
                   onChoose: (productId) => _respondToSubstitution(sub, 'approved', chosenProductId: productId),
                   onReject: () => _respondToSubstitution(sub, 'rejected'),
                 )),
+          ],
+          if (_driverWalletNumbers != null && _driverWalletNumbers!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _DriverWalletCard(numbers: _driverWalletNumbers!),
           ],
           if (_showOtp(o)) ...[
             const SizedBox(height: 12),
@@ -478,6 +505,67 @@ class _SubstitutionCard extends StatelessWidget {
               child: Text(context.tr('order_invoice_substitution_reject'), style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w700)),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// db/security-233 — the assigned driver's own wallet number(s), shown
+/// alongside (not instead of) the merchant's own numbers from checkout —
+/// sometimes it's the driver, not the merchant, who collects a wallet
+/// payment and settles with the merchant separately.
+class _DriverWalletCard extends StatelessWidget {
+  final Map<String, String> numbers;
+  const _DriverWalletCard({required this.numbers});
+
+  String _providerLabel(BuildContext context, String key) {
+    switch (key) {
+      case 'vodafone':
+        return context.tr('merchant_settings_wallet_vodafone');
+      case 'orange':
+        return context.tr('merchant_settings_wallet_orange');
+      case 'etisalat':
+        return context.tr('merchant_settings_wallet_etisalat');
+      case 'instapay':
+        return context.tr('merchant_settings_wallet_instapay');
+      default:
+        return key;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(context.tr('order_invoice_driver_wallet_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF1E40AF))),
+          const SizedBox(height: 8),
+          ...numbers.entries.map((e) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('${_providerLabel(context, e.key)}: ${e.value}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.copy, size: 16, color: Color(0xFF1E40AF)),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: e.value));
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('checkout_wallet_number_copied')), duration: const Duration(seconds: 2)));
+                      },
+                    ),
+                  ],
+                ),
+              )),
         ],
       ),
     );
