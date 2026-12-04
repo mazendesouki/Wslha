@@ -72,6 +72,34 @@ import Layout from '../components/layout.astro';
   .open-toggle.open   .open-dot { background: #16a34a; }
   .open-toggle.closed .open-dot { background: #dc2626; }
 
+  /* ── Password-confirm gate for the open/closed toggle ──
+     This page is usually logged in once and left open on a shared
+     restaurant tablet/PC for whoever's on shift — closing/opening the
+     store is the one action here with real business impact if anyone
+     with physical access to it can trigger it, so it re-checks the
+     account password (same verify_login RPC the login page itself
+     uses) before calling merchant_set_store_open. See the matching
+     fix in the Flutter merchant app's settings screen. */
+  .pw-gate {
+    position: fixed; inset: 0; z-index: 9998; display: none;
+    align-items: center; justify-content: center; padding: var(--sp-5);
+    background: rgba(16, 32, 30, .55);
+  }
+  .pw-gate__box {
+    background: var(--color-bg); border-radius: var(--radius-xl);
+    max-width: 360px; width: 100%; padding: var(--sp-7) var(--sp-6);
+    text-align: center; box-shadow: var(--shadow-md);
+  }
+  .pw-gate__icon { font-size: 2rem; margin-bottom: var(--sp-2); }
+  .pw-gate__title { font-size: var(--text-lg); font-weight: var(--weight-black); }
+  .pw-gate__sub { font-size: var(--text-sm); color: var(--color-text-faint); margin: var(--sp-2) 0 var(--sp-5); }
+  .pw-gate__input { width: 100%; border: 1.5px solid var(--color-border); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); font-size: var(--text-base); text-align: center; }
+  .pw-gate__input:focus { outline: none; border-color: var(--color-primary); }
+  .pw-gate__actions { display: flex; gap: var(--sp-3); margin-top: var(--sp-5); }
+  .pw-gate__cancel, .pw-gate__ok { flex: 1; border: none; border-radius: var(--radius); padding: var(--sp-3); font-weight: var(--weight-black); font-size: var(--text-sm); cursor: pointer; }
+  .pw-gate__cancel { background: var(--color-bg-soft); color: var(--color-text-faint); }
+  .pw-gate__ok { background: var(--color-primary); color: #fff; }
+
   /* ── Stats strip ── */
   .stats-strip {
     display: grid; grid-template-columns: repeat(4, 1fr);
@@ -367,6 +395,20 @@ import Layout from '../components/layout.astro';
 <Layout title="لوحة تحكم التاجر | وصّلها" page="">
 
   <div class="md-page" id="md-root">
+
+    <!-- Password confirm gate for the store open/closed toggle -->
+    <div class="pw-gate" id="pw-gate">
+      <div class="pw-gate__box">
+        <div class="pw-gate__icon">🔒</div>
+        <div class="pw-gate__title">تأكيد كلمة المرور</div>
+        <div class="pw-gate__sub">لحماية متجرك، أكّد كلمة مرور حسابك قبل تغيير حالة الفتح/الغلق.</div>
+        <input type="password" class="pw-gate__input" id="pw-gate-input" autocomplete="off" />
+        <div class="pw-gate__actions">
+          <button type="button" class="pw-gate__cancel" id="pw-gate-cancel">إلغاء</button>
+          <button type="button" class="pw-gate__ok" id="pw-gate-ok">تأكيد</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Loading -->
     <div id="md-loading" style="min-height:50vh;display:flex;align-items:center;justify-content:center;font-size:1.5rem;">
@@ -1090,8 +1132,51 @@ import Layout from '../components/layout.astro';
     lbl.textContent = isOpen ? 'المتجر مفتوح' : 'المتجر مغلق';
   }
 
+  // Reused for the single password-gate in this page — resolves with the
+  // typed password on "تأكيد"/Enter, or null on "إلغاء"/outside-click, same
+  // contract admin.astro's pass-gate follows. Never caches the password:
+  // every toggle re-asks, exactly like re-entering it would if this were
+  // a native confirm dialog.
+  function confirmPassword(): Promise<string | null> {
+    return new Promise((resolve) => {
+      const gate = document.getElementById('pw-gate')!;
+      const input = document.getElementById('pw-gate-input') as HTMLInputElement;
+      const okBtn = document.getElementById('pw-gate-ok')!;
+      const cancelBtn = document.getElementById('pw-gate-cancel')!;
+      input.value = '';
+      gate.style.display = 'flex';
+      input.focus();
+
+      const cleanup = () => {
+        gate.style.display = 'none';
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        input.removeEventListener('keydown', onKeydown);
+      };
+      const onOk = () => { cleanup(); resolve(input.value); };
+      const onCancel = () => { cleanup(); resolve(null); };
+      const onKeydown = (e: KeyboardEvent) => { if (e.key === 'Enter') onOk(); else if (e.key === 'Escape') onCancel(); };
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      input.addEventListener('keydown', onKeydown);
+    });
+  }
+
   async function toggleOpen() {
     const newState = !currentStore.is_open;
+    // The switch itself has no real-world cost either way, but this page
+    // is typically logged in once on a shared restaurant device and left
+    // for whoever's on shift — closing the store has a direct business
+    // impact if anyone with access to that device can do it unchecked, so
+    // re-confirm the account password first (verify_login — same check
+    // the login page itself does) before calling merchant_set_store_open.
+    const password = await confirmPassword();
+    if (!password) return;
+    const verifyRows = await sbPost('rpc/verify_login', { p_phone: currentStore.owner_phone, p_password: password });
+    if (!Array.isArray(verifyRows) || verifyRows.length === 0) {
+      toast('❌ كلمة المرور غلط — لم يتم تغيير حالة المتجر');
+      return;
+    }
     // security-171: stores فقدت UPDATE المباشر (كانت مفتوحة بالكامل لأي
     // حد) — بقى التعديل لازم يعدي من merchant_set_store_open اللي بتتحقق
     // إن owner_phone فعلاً بتاع صاحب الطلب، نفس نمط merchant_accept_order.
