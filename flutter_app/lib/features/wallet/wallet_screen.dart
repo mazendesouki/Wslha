@@ -1133,6 +1133,10 @@ class _DrillDownView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
+        if (!isDayLeaf && subPeriods.isNotEmpty) ...[
+          _EarningsBarChart(subPeriods: subPeriods, rowLabel: rowLabel, onTap: onDrillInto),
+          const SizedBox(height: 16),
+        ],
         if (rows.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
@@ -1180,6 +1184,73 @@ class _DrillDownView extends StatelessWidget {
             );
           }),
       ],
+    );
+  }
+}
+
+/// Simple bar chart over the drill-down's sub-periods (months/weeks/days) —
+/// no charting package needed, just proportional-height bars. Tapping a bar
+/// drills in exactly like tapping its list row below.
+class _EarningsBarChart extends StatelessWidget {
+  final List<Map<String, dynamic>> subPeriods;
+  final String Function(DateTime) rowLabel;
+  final void Function(DateTime) onTap;
+  const _EarningsBarChart({required this.subPeriods, required this.rowLabel, required this.onTap});
+
+  static const _chartHeight = 120.0;
+
+  String _fmt(double v) => v >= 1000 ? '${(v / 1000).toStringAsFixed(1)}k' : v.toStringAsFixed(0);
+
+  @override
+  Widget build(BuildContext context) {
+    final maxVal = subPeriods.fold<double>(0, (m, s) {
+      final v = (s['total_earnings'] as num?)?.toDouble() ?? 0;
+      return v > m ? v : m;
+    });
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.borderColor),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: subPeriods.map((s) {
+          final total = (s['total_earnings'] as num?)?.toDouble() ?? 0;
+          final start = s['start'] as DateTime;
+          final barHeight = maxVal > 0 ? (total / maxVal) * _chartHeight : 0.0;
+          return Expanded(
+            child: InkWell(
+              onTap: () => onTap(start),
+              borderRadius: BorderRadius.circular(8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(_fmt(total), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.textFaint)),
+                  const SizedBox(height: 4),
+                  Container(
+                    height: barHeight.clamp(3.0, _chartHeight),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    rowLabel(start),
+                    style: const TextStyle(fontSize: 9, color: AppColors.textFaint, fontWeight: FontWeight.w700),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 }
