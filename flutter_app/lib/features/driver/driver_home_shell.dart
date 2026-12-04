@@ -110,7 +110,7 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
 
   late final List<Widget> _tabs = [
     DriverHomeScreen(session: widget.session),
-    const WalletScreen(),
+    const WalletScreen(isDriver: true),
     DriverProfileScreen(key: _profileKey, session: widget.session),
     DriverOrdersScreen(onNavigateTab: _goToTab),
     SettingsScreen(onNavigateTab: _goToTab, flavor: AppFlavor.driver),

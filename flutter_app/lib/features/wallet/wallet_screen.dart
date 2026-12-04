@@ -26,11 +26,44 @@ const Map<String, String> _txLabels = {
 };
 
 class WalletScreen extends StatefulWidget {
-  const WalletScreen({super.key});
+  // db/security-235 — only the driver build passes true (see
+  // driver_home_shell.dart). The customer-facing spending dashboard is a
+  // separate follow-up, not this flag.
+  final bool isDriver;
+  const WalletScreen({super.key, this.isDriver = false});
 
   @override
   State<WalletScreen> createState() => _WalletScreenState();
 }
+
+const List<String> _statsPeriods = ['day', 'week', 'month', 'year'];
+
+const Map<String, String> _categoryLabels = {
+  'ride_local': 'رحلات محلية',
+  'ride_external': 'رحلات خارجية',
+  'ride_airport': 'رحلات المطار',
+  'order_store': 'طلبات مطاعم',
+  'order_delivery': 'توصيل طرود',
+  'other': 'أخرى',
+};
+
+const Map<String, IconData> _categoryIcons = {
+  'ride_local': Icons.directions_car,
+  'ride_external': Icons.alt_route,
+  'ride_airport': Icons.flight_takeoff,
+  'order_store': Icons.restaurant,
+  'order_delivery': Icons.local_shipping_outlined,
+  'other': Icons.receipt_long,
+};
+
+const Map<String, Color> _categoryColors = {
+  'ride_local': Color(0xFF2563EB),
+  'ride_external': Color(0xFF7C3AED),
+  'ride_airport': Color(0xFF0D9488),
+  'order_store': Color(0xFFEA580C),
+  'order_delivery': Color(0xFF16A34A),
+  'other': Color(0xFF6B7280),
+};
 
 class _WalletScreenState extends State<WalletScreen> {
   final _walletRepo = WalletRepository();
@@ -41,6 +74,12 @@ class _WalletScreenState extends State<WalletScreen> {
   String _loyaltyTier = 'bronze'; // db/security-212
   bool _loading = true;
   String? _error;
+
+  // Driver financial dashboard (db/security-235) — only fetched/shown when
+  // widget.isDriver is true.
+  String _statsPeriod = 'month';
+  List<Map<String, dynamic>> _categoryStats = [];
+  bool _statsLoading = false;
 
   @override
   void initState() {
@@ -74,6 +113,7 @@ class _WalletScreenState extends State<WalletScreen> {
         _loyaltyTier = results.length > 3 ? results[3] as String : 'bronze';
         _loading = false;
       });
+      if (widget.isDriver) unawaited(_loadStats());
     } catch (e) {
       // A failed balance/transactions read (RLS denial, network error,
       // etc.) used to leave _loading true forever — an infinite spinner
@@ -83,6 +123,22 @@ class _WalletScreenState extends State<WalletScreen> {
         _error = walletErrorMessage(e);
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _loadStats() async {
+    if (_session == null) return;
+    setState(() => _statsLoading = true);
+    try {
+      final stats = await _walletRepo.getEarningsByCategory(_session!.phone, _statsPeriod);
+      if (!mounted) return;
+      setState(() {
+        _categoryStats = stats;
+        _statsLoading = false;
+      });
+    } catch (_) {
+      // Non-critical — the rest of the wallet still shows fine without it.
+      if (mounted) setState(() => _statsLoading = false);
     }
   }
 
@@ -503,6 +559,41 @@ class _WalletScreenState extends State<WalletScreen> {
                 ],
               ),
             ),
+            if (widget.isDriver) ...[
+              const SizedBox(height: 20),
+              Text(context.tr('wallet_stats_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: _statsPeriods.map((p) {
+                  final selected = _statsPeriod == p;
+                  return SelectablePill(
+                    label: context.tr('wallet_stats_period_$p'),
+                    selected: selected,
+                    onTap: () {
+                      setState(() => _statsPeriod = p);
+                      _loadStats();
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 10),
+              if (_statsLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                )
+              else if (_categoryStats.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Center(child: Text(context.tr('wallet_stats_empty'), style: const TextStyle(color: AppColors.textFaint))),
+                )
+              else ...[
+                _StatsSummaryRow(stats: _categoryStats),
+                const SizedBox(height: 10),
+                ..._categoryStats.map((s) => _CategoryStatTile(stat: s)),
+              ],
+            ],
             if (FeatureFlags.loyaltyEnabled) ...[
               const SizedBox(height: 14),
               Container(
@@ -636,6 +727,106 @@ class _WalletPillButton extends StatelessWidget {
       ),
       onPressed: onPressed,
       child: Text(label),
+    );
+  }
+}
+
+/// Total trips + total earned across every category for the selected
+/// period — the headline number above the per-category breakdown.
+class _StatsSummaryRow extends StatelessWidget {
+  final List<Map<String, dynamic>> stats;
+  const _StatsSummaryRow({required this.stats});
+
+  @override
+  Widget build(BuildContext context) {
+    final totalTrips = stats.fold<int>(0, (sum, s) => sum + ((s['trips'] as num?)?.toInt() ?? 0));
+    final totalEarned = stats.fold<double>(0, (sum, s) => sum + ((s['total_earnings'] as num?)?.toDouble() ?? 0));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.borderColor),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(context.tr('wallet_stats_total_trips'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text('$totalTrips', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              ],
+            ),
+          ),
+          Container(width: 1, height: 32, color: context.borderColor),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(context.tr('wallet_stats_total_earned'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text('${totalEarned.toStringAsFixed(0)} ج.م', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.primaryDark)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One service category's totals for the selected period — icon + label +
+/// trip count + total earned + average per trip.
+class _CategoryStatTile extends StatelessWidget {
+  final Map<String, dynamic> stat;
+  const _CategoryStatTile({required this.stat});
+
+  @override
+  Widget build(BuildContext context) {
+    final category = stat['service_category'] as String? ?? 'other';
+    final trips = (stat['trips'] as num?)?.toInt() ?? 0;
+    final total = (stat['total_earnings'] as num?)?.toDouble() ?? 0;
+    final avg = (stat['avg_per_trip'] as num?)?.toDouble() ?? 0;
+    final color = _categoryColors[category] ?? _categoryColors['other']!;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
+            child: Icon(_categoryIcons[category] ?? Icons.receipt_long, color: color, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_categoryLabels[category] ?? category, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text(
+                  '$trips رحلة/طلب — متوسط ${avg.toStringAsFixed(0)} ج.م',
+                  style: const TextStyle(fontSize: 11, color: AppColors.textFaint),
+                ),
+              ],
+            ),
+          ),
+          Text('${total.toStringAsFixed(0)} ج.م', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: color)),
+        ],
+      ),
     );
   }
 }

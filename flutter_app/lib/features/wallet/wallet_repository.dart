@@ -31,6 +31,20 @@ class WalletRepository {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  /// db/security-235 — driver-only financial dashboard: how much this
+  /// driver earned this day/week/month/year, broken down by which service
+  /// it came from (local/external/airport ride, store order, delivery
+  /// order). get_driver_earnings_by_category does its own phone-variant
+  /// (+20/0) matching server-side, same as get_driver_earnings_breakdown.
+  Future<List<Map<String, dynamic>>> getEarningsByCategory(String phone, String period) async {
+    final rows = await sb.rpc('get_driver_earnings_by_category', params: {
+      'p_driver_phone': phone,
+      'p_period': period,
+    });
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
   Future<void> requestDeposit(String phone, double amount, String method, String note) async {
     await sb.rpc('request_deposit', params: {
       'p_phone': phone,
