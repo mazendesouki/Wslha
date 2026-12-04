@@ -7,6 +7,7 @@ import 'merchant_repository.dart';
 const Map<String, String> _historyStatusKeys = {
   'delivered': 'merchant_home_status_delivered',
   'rejected': 'merchant_home_status_rejected',
+  'cancelled': 'merchant_home_status_cancelled',
 };
 
 /// "سجل الطلبات" — every past order (delivered or rejected), separate from
@@ -74,7 +75,7 @@ class _HistoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = order['status'] as String?;
     final createdAt = DateTime.tryParse(order['created_at'] as String? ?? '')?.toLocal();
-    final isRejected = status == 'rejected';
+    final isRejected = status == 'rejected' || status == 'cancelled';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -111,6 +112,13 @@ class _HistoryCard extends StatelessWidget {
             Text(order['store_name'] as String, style: const TextStyle(fontSize: 11.5, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Text(order['items_summary'] as String? ?? '', style: const TextStyle(fontSize: 13)),
+          if (status == 'cancelled' && (order['cancel_reason'] as String?)?.isNotEmpty == true) ...[
+            const SizedBox(height: 4),
+            Text(
+              '${context.tr('merchant_history_cancel_reason_prefix')} ${order['cancel_reason']}',
+              style: const TextStyle(fontSize: 11, color: AppColors.textFaint, fontStyle: FontStyle.italic),
+            ),
+          ],
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -40,7 +40,7 @@ class MerchantRepository {
         .from('orders')
         .select()
         .eq('store_id', storeId)
-        .inFilter('status', ['delivered', 'rejected'])
+        .inFilter('status', ['delivered', 'rejected', 'cancelled'])
         .order('created_at', ascending: false)
         .limit(limit);
     return List<Map<String, dynamic>>.from(rows);
@@ -65,6 +65,22 @@ class MerchantRepository {
     await withConnectivityRetry(() => sb.rpc('merchant_reject_order', params: {
           'p_order_id': orderId,
           'p_merchant_phone': merchantPhone,
+        }));
+  }
+
+  /// Unlike rejectOrder (only ever 'pending'/'preparing'), this works from
+  /// 'on_the_way' too — backing out of an order after a driver's already
+  /// been dispatched, which previously had no path at all (db/security-230).
+  /// Sets status to the existing, already-UI-supported 'cancelled' value
+  /// rather than reusing 'rejected', since the driver/customer apps already
+  /// distinguish the two (orders_screen.dart/driver_orders_screen.dart's
+  /// status colors and cancelled-filter sets predate this RPC and were
+  /// simply never reachable until now).
+  Future<void> cancelOrder(String orderId, String merchantPhone, {String? reason}) async {
+    await withConnectivityRetry(() => sb.rpc('merchant_cancel_order', params: {
+          'p_order_id': orderId,
+          'p_merchant_phone': merchantPhone,
+          'p_reason': ?reason,
         }));
   }
 

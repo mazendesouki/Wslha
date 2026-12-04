@@ -22,6 +22,7 @@ const Map<String, String> _statusKeys = {
   'on_the_way': 'merchant_home_status_on_the_way',
   'delivered': 'merchant_home_status_delivered',
   'rejected': 'merchant_home_status_rejected',
+  'cancelled': 'merchant_home_status_cancelled',
 };
 
 const List<int> _prepMinuteChoices = [10, 15, 20, 30, 45];
@@ -173,6 +174,56 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     }
   }
 
+  /// Unlike reject (only for a brand-new order the merchant never started),
+  /// this is for backing out of one already in progress — including after
+  /// a driver's already been dispatched ('on_the_way') — so it asks for
+  /// confirmation (and an optional reason, shown later in order history)
+  /// rather than firing on a single tap like the accept/reject buttons do.
+  Future<void> _cancel(String orderId, {required bool driverAlreadyAssigned}) async {
+    final reasonCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(context.tr('merchant_home_cancel_confirm_title')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              driverAlreadyAssigned
+                  ? context.tr('merchant_home_cancel_confirm_body_dispatched')
+                  : context.tr('merchant_home_cancel_confirm_body'),
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textFaint),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              decoration: InputDecoration(labelText: context.tr('merchant_home_cancel_reason_label')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(context.tr('store_detail_cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(context.tr('merchant_home_cancel_confirm_button')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _repo.cancelOrder(orderId, widget.session.phone, reason: reasonCtrl.text.trim().isEmpty ? null : reasonCtrl.text.trim());
+    } catch (e) {
+      if (!mounted) return;
+      final msg = isConnectivityError(e) ? context.tr('network_error_friendly') : '${context.tr('merchant_home_cancel_failed_prefix')} $e';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
+      );
+    }
+  }
+
   // The order board is already a live Supabase realtime stream, so this
   // isn't fixing staleness — it's the explicit "did it actually just
   // check?" control/reassurance a merchant expects a refresh button to
@@ -264,7 +315,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               if (pending.isNotEmpty) ..._section(context.tr('merchant_home_section_new'), pending, showActions: true),
-              if (active.isNotEmpty) ..._section(context.tr('merchant_home_section_active'), active),
+              if (active.isNotEmpty) ..._section(context.tr('merchant_home_section_active'), active, showCancel: true),
             ],
           );
         },
@@ -273,7 +324,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     );
   }
 
-  List<Widget> _section(String title, List<Map<String, dynamic>> orders, {bool showActions = false, bool muted = false}) {
+  List<Widget> _section(String title, List<Map<String, dynamic>> orders, {bool showActions = false, bool showCancel = false, bool muted = false}) {
     return [
       Padding(
         padding: const EdgeInsets.only(bottom: 8, top: 8),
@@ -285,6 +336,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
             muted: muted,
             onAccept: () => _acceptWithPrepTime(o['id'].toString()),
             onReject: () => _reject(o['id'].toString()),
+            onCancel: showCancel ? () => _cancel(o['id'].toString(), driverAlreadyAssigned: o['status'] == 'on_the_way') : null,
           )),
     ];
   }
@@ -301,12 +353,14 @@ class _OrderCard extends StatelessWidget {
   final bool muted;
   final VoidCallback onAccept;
   final VoidCallback onReject;
+  final VoidCallback? onCancel;
 
   const _OrderCard({
     required this.order,
     required this.showActions,
     required this.onAccept,
     required this.onReject,
+    this.onCancel,
     this.muted = false,
   });
 
@@ -410,6 +464,18 @@ class _OrderCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(child: ElevatedButton(onPressed: onAccept, child: Text(context.tr('merchant_home_accept')))),
               ],
+            ),
+          ],
+          if (onCancel != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onCancel,
+                icon: const Icon(Icons.cancel_outlined, size: 16, color: AppColors.error),
+                label: Text(context.tr('merchant_home_cancel_order'), style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w700)),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              ),
             ),
           ],
         ],

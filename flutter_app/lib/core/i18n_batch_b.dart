@@ -312,6 +312,7 @@ const Map<String, Map<String, String>> batchBStrings = {
   'merchant_home_status_on_the_way': {'ar': 'في الطريق', 'en': 'On the way'},
   'merchant_home_status_delivered': {'ar': 'تم التسليم', 'en': 'Delivered'},
   'merchant_home_status_rejected': {'ar': 'مرفوض', 'en': 'Rejected'},
+  'merchant_home_status_cancelled': {'ar': 'ملغى', 'en': 'Cancelled'},
   'merchant_home_new_order_notif_title': {'ar': '🛎️ طلب جديد!', 'en': '🛎️ New order!'},
   'merchant_home_new_order_notif_body': {
     'ar': 'وصلك طلب جديد — افتح التطبيق للموافقة',
@@ -338,4 +339,15 @@ const Map<String, Map<String, String>> batchBStrings = {
   'merchant_home_reject': {'ar': 'رفض', 'en': 'Reject'},
   'merchant_home_accept': {'ar': 'قبول', 'en': 'Accept'},
   'merchant_home_order_fallback_name': {'ar': '—', 'en': '—'},
+  'merchant_home_cancel_order': {'ar': 'إلغاء الطلب', 'en': 'Cancel order'},
+  'merchant_home_cancel_confirm_title': {'ar': 'إلغاء الطلب؟', 'en': 'Cancel this order?'},
+  'merchant_home_cancel_confirm_body': {'ar': 'هل أنت متأكد؟ هيتوقف تجهيز الطلب ده ويظهر للعميل كملغى.', 'en': "Are you sure? This order will stop and the customer will see it as cancelled."},
+  'merchant_home_cancel_confirm_body_dispatched': {
+    'ar': 'في سائق متجه فعلاً لاستلام الطلب ده — الإلغاء دلوقتي هيوقف الرحلة وهيبان للعميل والسائق كملغى.',
+    'en': "A driver is already on the way for this order — cancelling now will stop the trip and show as cancelled to both the customer and the driver.",
+  },
+  'merchant_home_cancel_reason_label': {'ar': 'سبب الإلغاء (اختياري)', 'en': 'Cancellation reason (optional)'},
+  'merchant_home_cancel_confirm_button': {'ar': 'تأكيد الإلغاء', 'en': 'Confirm cancel'},
+  'merchant_home_cancel_failed_prefix': {'ar': 'فشل إلغاء الطلب:', 'en': 'Failed to cancel the order:'},
+  'merchant_history_cancel_reason_prefix': {'ar': 'السبب:', 'en': 'Reason:'},
 };
