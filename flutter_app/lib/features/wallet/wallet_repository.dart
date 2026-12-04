@@ -55,6 +55,15 @@ class WalletRepository {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  /// db/security-239 — the full history (settled + unsettled), so the
+  /// driver always has somewhere to see past dues and when they were paid,
+  /// not just the active ones (which disappear once nothing is owed).
+  Future<List<Map<String, dynamic>>> getCashRemindersHistory(String phone) async {
+    final rows = await sb.rpc('get_driver_cash_reminders_history', params: {'p_driver_phone': phone, 'p_limit': 50});
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
   /// db/security-237 — customer-side counterpart to
   /// getEarningsByCategory, but reads rides/orders directly (not
   /// wallet_transactions — most rides/orders are paid cash or a wallet

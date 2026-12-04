@@ -643,6 +643,16 @@ import PageHero from '../components/PageHero.astro';
           <div id="cash-reminders-list"></div>
         </div>
 
+        <!-- Persistent dues history (db/security-239) — always visible,
+             unlike the urgent card above, so there's somewhere to check
+             past payments/dates even when nothing is currently owed. -->
+        <div class="acct-card">
+          <div class="acct-card__header">
+            <div class="acct-card__title">💰 دفعات الشركة</div>
+          </div>
+          <div id="cash-history-list"><div class="acct-empty">جاري التحميل...</div></div>
+        </div>
+
         <!-- Wallet -->
         <div class="acct-card">
           <div class="acct-card__header">
@@ -2103,6 +2113,7 @@ import PageHero from '../components/PageHero.astro';
   window.sendReply = sendReply;
   window.setActivityFilter = setActivityFilter;
   window.openPayNowModal = openPayNowModal;
+  window.openPayNowModalHistory = openPayNowModalHistory;
   window.setEarningsPeriod = setEarningsPeriod;
 
   /* ── Load approval status ── */
@@ -2389,6 +2400,11 @@ import PageHero from '../components/PageHero.astro';
 
   /* ── Cash reminders (db/security-92) + pay-now modal (security-236) ── */
   let _cashReminders = [];
+  // db/security-239 — full settled + unsettled history, rendered in a
+  // persistent card so there's always somewhere to find past dues and
+  // when they were paid (cash-reminders-card above disappears entirely
+  // once nothing is currently owed).
+  let _cashHistory = [];
 
   async function loadCashReminders() {
     if (!driver) return;
@@ -2404,6 +2420,47 @@ import PageHero from '../components/PageHero.astro';
     } catch (e) {
       console.error('loadCashReminders error', e);
     }
+    loadCashHistory();
+  }
+
+  async function loadCashHistory() {
+    if (!driver) return;
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/get_driver_cash_reminders_history`, {
+        method: 'POST',
+        headers: { ...SB_H, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_driver_phone: driver.phone, p_limit: 50 }),
+      });
+      if (!res.ok) throw new Error('history_failed');
+      _cashHistory = await res.json();
+      renderCashHistory();
+    } catch (e) {
+      console.error('loadCashHistory error', e);
+    }
+  }
+
+  function renderCashHistory() {
+    const list = document.getElementById('cash-history-list');
+    if (!Array.isArray(_cashHistory) || !_cashHistory.length) {
+      list.innerHTML = '<div class="acct-empty">لا توجد مستحقات مسجّلة بعد</div>';
+      return;
+    }
+    list.innerHTML = _cashHistory.map((h, i) => {
+      const settled = !!h.settled;
+      const dateLabel = settled && h.settled_at
+        ? `تم السداد في ${new Date(h.settled_at).toLocaleDateString('ar-EG')}`
+        : (h.due_at ? `موعد السداد: ${new Date(h.due_at).toLocaleDateString('ar-EG')}` : `بتاريخ ${new Date(h.created_at).toLocaleDateString('ar-EG')}`);
+      const badge = settled
+        ? '<span style="background:#DCFCE7;color:#166534;font-weight:900;padding:2px 8px;border-radius:99px;font-size:.68rem">مسدد</span>'
+        : '<span style="background:#FEE2E2;color:#991B1B;font-weight:900;padding:2px 8px;border-radius:99px;font-size:.68rem">مستحق</span>';
+      const payBtn = settled ? '' : `<button class="btn btn--primary" style="padding:6px 14px;font-size:.78rem;width:auto" onclick="openPayNowModalHistory(${i})">سداد الآن</button>`;
+      return `
+        <div class="stats-row" style="margin-bottom:8px">
+          <span class="stats-row__name">${badge} ${escapeHtml(h.note || 'مبلغ مستحق')}<br/><span style="font-size:.72rem;color:var(--color-text-faint)">${dateLabel}</span></span>
+          <span class="stats-row__amt">${Math.round(h.amount || 0)} ج.م</span>
+          ${payBtn}
+        </div>`;
+    }).join('');
   }
 
   function renderCashReminders() {
@@ -2436,7 +2493,15 @@ import PageHero from '../components/PageHero.astro';
 
   async function openPayNowModal(idx) {
     const reminder = _cashReminders[idx];
-    if (!reminder) return;
+    if (reminder) await _showPayNowForReminder(reminder);
+  }
+
+  async function openPayNowModalHistory(idx) {
+    const reminder = _cashHistory[idx];
+    if (reminder) await _showPayNowForReminder(reminder);
+  }
+
+  async function _showPayNowForReminder(reminder) {
     document.getElementById('pay-now-amount').textContent = `${Math.round(reminder.amount || 0)} ج.م مستحقة`;
     const numbersEl = document.getElementById('pay-now-numbers');
     numbersEl.innerHTML = '<div class="acct-empty">جاري تحميل أرقام السداد...</div>';
