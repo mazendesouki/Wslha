@@ -19,6 +19,15 @@ const Map<String, Map<String, String>> batchPStrings = {
   'merchant_settings_delivery_fee': {'ar': 'رسوم التوصيل (ج.م)', 'en': 'Delivery fee (EGP)'},
   'merchant_settings_min_order': {'ar': 'أقل قيمة للطلب (ج.م)', 'en': 'Minimum order (EGP)'},
   'merchant_settings_save': {'ar': '💾 حفظ بيانات المتجر', 'en': '💾 Save store info'},
+  'merchant_settings_wallets_section': {'ar': '📱 أرقام المحافظ الإلكترونية', 'en': '📱 Mobile wallet numbers'},
+  'merchant_settings_wallets_hint': {
+    'ar': 'اتركها فاضية لو مش بتقبل الدفع بيها — هتظهر للعميل بس لو كتبت رقم.',
+    'en': "Leave blank if you don't accept it — only shown to customers once you fill in a number.",
+  },
+  'merchant_settings_wallet_vodafone': {'ar': 'فودافون كاش', 'en': 'Vodafone Cash'},
+  'merchant_settings_wallet_orange': {'ar': 'أورنج كاش', 'en': 'Orange Cash'},
+  'merchant_settings_wallet_etisalat': {'ar': 'اتصالات كاش', 'en': 'Etisalat Cash'},
+  'merchant_settings_wallet_instapay': {'ar': 'إنستاباي', 'en': 'InstaPay'},
   'merchant_settings_save_success': {'ar': '✅ تم حفظ بيانات المتجر', 'en': '✅ Store info saved'},
   'merchant_settings_save_failed_prefix': {'ar': 'فشل الحفظ:', 'en': 'Save failed:'},
 };

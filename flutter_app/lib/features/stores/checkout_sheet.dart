@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/i18n.dart';
 import '../../core/phone_utils.dart';
 import '../../core/service_controls.dart';
@@ -32,6 +33,12 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   final _addressCtrl = TextEditingController();
   String _payment = 'كاش';
   bool _submitting = false;
+  // 'محفظة' sub-selection — db/security-232. Fetched lazily (only once the
+  // customer actually picks wallet payment) rather than on every checkout
+  // open, since most orders are cash/bank and never need it.
+  Map<String, String>? _walletNumbers;
+  bool _loadingWalletNumbers = false;
+  String? _selectedWalletProvider;
   String? _error;
   List<Map<String, dynamic>> _savedAddresses = [];
 
@@ -57,6 +64,25 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         }
       });
     });
+  }
+
+  Future<void> _selectPaymentMethod(String method) async {
+    setState(() {
+      _payment = method;
+      _selectedWalletProvider = null;
+    });
+    if (method != 'محفظة' || _walletNumbers != null || _loadingWalletNumbers) return;
+    setState(() => _loadingWalletNumbers = true);
+    try {
+      final row = await sb.from('stores').select('wallet_numbers').eq('id', _cart.storeId!).single();
+      if (!mounted) return;
+      final raw = (row['wallet_numbers'] as Map?)?.cast<String, dynamic>() ?? {};
+      setState(() => _walletNumbers = raw.map((k, v) => MapEntry(k, v.toString())));
+    } catch (_) {
+      if (mounted) setState(() => _walletNumbers = {});
+    } finally {
+      if (mounted) setState(() => _loadingWalletNumbers = false);
+    }
   }
 
   Future<void> _pickSavedAddress() async {
@@ -115,6 +141,10 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     }
     if (address.length < 5) {
       setState(() => _error = context.tr('checkout_error_address'));
+      return;
+    }
+    if (_payment == 'محفظة' && _selectedWalletProvider == null) {
+      setState(() => _error = context.tr('checkout_error_wallet_provider'));
       return;
     }
     if (_cart.subtotal < _cart.minOrder) {
@@ -180,6 +210,12 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         'total': _cart.total,
         'payment': _payment,
         'status': 'pending',
+        // Snapshotted (db/security-232) so order history stays accurate
+        // even if the merchant changes their number later.
+        if (_payment == 'محفظة' && _selectedWalletProvider != null) ...{
+          'payment_wallet_provider': _selectedWalletProvider,
+          'payment_wallet_number': _walletNumbers?[_selectedWalletProvider],
+        },
       });
 
       _cart.clear();
@@ -317,10 +353,14 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                 selected: selected,
                 selectedColor: AppColors.primary,
                 backgroundColor: context.surfaceColor,
-                onSelected: (_) => setState(() => _payment = p),
+                onSelected: (_) => _selectPaymentMethod(p),
               );
             }).toList(),
           ),
+          if (_payment == 'محفظة') ...[
+            const SizedBox(height: 12),
+            _buildWalletPicker(),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 14),
             Text(_error!, style: const TextStyle(color: AppColors.error, fontSize: 12), textAlign: TextAlign.center),
@@ -349,6 +389,85 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       default:
         return code;
     }
+  }
+
+  String _walletProviderLabel(BuildContext context, String key) {
+    switch (key) {
+      case 'vodafone':
+        return context.tr('merchant_settings_wallet_vodafone');
+      case 'orange':
+        return context.tr('merchant_settings_wallet_orange');
+      case 'etisalat':
+        return context.tr('merchant_settings_wallet_etisalat');
+      case 'instapay':
+        return context.tr('merchant_settings_wallet_instapay');
+      default:
+        return key;
+    }
+  }
+
+  /// db/security-232 — only shown once the customer picks "محفظة"; the
+  /// provider list is exactly whichever ones this store's merchant has
+  /// actually filled in a number for (merchant_settings_screen.dart).
+  Widget _buildWalletPicker() {
+    if (_loadingWalletNumbers) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+      );
+    }
+    final numbers = _walletNumbers ?? {};
+    if (numbers.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: const Color(0xFFFEF2F2), borderRadius: BorderRadius.circular(10)),
+        child: Text(context.tr('checkout_wallet_unavailable'), style: const TextStyle(fontSize: 12, color: AppColors.error), textAlign: TextAlign.center),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: numbers.keys.map((key) {
+            final selected = _selectedWalletProvider == key;
+            return ChoiceChip(
+              label: Text(_walletProviderLabel(context, key), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? Colors.white : AppColors.textFaint)),
+              selected: selected,
+              selectedColor: AppColors.primary,
+              backgroundColor: context.surfaceColor,
+              onSelected: (_) => setState(() => _selectedWalletProvider = key),
+            );
+          }).toList(),
+        ),
+        if (_selectedWalletProvider != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF86EFAC))),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    numbers[_selectedWalletProvider!] ?? '',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF15803D), letterSpacing: 1),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.copy, size: 18, color: Color(0xFF15803D)),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: numbers[_selectedWalletProvider!] ?? ''));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('checkout_wallet_number_copied')), duration: const Duration(seconds: 2)));
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   // Delegates to KeyValueRow (shared/widgets/key_value_row.dart) — see

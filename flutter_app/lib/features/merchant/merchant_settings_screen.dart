@@ -41,6 +41,11 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
   final _taglineCtrl = TextEditingController();
   final _feeCtrl = TextEditingController();
   final _minOrderCtrl = TextEditingController();
+  final _vodafoneCtrl = TextEditingController();
+  final _orangeCtrl = TextEditingController();
+  final _etisalatCtrl = TextEditingController();
+  final _instapayCtrl = TextEditingController();
+  bool _savingWallets = false;
   late bool _isOpen;
   bool _saving = false;
   bool _notifEnabled = true;
@@ -57,6 +62,11 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
     _feeCtrl.text = '${widget.store['delivery_fee'] ?? ''}';
     _minOrderCtrl.text = '${widget.store['min_order'] ?? ''}';
     _isOpen = widget.store['is_open'] as bool? ?? true;
+    final walletNumbers = (widget.store['wallet_numbers'] as Map?)?.cast<String, dynamic>() ?? {};
+    _vodafoneCtrl.text = walletNumbers['vodafone'] as String? ?? '';
+    _orangeCtrl.text = walletNumbers['orange'] as String? ?? '';
+    _etisalatCtrl.text = walletNumbers['etisalat'] as String? ?? '';
+    _instapayCtrl.text = walletNumbers['instapay'] as String? ?? '';
     _load();
     // Only is_open is synced live here, not name/tagline/fee/min order —
     // those are plain TextEditingControllers mid-edit on this very screen,
@@ -225,6 +235,33 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
     }
   }
 
+  /// Kept separate from _saveStore — a distinct concern/RPC
+  /// (merchant_set_wallet_numbers, db/security-232), not folded into the
+  /// name/tagline/fee save above.
+  Future<void> _saveWalletNumbers() async {
+    setState(() => _savingWallets = true);
+    try {
+      await _repo.setWalletNumbers(widget.store['id'].toString(), widget.session.phone, {
+        'vodafone': _vodafoneCtrl.text.trim(),
+        'orange': _orangeCtrl.text.trim(),
+        'etisalat': _etisalatCtrl.text.trim(),
+        'instapay': _instapayCtrl.text.trim(),
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('merchant_settings_save_success')), backgroundColor: AppColors.success),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = isConnectivityError(e) ? context.tr('network_error_friendly') : '${context.tr('merchant_settings_save_failed_prefix')} $e';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
+      );
+    } finally {
+      if (mounted) setState(() => _savingWallets = false);
+    }
+  }
+
   Future<void> _logout() async {
     await SessionStore.clear();
     if (!mounted) return;
@@ -238,6 +275,10 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
     _taglineCtrl.dispose();
     _feeCtrl.dispose();
     _minOrderCtrl.dispose();
+    _vodafoneCtrl.dispose();
+    _orangeCtrl.dispose();
+    _etisalatCtrl.dispose();
+    _instapayCtrl.dispose();
     super.dispose();
   }
 
@@ -350,6 +391,56 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                         ElevatedButton(
                           onPressed: _saving ? null : _saveStore,
                           child: _saving
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : Text(context.tr('merchant_settings_save')),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(context.tr('merchant_settings_wallets_section'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.tr('merchant_settings_wallets_hint'),
+                    style: const TextStyle(fontSize: 11, color: AppColors.textFaint),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: context.surfaceColor,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: context.borderColor),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _vodafoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_vodafone')),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _orangeCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_orange')),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _etisalatCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_etisalat')),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _instapayCtrl,
+                          decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_instapay')),
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: _savingWallets ? null : _saveWalletNumbers,
+                          child: _savingWallets
                               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                               : Text(context.tr('merchant_settings_save')),
                         ),

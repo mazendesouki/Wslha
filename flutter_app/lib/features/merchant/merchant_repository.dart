@@ -148,4 +148,16 @@ class MerchantRepository {
     });
     return List<Map<String, dynamic>>.from(rows as List);
   }
+
+  /// db/security-232 — the merchant's own receiving numbers per wallet
+  /// provider, shown to the customer at checkout once they pick "محفظة"
+  /// as the payment method. A provider left out/blank here just doesn't
+  /// show up as an option on the customer side.
+  Future<void> setWalletNumbers(String storeId, String merchantPhone, Map<String, String> walletNumbers) async {
+    await sb.rpc('merchant_set_wallet_numbers', params: {
+      'p_merchant_phone': merchantPhone,
+      'p_store_id': storeId,
+      'p_wallet_numbers': walletNumbers,
+    });
+  }
 }
