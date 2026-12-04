@@ -297,7 +297,10 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                         const SizedBox(height: 4),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: Text(context.tr('merchant_settings_store_open')),
+                          title: Text(
+                            context.tr(_isOpen ? 'merchant_settings_store_open' : 'merchant_settings_store_closed'),
+                            style: TextStyle(color: _isOpen ? AppColors.success : AppColors.error, fontWeight: FontWeight.w800),
+                          ),
                           subtitle: Text(context.tr('merchant_settings_store_open_hint'), style: const TextStyle(fontSize: 10.5, color: AppColors.textFaint)),
                           value: _isOpen,
                           activeThumbColor: AppColors.primary,

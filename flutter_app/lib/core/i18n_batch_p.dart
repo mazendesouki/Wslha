@@ -10,6 +10,7 @@ const Map<String, Map<String, String>> batchPStrings = {
   'merchant_settings_store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
   'merchant_settings_store_tagline': {'ar': 'وصف قصير للمتجر', 'en': 'Short store description'},
   'merchant_settings_store_open': {'ar': 'المتجر مفتوح دلوقتي', 'en': 'Store is open now'},
+  'merchant_settings_store_closed': {'ar': 'المتجر مغلق دلوقتي', 'en': 'Store is closed now'},
   'merchant_settings_store_open_hint': {'ar': 'لازم تأكيد كلمة المرور — عشان أي شخص في المحل مالوش يقفل المتجر غصب عنك', 'en': "Requires your password — so not just anyone in the restaurant can close the store"},
   'merchant_settings_confirm_password_title': {'ar': 'تأكيد كلمة المرور', 'en': 'Confirm password'},
   'merchant_settings_confirm_password_body': {'ar': 'لحماية متجرك، أكّد كلمة مرور حسابك قبل تغيير حالة الفتح/الغلق.', 'en': "To protect your store, confirm your account password before changing the open/closed state."},
