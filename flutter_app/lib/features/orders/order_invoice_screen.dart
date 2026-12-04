@@ -10,6 +10,7 @@ import '../../core/invoice_text.dart';
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/key_value_row.dart';
+import '../../shared/widgets/payment_icons.dart';
 import '../ratings/order_rating_sheet.dart';
 import '../ratings/ratings_repository.dart';
 import '../support/support_screen.dart';
@@ -553,6 +554,8 @@ class _DriverWalletCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(
                   children: [
+                    Icon(walletProviderIcon(e.key), size: 16, color: walletProviderColor(e.key)),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text('${_providerLabel(context, e.key)}: ${e.value}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
                     ),

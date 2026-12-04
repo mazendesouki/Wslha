@@ -12,6 +12,7 @@ import '../../core/service_controls.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
+import '../../shared/widgets/payment_icons.dart';
 import '../../shared/widgets/selectable_pill.dart';
 import '../rides/address_field.dart';
 import '../rides/directions_service.dart';
@@ -787,10 +788,22 @@ class _AirportScreenState extends State<AirportScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    SelectablePill(label: context.tr('rides_payment_cash'), selected: _payment == 'cash', onTap: () => setState(() => _payment = 'cash')),
+                    SelectablePill(
+                      label: context.tr('rides_payment_cash'),
+                      selected: _payment == 'cash',
+                      onTap: () => setState(() => _payment = 'cash'),
+                      icon: paymentMethodIcon('cash'),
+                      iconColor: paymentMethodColor('cash'),
+                    ),
                     // db/security-233 — the driver's own wallet number only
                     // shows once one actually accepts (ride_tracking_screen.dart).
-                    SelectablePill(label: context.tr('rides_payment_wallet'), selected: _payment == 'wallet', onTap: () => setState(() => _payment = 'wallet')),
+                    SelectablePill(
+                      label: context.tr('rides_payment_wallet'),
+                      selected: _payment == 'wallet',
+                      onTap: () => setState(() => _payment = 'wallet'),
+                      icon: paymentMethodIcon('wallet'),
+                      iconColor: paymentMethodColor('wallet'),
+                    ),
                   ],
                 ),
               ],

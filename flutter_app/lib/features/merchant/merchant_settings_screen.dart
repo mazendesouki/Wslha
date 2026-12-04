@@ -14,6 +14,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/update_checker.dart';
 import '../../shared/widgets/branded_header.dart';
+import '../../shared/widgets/payment_icons.dart';
 import '../auth/auth_repository.dart';
 import '../support/support_screen.dart';
 import 'merchant_repository.dart';
@@ -418,24 +419,36 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                         TextField(
                           controller: _vodafoneCtrl,
                           keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_vodafone')),
+                          decoration: InputDecoration(
+                            labelText: context.tr('merchant_settings_wallet_vodafone'),
+                            prefixIcon: Icon(walletProviderIcon('vodafone'), color: walletProviderColor('vodafone')),
+                          ),
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _orangeCtrl,
                           keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_orange')),
+                          decoration: InputDecoration(
+                            labelText: context.tr('merchant_settings_wallet_orange'),
+                            prefixIcon: Icon(walletProviderIcon('orange'), color: walletProviderColor('orange')),
+                          ),
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _etisalatCtrl,
                           keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_etisalat')),
+                          decoration: InputDecoration(
+                            labelText: context.tr('merchant_settings_wallet_etisalat'),
+                            prefixIcon: Icon(walletProviderIcon('etisalat'), color: walletProviderColor('etisalat')),
+                          ),
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _instapayCtrl,
-                          decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_instapay')),
+                          decoration: InputDecoration(
+                            labelText: context.tr('merchant_settings_wallet_instapay'),
+                            prefixIcon: Icon(walletProviderIcon('instapay'), color: walletProviderColor('instapay')),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         ElevatedButton(

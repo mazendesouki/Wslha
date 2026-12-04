@@ -17,6 +17,7 @@ import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/finish_ride_button.dart';
 import '../../shared/widgets/key_value_row.dart';
 import '../../shared/widgets/live_tracking_map.dart';
+import '../../shared/widgets/payment_icons.dart';
 import '../../shared/widgets/sos_button.dart';
 import '../../shared/widgets/waiting_timer_card.dart';
 import '../airport/airport_fare.dart' show qualityLabels;
@@ -930,6 +931,8 @@ class _RideDriverWalletCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(
                   children: [
+                    Icon(walletProviderIcon(e.key), size: 16, color: walletProviderColor(e.key)),
+                    const SizedBox(width: 6),
                     Expanded(child: Text('${_providerLabel(context, e.key)}: ${e.value}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800))),
                     IconButton(
                       icon: const Icon(Icons.copy, size: 16, color: Color(0xFF1E40AF)),

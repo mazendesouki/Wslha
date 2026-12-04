@@ -11,12 +11,23 @@ class SelectablePill extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  // Greyed-out + untappable, e.g. for an option that isn't functional yet
-  // (see rides_screen.dart's "المحفظة" pill — the wallet payment flow has
-  // no real backend deduction wired up, so it's disabled rather than
-  // offering a choice that silently does nothing).
+  // Greyed-out + untappable, e.g. for an option that isn't functional yet.
   final bool enabled;
-  const SelectablePill({super.key, required this.label, required this.selected, required this.onTap, this.enabled = true});
+  // Optional leading icon (e.g. payment-method pickers — see
+  // shared/widgets/payment_icons.dart) — shown in its own color when
+  // unselected, white (matching the checkmark) once selected so it doesn't
+  // clash with the gradient fill.
+  final IconData? icon;
+  final Color? iconColor;
+  const SelectablePill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.enabled = true,
+    this.icon,
+    this.iconColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +52,9 @@ class SelectablePill extends StatelessWidget {
               children: [
                 if (selected) ...[
                   const Icon(Icons.check, size: 15, color: Colors.white),
+                  const SizedBox(width: 5),
+                ] else if (icon != null) ...[
+                  Icon(icon, size: 15, color: iconColor ?? context.bodyText),
                   const SizedBox(width: 5),
                 ],
                 Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: selected ? Colors.white : context.bodyText)),

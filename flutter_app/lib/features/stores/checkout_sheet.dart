@@ -8,6 +8,7 @@ import '../../core/session.dart';
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/key_value_row.dart';
+import '../../shared/widgets/payment_icons.dart';
 import '../account/account_repository.dart';
 import '../orders/order_invoice_screen.dart';
 import '../orders/orders_repository.dart';
@@ -349,6 +350,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
             children: ['كاش', 'تحويل بنكي', 'محفظة'].map((p) {
               final selected = _payment == p;
               return ChoiceChip(
+                avatar: Icon(paymentMethodIcon(p), size: 16, color: selected ? Colors.white : paymentMethodColor(p)),
                 label: Text(_paymentLabel(context, p), style: TextStyle(color: selected ? Colors.white : AppColors.textFaint, fontWeight: FontWeight.w800, fontSize: 12)),
                 selected: selected,
                 selectedColor: AppColors.primary,
@@ -433,6 +435,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
           children: numbers.keys.map((key) {
             final selected = _selectedWalletProvider == key;
             return ChoiceChip(
+              avatar: Icon(walletProviderIcon(key), size: 16, color: selected ? Colors.white : walletProviderColor(key)),
               label: Text(_walletProviderLabel(context, key), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? Colors.white : AppColors.textFaint)),
               selected: selected,
               selectedColor: AppColors.primary,
@@ -449,6 +452,8 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
             decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF86EFAC))),
             child: Row(
               children: [
+                Icon(walletProviderIcon(_selectedWalletProvider!), size: 18, color: const Color(0xFF15803D)),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     numbers[_selectedWalletProvider!] ?? '',
