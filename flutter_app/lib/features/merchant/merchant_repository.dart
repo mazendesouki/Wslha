@@ -115,4 +115,37 @@ class MerchantRepository {
       });
     }
   }
+
+  /// Only valid while the order is still 'preparing' (db/security-231) —
+  /// an item is fine to swap before a driver's dispatched, not after.
+  /// timeoutMinutes is the merchant's own call per substitution (the
+  /// merchant asked specifically for this, not a fixed platform default)
+  /// — expire_pending_item_substitutions() auto-ships without the item
+  /// if the customer never responds within it.
+  Future<String> proposeItemSubstitution(
+    String orderId,
+    String merchantPhone,
+    String itemProductId,
+    List<String> suggestedProductIds, {
+    int timeoutMinutes = 10,
+    String? note,
+  }) async {
+    final id = await sb.rpc('merchant_propose_item_substitution', params: {
+      'p_order_id': orderId,
+      'p_merchant_phone': merchantPhone,
+      'p_item_product_id': itemProductId,
+      'p_suggested_product_ids': suggestedProductIds,
+      'p_timeout_minutes': timeoutMinutes,
+      'p_note': ?note,
+    });
+    return id as String;
+  }
+
+  Future<List<Map<String, dynamic>>> getMyOrderSubstitutions(String orderId, String merchantPhone) async {
+    final rows = await sb.rpc('get_my_order_substitutions', params: {
+      'p_order_id': orderId,
+      'p_merchant_phone': merchantPhone,
+    });
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
 }

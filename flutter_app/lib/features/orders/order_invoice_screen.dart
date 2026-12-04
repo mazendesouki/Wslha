@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/contact_launcher.dart';
 import '../../core/date_format_ar.dart';
@@ -30,12 +32,49 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
   bool _loading = true;
   String? _error;
   final _ratingsRepo = RatingsRepository();
+  final _ordersRepo = OrdersRepository();
   bool _ratingPrompted = false;
+  List<Map<String, dynamic>> _pendingSubstitutions = [];
+  bool _respondingToSubstitution = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// Only for the customer view (db/security-231) — a merchant marked one
+  /// of this order's items unavailable and suggested real alternatives
+  /// from their own menu; nothing changes until the customer picks one or
+  /// explicitly ships without it.
+  Future<void> _loadSubstitutions(Map<String, dynamic> o) async {
+    if (widget.isDriverView) return;
+    final phone = o['customer_phone'] as String?;
+    if (phone == null || phone.isEmpty) return;
+    try {
+      final subs = await _ordersRepo.getSubstitutions(widget.orderId, phone);
+      if (!mounted) return;
+      setState(() => _pendingSubstitutions = subs.where((s) => s['status'] == 'pending').toList());
+    } catch (_) {
+      // Non-critical — the invoice itself still shows fine without this.
+    }
+  }
+
+  Future<void> _respondToSubstitution(Map<String, dynamic> sub, String decision, {String? chosenProductId}) async {
+    final phone = _order?['customer_phone'] as String?;
+    if (phone == null || _respondingToSubstitution) return;
+    setState(() => _respondingToSubstitution = true);
+    try {
+      await _ordersRepo.respondToSubstitution(sub['id'] as String, phone, decision, chosenProductId: chosenProductId);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${context.tr('order_invoice_substitution_respond_failed_prefix')} $e'), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
+      );
+    } finally {
+      if (mounted) setState(() => _respondingToSubstitution = false);
+    }
   }
 
   Future<void> _maybePromptRating(Map<String, dynamic> o) async {
@@ -102,6 +141,7 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
         _order = row;
         _loading = false;
       });
+      unawaited(_loadSubstitutions(row));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -198,6 +238,15 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
               ],
             ),
           ),
+          if (_pendingSubstitutions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ..._pendingSubstitutions.map((sub) => _SubstitutionCard(
+                  sub: sub,
+                  busy: _respondingToSubstitution,
+                  onChoose: (productId) => _respondToSubstitution(sub, 'approved', chosenProductId: productId),
+                  onReject: () => _respondToSubstitution(sub, 'rejected'),
+                )),
+          ],
           if (_showOtp(o)) ...[
             const SizedBox(height: 12),
             Container(
@@ -367,5 +416,70 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
     if (code != null && code.isNotEmpty) return code;
     final id = widget.orderId;
     return id.length > 8 ? id.substring(id.length - 8) : id;
+  }
+}
+
+/// One pending merchant-suggested substitution (db/security-231) — the
+/// unavailable item plus 1+ real alternatives the customer can pick from,
+/// or an explicit "ship without it" reject. Nothing changes server-side
+/// until one of these is tapped.
+class _SubstitutionCard extends StatelessWidget {
+  final Map<String, dynamic> sub;
+  final bool busy;
+  final ValueChanged<String> onChoose;
+  final VoidCallback onReject;
+  const _SubstitutionCard({required this.sub, required this.busy, required this.onChoose, required this.onReject});
+
+  @override
+  Widget build(BuildContext context) {
+    final suggested = (sub['suggested_products'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        border: Border.all(color: const Color(0xFFFDE68A), width: 1.5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${context.tr('order_invoice_substitution_unavailable_prefix')} ${sub['item_name'] ?? ''}',
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF92400E)),
+          ),
+          if ((sub['merchant_note'] as String?)?.isNotEmpty == true) ...[
+            const SizedBox(height: 4),
+            Text(sub['merchant_note'] as String, style: const TextStyle(fontSize: 11.5, color: AppColors.textFaint, fontStyle: FontStyle.italic)),
+          ],
+          const SizedBox(height: 10),
+          Text(context.tr('order_invoice_substitution_pick_alternative'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          ...suggested.map((p) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton(
+                  onPressed: busy ? null : () => onChoose(p['id'] as String),
+                  style: OutlinedButton.styleFrom(alignment: Alignment.centerRight, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
+                  child: Row(
+                    children: [
+                      Text('${p['emoji'] ?? ''}', style: const TextStyle(fontSize: 18)),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('${p['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+                      Text('${p['price'] ?? ''} ج.م', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.textFaint)),
+                    ],
+                  ),
+                ),
+              )),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: busy ? null : onReject,
+              child: Text(context.tr('order_invoice_substitution_reject'), style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

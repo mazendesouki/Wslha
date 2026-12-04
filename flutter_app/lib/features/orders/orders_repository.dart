@@ -427,4 +427,28 @@ class OrdersRepository {
     all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
     return all;
   }
+
+  /// db/security-231 — a merchant's suggested replacement for an item
+  /// they're out of, for order_invoice_screen.dart to show pending/past
+  /// substitutions on. get_order_substitutions itself verifies
+  /// customerPhone actually owns orderId before returning anything.
+  Future<List<Map<String, dynamic>>> getSubstitutions(String orderId, String customerPhone) async {
+    final rows = await sb.rpc('get_order_substitutions', params: {
+      'p_order_id': orderId,
+      'p_customer_phone': customerPhone,
+    });
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
+
+  /// decision: 'approved' | 'rejected'. chosenProductId required (and
+  /// validated server-side against the substitution's own suggestions)
+  /// only when approving.
+  Future<void> respondToSubstitution(String substitutionId, String customerPhone, String decision, {String? chosenProductId}) async {
+    await sb.rpc('customer_respond_item_substitution', params: {
+      'p_substitution_id': substitutionId,
+      'p_customer_phone': customerPhone,
+      'p_decision': decision,
+      'p_chosen_product_id': ?chosenProductId,
+    });
+  }
 }

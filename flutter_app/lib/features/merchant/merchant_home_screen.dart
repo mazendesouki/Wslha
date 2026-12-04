@@ -12,6 +12,8 @@ import '../../core/update_checker.dart';
 import '../../shared/widgets/logout_button.dart';
 import '../../shared/widgets/update_required_screen.dart';
 import '../promotions/promotion_popup.dart';
+import '../stores/stores_models.dart';
+import '../stores/stores_repository.dart';
 import 'merchant_order_history_screen.dart';
 import 'merchant_repository.dart';
 import 'merchant_settings_screen.dart';
@@ -224,6 +226,48 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     }
   }
 
+  /// Only offered while 'preparing' (db/security-231 rejects it otherwise —
+  /// once a driver's dispatched it's too late to swap an item inside the
+  /// order). Opens _SubstitutionSheet to pick the unavailable item + 1+
+  /// catalog substitutes + how long to wait for the customer's response,
+  /// then calls the propose RPC — the customer approves/rejects from their
+  /// own order screen, nothing changes here until they do.
+  Future<void> _proposeSubstitution(Map<String, dynamic> order) async {
+    final items = (order['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    if (items.isEmpty) return;
+    final storeId = _store?['id']?.toString();
+    if (storeId == null) return;
+
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => _SubstitutionSheet(storeId: storeId, items: items),
+    );
+    if (result == null || !mounted) return;
+
+    try {
+      await _repo.proposeItemSubstitution(
+        order['id'].toString(),
+        widget.session.phone,
+        result['itemProductId'] as String,
+        (result['suggestedIds'] as List).cast<String>(),
+        timeoutMinutes: result['timeoutMinutes'] as int,
+        note: result['note'] as String?,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('merchant_sub_propose_success')), backgroundColor: AppColors.success),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = isConnectivityError(e) ? context.tr('network_error_friendly') : '${context.tr('merchant_sub_propose_failed_prefix')} $e';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
+      );
+    }
+  }
+
   // The order board is already a live Supabase realtime stream, so this
   // isn't fixing staleness — it's the explicit "did it actually just
   // check?" control/reassurance a merchant expects a refresh button to
@@ -337,6 +381,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
             onAccept: () => _acceptWithPrepTime(o['id'].toString()),
             onReject: () => _reject(o['id'].toString()),
             onCancel: showCancel ? () => _cancel(o['id'].toString(), driverAlreadyAssigned: o['status'] == 'on_the_way') : null,
+            onProposeSubstitution: (showCancel && o['status'] == 'preparing') ? () => _proposeSubstitution(o) : null,
           )),
     ];
   }
@@ -354,6 +399,7 @@ class _OrderCard extends StatelessWidget {
   final VoidCallback onAccept;
   final VoidCallback onReject;
   final VoidCallback? onCancel;
+  final VoidCallback? onProposeSubstitution;
 
   const _OrderCard({
     required this.order,
@@ -361,6 +407,7 @@ class _OrderCard extends StatelessWidget {
     required this.onAccept,
     required this.onReject,
     this.onCancel,
+    this.onProposeSubstitution,
     this.muted = false,
   });
 
@@ -466,16 +513,27 @@ class _OrderCard extends StatelessWidget {
               ],
             ),
           ],
-          if (onCancel != null) ...[
+          if (onCancel != null || onProposeSubstitution != null) ...[
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: onCancel,
-                icon: const Icon(Icons.cancel_outlined, size: 16, color: AppColors.error),
-                label: Text(context.tr('merchant_home_cancel_order'), style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w700)),
-                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-              ),
+            Wrap(
+              spacing: 14,
+              runSpacing: 4,
+              children: [
+                if (onProposeSubstitution != null)
+                  TextButton.icon(
+                    onPressed: onProposeSubstitution,
+                    icon: const Icon(Icons.swap_horiz, size: 16, color: AppColors.primaryDark),
+                    label: Text(context.tr('merchant_sub_propose_button'), style: const TextStyle(color: AppColors.primaryDark, fontSize: 12, fontWeight: FontWeight.w700)),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  ),
+                if (onCancel != null)
+                  TextButton.icon(
+                    onPressed: onCancel,
+                    icon: const Icon(Icons.cancel_outlined, size: 16, color: AppColors.error),
+                    label: Text(context.tr('merchant_home_cancel_order'), style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w700)),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  ),
+              ],
             ),
           ],
         ],
@@ -489,4 +547,152 @@ class _Palette {
   final Color border;
   final Color accent;
   const _Palette({required this.bg, required this.border, required this.accent});
+}
+
+const List<int> _substitutionTimeoutChoices = [5, 10, 15, 30];
+
+/// Pops {'itemProductId', 'suggestedIds', 'timeoutMinutes', 'note'} once the
+/// merchant has picked the unavailable item, 1+ real catalog substitutes,
+/// and how long to let the customer respond — or null if dismissed.
+class _SubstitutionSheet extends StatefulWidget {
+  final String storeId;
+  final List<Map<String, dynamic>> items;
+  const _SubstitutionSheet({required this.storeId, required this.items});
+
+  @override
+  State<_SubstitutionSheet> createState() => _SubstitutionSheetState();
+}
+
+class _SubstitutionSheetState extends State<_SubstitutionSheet> {
+  String? _selectedItemId;
+  final Set<String> _selectedSubstituteIds = {};
+  int _timeoutMinutes = 10;
+  final _noteCtrl = TextEditingController();
+  late final Future<List<ProductRow>> _productsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _productsFuture = StoresRepository().fetchProducts(widget.storeId);
+  }
+
+  @override
+  void dispose() {
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.75,
+        minChildSize: 0.4,
+        maxChildSize: 0.92,
+        expand: false,
+        builder: (context, scrollController) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(context.tr('merchant_sub_sheet_title'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 4),
+              Text(context.tr('merchant_sub_sheet_subtitle'), style: const TextStyle(fontSize: 11.5, color: AppColors.textFaint)),
+              const SizedBox(height: 14),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  children: [
+                    Text(context.tr('merchant_sub_which_item'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: widget.items.map((it) {
+                        final id = it['id']?.toString();
+                        if (id == null) return const SizedBox.shrink();
+                        return ChoiceChip(
+                          label: Text('${it['qty'] ?? 1}× ${it['name'] ?? ''}'),
+                          selected: _selectedItemId == id,
+                          onSelected: (_) => setState(() {
+                            _selectedItemId = id;
+                            _selectedSubstituteIds.clear();
+                          }),
+                        );
+                      }).toList(),
+                    ),
+                    if (_selectedItemId != null) ...[
+                      const SizedBox(height: 18),
+                      Text(context.tr('merchant_sub_suggest_alternatives'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      const SizedBox(height: 8),
+                      FutureBuilder<List<ProductRow>>(
+                        future: _productsFuture,
+                        builder: (context, snap) {
+                          if (!snap.hasData) return const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()));
+                          final candidates = snap.data!.where((p) => p.id != _selectedItemId && p.isAvailable).toList();
+                          if (candidates.isEmpty) {
+                            return Text(context.tr('merchant_sub_no_candidates'), style: const TextStyle(fontSize: 12, color: AppColors.textFaint));
+                          }
+                          return Column(
+                            children: candidates.map((p) {
+                              final selected = _selectedSubstituteIds.contains(p.id);
+                              return CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                value: selected,
+                                onChanged: (v) => setState(() {
+                                  if (v == true) {
+                                    _selectedSubstituteIds.add(p.id);
+                                  } else {
+                                    _selectedSubstituteIds.remove(p.id);
+                                  }
+                                }),
+                                title: Text('${p.emoji} ${p.name}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                                subtitle: Text('${p.price} ${context.tr('merchant_home_currency')}', style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                              );
+                            }).toList(),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      Text(context.tr('merchant_sub_timeout_label'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: _substitutionTimeoutChoices
+                            .map((m) => ChoiceChip(
+                                  label: Text('$m ${context.tr('merchant_home_prep_minutes_suffix')}'),
+                                  selected: _timeoutMinutes == m,
+                                  onSelected: (_) => setState(() => _timeoutMinutes = m),
+                                ))
+                            .toList(),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _noteCtrl,
+                        decoration: InputDecoration(labelText: context.tr('merchant_sub_note_label')),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: (_selectedItemId != null && _selectedSubstituteIds.isNotEmpty)
+                    ? () => Navigator.of(context).pop({
+                          'itemProductId': _selectedItemId,
+                          'suggestedIds': _selectedSubstituteIds.toList(),
+                          'timeoutMinutes': _timeoutMinutes,
+                          'note': _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+                        })
+                    : null,
+                child: Text(context.tr('merchant_sub_submit_button')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -350,4 +350,18 @@ const Map<String, Map<String, String>> batchBStrings = {
   'merchant_home_cancel_confirm_button': {'ar': 'تأكيد الإلغاء', 'en': 'Confirm cancel'},
   'merchant_home_cancel_failed_prefix': {'ar': 'فشل إلغاء الطلب:', 'en': 'Failed to cancel the order:'},
   'merchant_history_cancel_reason_prefix': {'ar': 'السبب:', 'en': 'Reason:'},
+  'merchant_sub_propose_button': {'ar': 'صنف غير متوفر', 'en': 'Item unavailable'},
+  'merchant_sub_propose_success': {'ar': 'تم إرسال الاقتراح للعميل', 'en': 'Suggestion sent to the customer'},
+  'merchant_sub_propose_failed_prefix': {'ar': 'فشل إرسال الاقتراح:', 'en': 'Failed to send the suggestion:'},
+  'merchant_sub_sheet_title': {'ar': 'اقتراح بديل لصنف غير متوفر', 'en': 'Suggest a substitute for an unavailable item'},
+  'merchant_sub_sheet_subtitle': {
+    'ar': 'العميل هيشوف اقتراحك ولازم يوافق قبل ما يتغيّر أي حاجة في طلبه.',
+    'en': "The customer will see your suggestion and must approve it before anything in their order changes.",
+  },
+  'merchant_sub_which_item': {'ar': 'أي صنف مش متوفر؟', 'en': 'Which item is unavailable?'},
+  'merchant_sub_suggest_alternatives': {'ar': 'اقترح بديل (أو أكتر) من قائمتك', 'en': 'Suggest one or more alternatives from your menu'},
+  'merchant_sub_no_candidates': {'ar': 'لا توجد أصناف تانية متاحة في قائمتك لاقتراحها', 'en': 'No other available items in your menu to suggest'},
+  'merchant_sub_timeout_label': {'ar': 'استنى رد العميل كام دقيقة؟', 'en': 'How long to wait for the customer to respond?'},
+  'merchant_sub_note_label': {'ar': 'ملاحظة للعميل (اختياري)', 'en': 'Note to the customer (optional)'},
+  'merchant_sub_submit_button': {'ar': 'إرسال الاقتراح للعميل', 'en': "Send suggestion to customer"},
 };
