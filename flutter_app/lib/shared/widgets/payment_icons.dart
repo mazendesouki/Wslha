@@ -50,6 +50,8 @@ IconData walletProviderIcon(String key) {
       return Icons.signal_cellular_alt_outlined;
     case 'instapay':
       return Icons.bolt_outlined;
+    case 'bank':
+      return Icons.account_balance_outlined;
     default:
       return Icons.account_balance_wallet_outlined;
   }
@@ -65,6 +67,8 @@ Color walletProviderColor(String key) {
       return const Color(0xFF078930);
     case 'instapay':
       return const Color(0xFF1E40AF);
+    case 'bank':
+      return const Color(0xFF334155);
     default:
       return const Color(0xFF6B7280);
   }

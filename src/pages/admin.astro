@@ -1653,6 +1653,40 @@
             <button class="btn btn--outline" onclick="openCashRemindersModal()">📋 عرض كل التذكيرات</button>
           </div>
         </div>
+        <!-- أرقام تحصيل الشركة (db/security-236) — اللي يظهر للسائق لما
+             يدوس "سداد الآن" على تذكير كاش مستحق عليه (security-92) —
+             نفس أسلوب أرقام محافظ التاجر/السائق المبني بالفعل (security-
+             232/233)، بس هنا رقم واحد عام للشركة كلها بدل رقم لكل صف. -->
+        <div class="card">
+          <div class="card__head"><span class="card__title">🏦 أرقام تحصيل الشركة</span></div>
+          <div class="card__body">
+            <p style="font-size:.8rem;color:#64748B;margin-bottom:1rem">تظهر هذه الأرقام للسائق عند الضغط على "سداد الآن" في تذكير كاش مستحق عليه. اترك أي حقل فاضي لو مش عايز تظهره.</p>
+            <div style="display:flex;flex-direction:column;gap:.85rem">
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">📱 فودافون كاش</label>
+                <input class="search-input" id="company-wallet-vodafone" type="text" placeholder="01xxxxxxxxxx"/>
+              </div>
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">📱 أورنج كاش</label>
+                <input class="search-input" id="company-wallet-orange" type="text" placeholder="01xxxxxxxxxx"/>
+              </div>
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">📱 اتصالات كاش</label>
+                <input class="search-input" id="company-wallet-etisalat" type="text" placeholder="01xxxxxxxxxx"/>
+              </div>
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">⚡ إنستاباي</label>
+                <input class="search-input" id="company-wallet-instapay" type="text" placeholder="رقم الهاتف أو المعرّف"/>
+              </div>
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">🏦 تحويل بنكي</label>
+                <input class="search-input" id="company-bank-account" type="text" placeholder="رقم الحساب / الآيبان"/>
+              </div>
+              <button class="btn btn--primary" onclick="saveCompanyWalletNumbers()" id="save-company-wallets-btn">💾 حفظ أرقام التحصيل</button>
+              <div id="company-wallets-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px"></div>
+            </div>
+          </div>
+        </div>
         <!-- Commission rates -->
         <div class="card">
           <div class="card__head"><span class="card__title">⚙️ نسب عمولة التطبيق</span></div>
@@ -6666,7 +6700,56 @@ async function saveMarketplaceListingFee() {
   setTimeout(() => { msg.style.display = 'none'; }, 4000);
 }
 
+/* ═══════════════ أرقام تحصيل الشركة (db/security-236) ═══════ */
+async function loadCompanyWalletNumbers() {
+  try {
+    const rows = await sbGet('app_settings?key=in.(company_wallet_vodafone,company_wallet_orange,company_wallet_etisalat,company_wallet_instapay,company_bank_account)&select=key,value');
+    (rows||[]).forEach(r => {
+      if (r.key === 'company_wallet_vodafone') { const el = document.getElementById('company-wallet-vodafone'); if(el) el.value = r.value; }
+      if (r.key === 'company_wallet_orange')   { const el = document.getElementById('company-wallet-orange');   if(el) el.value = r.value; }
+      if (r.key === 'company_wallet_etisalat') { const el = document.getElementById('company-wallet-etisalat'); if(el) el.value = r.value; }
+      if (r.key === 'company_wallet_instapay') { const el = document.getElementById('company-wallet-instapay'); if(el) el.value = r.value; }
+      if (r.key === 'company_bank_account')    { const el = document.getElementById('company-bank-account');    if(el) el.value = r.value; }
+    });
+  } catch {}
+}
+
+async function saveCompanyWalletNumbers() {
+  const btn = document.getElementById('save-company-wallets-btn');
+  const msg = document.getElementById('company-wallets-msg');
+  const pass = await getAdminPass();
+  if (!pass) { msg.textContent='مطلوب كلمة مرور المشرف'; msg.style.cssText='display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px'; return; }
+  btn.disabled = true; btn.textContent = 'جاري الحفظ...';
+  const pairs = [
+    { key:'company_wallet_vodafone', value: document.getElementById('company-wallet-vodafone').value },
+    { key:'company_wallet_orange',   value: document.getElementById('company-wallet-orange').value },
+    { key:'company_wallet_etisalat', value: document.getElementById('company-wallet-etisalat').value },
+    { key:'company_wallet_instapay', value: document.getElementById('company-wallet-instapay').value },
+    { key:'company_bank_account',    value: document.getElementById('company-bank-account').value },
+  ];
+  try {
+    const results = await Promise.all(pairs.map(p =>
+      sbRpc('admin_set_setting', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_key: p.key, p_value: p.value })
+    ));
+    if (results.every(Boolean)) {
+      msg.textContent = '✅ تم حفظ أرقام التحصيل بنجاح';
+      msg.style.cssText = 'display:block;background:#DCFCE7;color:#14532D;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
+      showToast('✅ تم حفظ أرقام تحصيل الشركة', '#16A34A');
+    } else {
+      clearAdminPass();
+      msg.textContent = '❌ فشل — تحقق من كلمة مرور المشرف';
+      msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
+    }
+  } catch {
+    msg.textContent = 'حدث خطأ، حاول مرة أخرى';
+    msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
+  }
+  btn.disabled = false; btn.textContent = '💾 حفظ أرقام التحصيل';
+  setTimeout(() => { msg.style.display = 'none'; }, 4000);
+}
+
 async function loadSettingsSection() {
+  await loadCompanyWalletNumbers();
   await loadCommissionRates();
   await loadTripPricing();
   await loadFeatureFlags();

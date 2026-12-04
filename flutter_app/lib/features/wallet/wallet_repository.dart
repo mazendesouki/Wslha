@@ -45,6 +45,26 @@ class WalletRepository {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  /// db/security-92's get_driver_active_cash_reminders — amounts the
+  /// company has flagged as owed back (e.g. cash collected on a trip that
+  /// should've been handed over), not yet settled. No password needed —
+  /// driver-scoped, read-only.
+  Future<List<Map<String, dynamic>>> getActiveCashReminders(String phone) async {
+    final rows = await sb.rpc('get_driver_active_cash_reminders', params: {'p_driver_phone': phone});
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// db/security-236 — admin-configured company numbers to pay a cash
+  /// reminder into. Settlement itself stays admin-confirmed
+  /// (admin_settle_cash_reminder) once the payment is actually seen —
+  /// this RPC only ever shows where to send it.
+  Future<Map<String, String>> getCompanyPaymentNumbers() async {
+    final result = await sb.rpc('get_company_payment_numbers');
+    if (result is! Map) return {};
+    return result.map((k, v) => MapEntry(k.toString(), v.toString()));
+  }
+
   Future<void> requestDeposit(String phone, double amount, String method, String note) async {
     await sb.rpc('request_deposit', params: {
       'p_phone': phone,
