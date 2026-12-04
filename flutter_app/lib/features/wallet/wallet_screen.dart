@@ -1,31 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../core/feature_flags.dart';
 import '../../core/service_controls.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
-import '../../shared/widgets/payment_icons.dart';
 import '../../shared/widgets/selectable_pill.dart';
 import '../../core/i18n.dart';
+import 'company_dues_screen.dart';
 import 'wallet_repository.dart';
-
-// Same Arabic labels as wallet.astro's `labels` map.
-const Map<String, String> _txLabels = {
-  'topup': 'إيداع',
-  'deposit': 'إيداع',
-  'earning': 'أرباح',
-  'refund': 'استرداد',
-  'transfer_in': 'تحويل وارد',
-  'commission': 'عمولة',
-  'payment': 'مدفوعات',
-  'withdrawal': 'سحب',
-  'transfer_out': 'تحويل صادر',
-  'admin_credit': 'شحن يدوي',
-  'admin_debit': 'خصم يدوي',
-  'loyalty_redemption': 'استبدال نقط ولاء',
-};
+import 'wallet_transaction_tile.dart';
+import 'wallet_transactions_screen.dart';
 
 class WalletScreen extends StatefulWidget {
   // db/security-235 — only the driver build passes true (see
@@ -108,14 +93,11 @@ class _WalletScreenState extends State<WalletScreen> {
   DateTime _drillAnchor = DateTime.now().toUtc();
   final List<_DrillCrumb> _drillTrail = [];
 
-  // Cash-reminder "pay now" flow (db/security-92/236) — amounts the
-  // company flagged as owed back, with where to send it.
+  // Cash-reminder "pay now" flow (db/security-92/236/239) — only the
+  // active (unsettled) ones are fetched here, for the compact summary row
+  // that links to the full CompanyDuesScreen (history + pay-now live
+  // there now, not inline on this screen).
   List<Map<String, dynamic>> _cashReminders = [];
-  // db/security-239 — full settled + unsettled history, shown in a
-  // persistent section so there's always somewhere to find past dues and
-  // when they were paid (the urgent banner above disappears once nothing
-  // is currently owed).
-  List<Map<String, dynamic>> _cashHistory = [];
 
   @override
   void initState() {
@@ -393,85 +375,12 @@ class _WalletScreenState extends State<WalletScreen> {
   Future<void> _loadCashReminders() async {
     if (_session == null) return;
     try {
-      final results = await Future.wait([
-        _walletRepo.getActiveCashReminders(_session!.phone),
-        _walletRepo.getCashRemindersHistory(_session!.phone),
-      ]);
+      final reminders = await _walletRepo.getActiveCashReminders(_session!.phone);
       if (!mounted) return;
-      setState(() {
-        _cashReminders = results[0];
-        _cashHistory = results[1];
-      });
+      setState(() => _cashReminders = reminders);
     } catch (_) {
       // Non-critical — the rest of the wallet still shows fine without it.
     }
-  }
-
-  /// Shows the company's admin-configured collection numbers (db/security-
-  /// 236) so the driver knows where to send this specific amount.
-  /// Settlement itself stays admin-confirmed once the payment is actually
-  /// seen (admin_settle_cash_reminder, unchanged) — this is purely "where
-  /// do I pay", the same manual-transfer pattern already used for
-  /// merchant/driver wallet numbers.
-  Future<void> _openPayNowSheet(Map<String, dynamic> reminder) async {
-    Map<String, String> numbers;
-    try {
-      numbers = await _walletRepo.getCompanyPaymentNumbers();
-    } catch (_) {
-      numbers = {};
-    }
-    if (!mounted) return;
-    final amount = (reminder['amount'] as num?)?.toDouble() ?? 0;
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(context.tr('wallet_pay_now_title'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 4),
-              Text(
-                '${context.tr('wallet_pay_now_amount_prefix')} ${amount.toStringAsFixed(0)} ج.م',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.error),
-              ),
-              const SizedBox(height: 14),
-              if (numbers.isEmpty)
-                Text(context.tr('wallet_pay_now_no_numbers'), style: const TextStyle(fontSize: 12, color: AppColors.textFaint))
-              else
-                ...numbers.entries.map((e) => Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(color: context.mutedSurface, borderRadius: BorderRadius.circular(12)),
-                      child: Row(
-                        children: [
-                          Icon(walletProviderIcon(e.key), size: 18, color: walletProviderColor(e.key)),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(e.value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 0.5))),
-                          IconButton(
-                            icon: const Icon(Icons.copy, size: 18),
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: e.value));
-                              ScaffoldMessenger.of(sheetContext).showSnackBar(
-                                SnackBar(content: Text(context.tr('checkout_wallet_number_copied')), duration: const Duration(seconds: 2)),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    )),
-              const SizedBox(height: 6),
-              Text(context.tr('wallet_pay_now_note'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   void _showToast(String message, {bool ok = true}) {
@@ -858,8 +767,13 @@ class _WalletScreenState extends State<WalletScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (widget.isDriver && _cashReminders.isNotEmpty) ...[
-              ..._cashReminders.map((r) => _CashReminderCard(reminder: r, onPayNow: () => _openPayNowSheet(r))),
+            if (widget.isDriver) ...[
+              _CompanyDuesSummaryRow(
+                reminders: _cashReminders,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => CompanyDuesScreen(phone: _session!.phone)),
+                ),
+              ),
               const SizedBox(height: 10),
             ],
             Container(
@@ -998,23 +912,22 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
               ),
             ],
-            if (widget.isDriver) ...[
-              const SizedBox(height: 20),
-              Text('💰 دفعات الشركة', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-              const SizedBox(height: 8),
-              if (_cashHistory.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Center(child: Text('لا توجد مستحقات مسجّلة بعد', style: const TextStyle(color: AppColors.textFaint))),
-                )
-              else
-                ..._cashHistory.map((h) => _CashHistoryTile(
-                      entry: h,
-                      onPayNow: h['settled'] == true ? null : () => _openPayNowSheet(h),
-                    )),
-            ],
             const SizedBox(height: 20),
-            Text(context.tr('wallet_transactions_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+            InkWell(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => WalletTransactionsScreen(phone: _session!.phone)),
+              ),
+              borderRadius: BorderRadius.circular(10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(context.tr('wallet_transactions_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                  ),
+                  if (_transactions.isNotEmpty) Text('عرض الكل', style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w800)),
+                  const Icon(Icons.chevron_left, size: 18, color: AppColors.textFaint),
+                ],
+              ),
+            ),
             const SizedBox(height: 8),
             if (_transactions.isEmpty)
               Padding(
@@ -1022,53 +935,7 @@ class _WalletScreenState extends State<WalletScreen> {
                 child: Center(child: Text(context.tr('wallet_no_transactions'), style: const TextStyle(color: AppColors.textFaint))),
               )
             else
-              ..._transactions.map((t) {
-                final amount = (t['amount'] as num).toDouble();
-                final isPos = amount >= 0;
-                final label = _txLabels[t['type']] ?? t['type'] as String;
-                final note = (t['note'] as String?)?.trim();
-                final tint = isPos ? AppColors.success : AppColors.error;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: context.surfaceColor,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: context.borderColor),
-                    boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 6)],
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: tint.withValues(alpha: 0.12), shape: BoxShape.circle),
-                        child: Icon(isPos ? Icons.arrow_downward : Icons.arrow_upward, size: 18, color: tint),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                            if (note != null && note.isNotEmpty) ...[
-                              const SizedBox(height: 3),
-                              Text(note, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${isPos ? '+' : '-'}${amount.abs().toStringAsFixed(0)} ج.م',
-                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: tint),
-                      ),
-                    ],
-                  ),
-                );
-              }),
+              ..._transactions.take(5).map((t) => WalletTransactionTile(tx: t)),
           ],
         ),
       )
@@ -1317,138 +1184,49 @@ class _DrillDownView extends StatelessWidget {
   }
 }
 
-/// One row of the persistent "دفعات الشركة" history (db/security-239) —
-/// unlike _CashReminderCard below (the urgent banner, shown only for
-/// currently-unsettled amounts and hidden entirely once nothing is due),
-/// this always has somewhere to render: a settled badge + settlement date
-/// for paid ones, a due date + pay-now button for pending ones.
-class _CashHistoryTile extends StatelessWidget {
-  final Map<String, dynamic> entry;
-  final VoidCallback? onPayNow;
-  const _CashHistoryTile({required this.entry, required this.onPayNow});
+/// Compact "💰 دفعات الشركة" entry on the main wallet screen — the full
+/// history (settled + unsettled, with dates, and the pay-now button) now
+/// lives on the dedicated CompanyDuesScreen this navigates to; this row
+/// just surfaces whether anything is currently due so it's never
+/// something the driver has to go looking for.
+class _CompanyDuesSummaryRow extends StatelessWidget {
+  final List<Map<String, dynamic>> reminders;
+  final VoidCallback onTap;
+  const _CompanyDuesSummaryRow({required this.reminders, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final amount = (entry['amount'] as num?)?.toDouble() ?? 0;
-    final settled = entry['settled'] == true;
-    final note = (entry['note'] as String?)?.trim();
-    final createdAt = DateTime.tryParse(entry['created_at'] as String? ?? '')?.toLocal();
-    final dueAt = DateTime.tryParse(entry['due_at'] as String? ?? '')?.toLocal();
-    final settledAt = DateTime.tryParse(entry['settled_at'] as String? ?? '')?.toLocal();
-    String fmt(DateTime d) => '${d.day}/${d.month}/${d.year}';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.surfaceColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.borderColor),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: (settled ? AppColors.success : AppColors.error).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        settled ? 'مسدد' : 'مستحق',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: settled ? AppColors.success : AppColors.error),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('${amount.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  settled && settledAt != null
-                      ? 'تم السداد في ${fmt(settledAt)}'
-                      : (dueAt != null ? 'موعد السداد: ${fmt(dueAt)}' : (createdAt != null ? 'بتاريخ ${fmt(createdAt)}' : '')),
-                  style: const TextStyle(fontSize: 11, color: AppColors.textFaint),
-                ),
-                if (note != null && note.isNotEmpty) Text(note, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
-              ],
+    final hasDue = reminders.isNotEmpty;
+    final total = reminders.fold<double>(0, (sum, r) => sum + ((r['amount'] as num?)?.toDouble() ?? 0));
+    final accent = hasDue ? AppColors.error : AppColors.primaryDark;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: hasDue ? const Color(0xFFFEF2F2) : context.surfaceColor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: hasDue ? const Color(0xFFFECACA) : context.borderColor, width: hasDue ? 1.5 : 1),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('💰 دفعات الشركة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: hasDue ? accent : null)),
+                  const SizedBox(height: 2),
+                  Text(
+                    hasDue ? '${total.toStringAsFixed(0)} ج.م مستحقة الآن' : 'لا توجد مستحقات حالية',
+                    style: TextStyle(fontSize: 12, color: hasDue ? accent : AppColors.textFaint, fontWeight: hasDue ? FontWeight.w800 : FontWeight.w500),
+                  ),
+                ],
+              ),
             ),
-          ),
-          if (onPayNow != null)
-            ElevatedButton(
-              onPressed: onPayNow,
-              child: Text(context.tr('wallet_reminder_pay_now')),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One pending driver_cash_reminders row (db/security-92) — an amount the
-/// company flagged as owed back, not yet settled. Shown with enough
-/// advance notice (urgency color shifts from neutral → amber → red as
-/// due_at approaches/passes) since the push notification alone
-/// (security-146) is easy to miss, and this was otherwise invisible
-/// inside the app entirely until now.
-class _CashReminderCard extends StatelessWidget {
-  final Map<String, dynamic> reminder;
-  final VoidCallback onPayNow;
-  const _CashReminderCard({required this.reminder, required this.onPayNow});
-
-  @override
-  Widget build(BuildContext context) {
-    final amount = (reminder['amount'] as num?)?.toDouble() ?? 0;
-    final note = (reminder['note'] as String?)?.trim();
-    final dueAt = DateTime.tryParse(reminder['due_at'] as String? ?? '')?.toLocal();
-    final daysLeft = dueAt == null ? null : dueAt.difference(DateTime.now()).inDays;
-
-    final bool overdue = daysLeft != null && daysLeft < 0;
-    final bool soon = daysLeft != null && daysLeft >= 0 && daysLeft <= 2;
-    final Color accent = overdue ? AppColors.error : (soon ? const Color(0xFFB45309) : AppColors.primaryDark);
-    final Color bg = overdue ? const Color(0xFFFEF2F2) : (soon ? const Color(0xFFFFFBEB) : const Color(0xFFEFF6FF));
-    final Color border = overdue ? const Color(0xFFFECACA) : (soon ? const Color(0xFFFDE68A) : const Color(0xFFBFDBFE));
-
-    String dueLabel;
-    if (dueAt == null) {
-      dueLabel = '';
-    } else if (overdue) {
-      dueLabel = '${context.tr('wallet_reminder_overdue_prefix')} ${daysLeft!.abs()} ${context.tr('wallet_reminder_days_unit')}';
-    } else if (daysLeft == 0) {
-      dueLabel = context.tr('wallet_reminder_due_today');
-    } else {
-      dueLabel = '${context.tr('wallet_reminder_due_in_prefix')} $daysLeft ${context.tr('wallet_reminder_days_unit')}';
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: bg, border: Border.all(color: border, width: 1.5), borderRadius: BorderRadius.circular(14)),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(context.tr('wallet_reminder_title'), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: accent)),
-                const SizedBox(height: 2),
-                Text('${amount.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                if (dueLabel.isNotEmpty) Text(dueLabel, style: TextStyle(fontSize: 11, color: accent, fontWeight: FontWeight.w700)),
-                if (note != null && note.isNotEmpty) Text(note, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
-              ],
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: accent),
-            onPressed: onPayNow,
-            child: Text(context.tr('wallet_reminder_pay_now')),
-          ),
-        ],
+            const Icon(Icons.chevron_left, size: 20, color: AppColors.textFaint),
+          ],
+        ),
       ),
     );
   }

@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
+import 'cash_reminder_widgets.dart';
+import 'wallet_repository.dart';
+
+/// Full-page "دفعات الشركة" — reached by tapping the compact summary row
+/// on the wallet screen. Shows every amount the company has flagged as
+/// owed back (db/security-92), both still-due and already settled
+/// (db/security-239's history RPC), each with its due/settlement date and
+/// a pay-now button on anything still pending.
+class CompanyDuesScreen extends StatefulWidget {
+  final String phone;
+  const CompanyDuesScreen({super.key, required this.phone});
+
+  @override
+  State<CompanyDuesScreen> createState() => _CompanyDuesScreenState();
+}
+
+class _CompanyDuesScreenState extends State<CompanyDuesScreen> {
+  final _walletRepo = WalletRepository();
+  bool _loading = true;
+  List<Map<String, dynamic>> _active = [];
+  List<Map<String, dynamic>> _history = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final results = await Future.wait([
+        _walletRepo.getActiveCashReminders(widget.phone),
+        _walletRepo.getCashRemindersHistory(widget.phone),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _active = results[0];
+        _history = results[1];
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: context.mutedSurface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(title: '💰 دفعات الشركة'),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          if (_active.isNotEmpty) ...[
+                            Text('مستحق الآن', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                            const SizedBox(height: 8),
+                            ..._active.map((r) => CashReminderCard(
+                                  reminder: r,
+                                  onPayNow: () => showPayNowSheet(context, _walletRepo, r),
+                                )),
+                            const SizedBox(height: 16),
+                          ],
+                          Text('السجل الكامل', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                          const SizedBox(height: 8),
+                          if (_history.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 32),
+                              child: Center(child: Text('لا توجد مستحقات مسجّلة بعد', style: const TextStyle(color: AppColors.textFaint))),
+                            )
+                          else
+                            ..._history.map((h) => CashHistoryTile(
+                                  entry: h,
+                                  onPayNow: h['settled'] == true ? null : () => showPayNowSheet(context, _walletRepo, h),
+                                )),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
