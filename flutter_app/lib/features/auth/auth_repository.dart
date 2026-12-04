@@ -143,6 +143,33 @@ class AuthRepository {
     }
   }
 
+  /// Re-checks a password for an already-logged-in account, for a sensitive
+  /// in-app action a shared/unattended device shouldn't let just anyone
+  /// trigger (e.g. merchant_settings_screen.dart's store open/closed
+  /// toggle — a restaurant's POS tablet is usually logged in once and left
+  /// for any staff member to use, and closing the store is the one action
+  /// on that screen with a real business impact if flipped by someone who
+  /// isn't supposed to). Reuses verify_login directly rather than going
+  /// through the full login()/ApiSession flow above — this never creates or
+  /// replaces a session, just answers "does this password match". Counts
+  /// against the same per-phone rate limiter login() does (security-156);
+  /// a repeatedly wrong confirmation locks out the same way a repeatedly
+  /// wrong login would, which is the deterrent this exists for.
+  Future<bool> verifyPassword(String phone, String password) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$supabaseUrl/rest/v1/rpc/verify_login'),
+        headers: _sbHeaders,
+        body: jsonEncode({'p_phone': normalizeEgyptianPhone(phone), 'p_password': password}),
+      ).timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return false;
+      final rows = jsonDecode(res.body) as List;
+      return rows.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Ported from accounts.ts's fieldExists() — same narrow RPCs, since the
   /// anon key can't SELECT the accounts table directly.
   Future<bool> fieldExists(String field, String value) async {

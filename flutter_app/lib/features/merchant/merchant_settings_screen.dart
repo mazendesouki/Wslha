@@ -12,6 +12,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/update_checker.dart';
 import '../../shared/widgets/branded_header.dart';
+import '../auth/auth_repository.dart';
 import '../support/support_screen.dart';
 import 'merchant_repository.dart';
 
@@ -31,6 +32,8 @@ class MerchantSettingsScreen extends StatefulWidget {
 class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
   static const _notifKey = 'wslha_notif';
   final _repo = MerchantRepository();
+  final _authRepo = AuthRepository();
+  bool _togglingOpen = false;
   final _nameCtrl = TextEditingController();
   final _taglineCtrl = TextEditingController();
   final _feeCtrl = TextEditingController();
@@ -109,6 +112,74 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
     setState(() => _notifEnabled = value);
   }
 
+  /// The store's open/closed state (unlike name/tagline/fee below) has
+  /// real, immediate business impact if flipped by whoever happens to be
+  /// holding the device — a restaurant's POS tablet is typically logged in
+  /// once by the owner/manager and left out for any staff member to use.
+  /// Requires re-entering the account password (verified server-side via
+  /// AuthRepository.verifyPassword) and applies the change right away via
+  /// merchant_set_store_open, instead of waiting for the "حفظ" button at
+  /// the bottom like the other fields — so there's no window where someone
+  /// flips the switch, something interrupts them before Save, and it quietly
+  /// never took effect (or worse, took effect only because it happened to
+  /// get saved along with an unrelated edit).
+  Future<void> _confirmAndToggleOpen(bool requestedValue) async {
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final ctrl = TextEditingController();
+        return AlertDialog(
+          title: Text(context.tr('merchant_settings_confirm_password_title')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(context.tr('merchant_settings_confirm_password_body'), style: const TextStyle(fontSize: 12.5, color: AppColors.textFaint)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                obscureText: true,
+                autofocus: true,
+                decoration: InputDecoration(labelText: context.tr('login_password_label')),
+                onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(context.tr('store_detail_cancel'))),
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(ctrl.text), child: Text(context.tr('merchant_settings_confirm_button'))),
+          ],
+        );
+      },
+    );
+    if (password == null || password.isEmpty || !mounted) return;
+
+    setState(() => _togglingOpen = true);
+    final ok = await _authRepo.verifyPassword(widget.session.phone, password);
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _togglingOpen = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('merchant_settings_confirm_password_wrong')), backgroundColor: AppColors.error),
+      );
+      return;
+    }
+
+    try {
+      await _repo.updateStoreInfo(widget.store['id'].toString(), widget.session.phone, isOpen: requestedValue);
+      if (!mounted) return;
+      setState(() {
+        _isOpen = requestedValue;
+        _togglingOpen = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _togglingOpen = false);
+      final msg = isConnectivityError(e) ? context.tr('network_error_friendly') : '${context.tr('merchant_settings_save_failed_prefix')} $e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)));
+    }
+  }
+
   Future<void> _saveStore() async {
     setState(() => _saving = true);
     try {
@@ -117,7 +188,9 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
         widget.session.phone,
         name: _nameCtrl.text.trim().isEmpty ? null : _nameCtrl.text.trim(),
         tagline: _taglineCtrl.text.trim(),
-        isOpen: _isOpen,
+        // Not isOpen — that's applied immediately, password-confirmed, by
+        // _confirmAndToggleOpen as soon as the switch is tapped, not held
+        // back for this button (see that method's doc comment for why).
         deliveryFee: num.tryParse(_feeCtrl.text.trim()),
         minOrder: num.tryParse(_minOrderCtrl.text.trim()),
       );
@@ -225,10 +298,16 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(context.tr('merchant_settings_store_open')),
+                          subtitle: Text(context.tr('merchant_settings_store_open_hint'), style: const TextStyle(fontSize: 10.5, color: AppColors.textFaint)),
                           value: _isOpen,
                           activeThumbColor: AppColors.primary,
-                          onChanged: (v) => setState(() => _isOpen = v),
+                          onChanged: _togglingOpen ? null : _confirmAndToggleOpen,
                         ),
+                        if (_togglingOpen)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 8),
+                            child: LinearProgressIndicator(minHeight: 2),
+                          ),
                         Row(
                           children: [
                             Expanded(
