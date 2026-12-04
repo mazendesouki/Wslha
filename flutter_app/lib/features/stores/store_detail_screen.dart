@@ -71,6 +71,22 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
   }
 
   void _setQty(ProductRow p, int qty) {
+    // guard_store_order_pricing() (db/security-229) rejects the insert
+    // server-side too if this somehow goes stale — this just stops the
+    // customer from filling a cart they can't actually submit.
+    if (qty > 0 && !widget.store.isOpen) {
+      showDialog(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(context.tr('store_detail_closed_title')),
+          content: Text(context.tr('store_detail_closed_body')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(context.tr('checkout_ok_button'))),
+          ],
+        ),
+      );
+      return;
+    }
     if (_cart.storeId != null && _cart.storeId != widget.store.id && _cart.count > 0) {
       showDialog(
         context: context,
@@ -155,6 +171,23 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         children: [
+          if (!widget.store.isOpen)
+            Container(
+              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline, color: AppColors.error, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(context.tr('store_detail_closed_banner'), style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w700, fontSize: 12))),
+                ],
+              ),
+            ),
           Container(
             padding: const EdgeInsets.all(14),
             margin: const EdgeInsets.only(bottom: 16),

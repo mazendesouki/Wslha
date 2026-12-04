@@ -187,8 +187,13 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       _showSuccess(code);
     } catch (e) {
       if (!mounted) return;
+      // guard_store_order_pricing() (db/security-229) rejects the insert
+      // outright if the store closed between opening the menu and
+      // confirming the order — store_detail_screen.dart's guard normally
+      // catches this earlier, this is just the server having the last word.
+      final closed = e.toString().contains('store_closed');
       setState(() {
-        _error = context.tr('checkout_error_submit');
+        _error = closed ? context.tr('checkout_error_store_closed') : context.tr('checkout_error_submit');
         _submitting = false;
       });
     }
