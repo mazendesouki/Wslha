@@ -23,6 +23,14 @@ class MerchantRepository {
     return sb.from('orders').stream(primaryKey: ['id']).eq('store_id', storeId).order('created_at', ascending: false);
   }
 
+  /// Same realtime mechanism as watchOrders above, for the store row
+  /// itself — so an open/closed change made on the web dashboard (or from
+  /// another device) shows up here immediately instead of only after this
+  /// screen happens to refetch (app relaunch, reopening settings).
+  Stream<List<Map<String, dynamic>>> watchStore(String storeId) {
+    return sb.from('stores').stream(primaryKey: ['id']).eq('id', storeId);
+  }
+
   /// Past orders only (delivered/rejected) for the dedicated history
   /// screen — same table/columns as getOrders, just a wider limit since
   /// this is a deliberate "browse the past" view rather than the live

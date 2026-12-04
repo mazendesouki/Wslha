@@ -45,6 +45,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
   Map<String, dynamic>? _store;
   bool _loading = true;
   Timer? _ticker;
+  StreamSubscription<List<Map<String, dynamic>>>? _storeSub;
   final Set<String> _knownPendingIds = {};
   bool _firstSnapshot = true;
   UpdateInfo? _requiredUpdate;
@@ -64,6 +65,16 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         _store = store;
         _loading = false;
       });
+      // Live-follows is_open (and any other store field) from here on —
+      // a change made on the web merchant dashboard, or from another
+      // device logged into the same store, now shows up immediately
+      // instead of only after this screen happens to refetch.
+      final storeId = store?['id']?.toString();
+      if (storeId != null) {
+        _storeSub = _repo.watchStore(storeId).listen((rows) {
+          if (mounted && rows.isNotEmpty) setState(() => _store = rows.first);
+        });
+      }
     });
     // Re-checked on every resume + periodically (UpdateCheckController),
     // not just here at cold start — see its doc comment for why a one-shot
@@ -83,6 +94,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _storeSub?.cancel();
     _updateCheck.dispose();
     super.dispose();
   }

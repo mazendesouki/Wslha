@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,6 +36,7 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
   final _repo = MerchantRepository();
   final _authRepo = AuthRepository();
   bool _togglingOpen = false;
+  StreamSubscription<List<Map<String, dynamic>>>? _storeSub;
   final _nameCtrl = TextEditingController();
   final _taglineCtrl = TextEditingController();
   final _feeCtrl = TextEditingController();
@@ -55,6 +58,18 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
     _minOrderCtrl.text = '${widget.store['min_order'] ?? ''}';
     _isOpen = widget.store['is_open'] as bool? ?? true;
     _load();
+    // Only is_open is synced live here, not name/tagline/fee/min order —
+    // those are plain TextEditingControllers mid-edit on this very screen,
+    // and overwriting them out from under a merchant who's half-typed a
+    // change would be worse than the staleness this is fixing.
+    final storeId = widget.store['id']?.toString();
+    if (storeId != null) {
+      _storeSub = _repo.watchStore(storeId).listen((rows) {
+        if (!mounted || rows.isEmpty || _togglingOpen) return;
+        final liveOpen = rows.first['is_open'] as bool? ?? _isOpen;
+        if (liveOpen != _isOpen) setState(() => _isOpen = liveOpen);
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -218,6 +233,7 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
 
   @override
   void dispose() {
+    _storeSub?.cancel();
     _nameCtrl.dispose();
     _taglineCtrl.dispose();
     _feeCtrl.dispose();
