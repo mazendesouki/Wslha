@@ -67,6 +67,21 @@ const Map<String, Color> _categoryColors = {
   'other': Color(0xFF6B7280),
 };
 
+const List<String> _arMonths = [
+  '', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+];
+// DateTime.weekday is 1 (Monday) .. 7 (Sunday) — index with weekday - 1.
+const List<String> _arWeekdays = ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+
+/// One step in the year → month → week → day drill-down trail, pushed
+/// when the user taps into a sub-period and popped by the back button.
+class _DrillCrumb {
+  final String level;
+  final DateTime anchor;
+  const _DrillCrumb(this.level, this.anchor);
+}
+
 class _WalletScreenState extends State<WalletScreen> {
   final _walletRepo = WalletRepository();
   UserSession? _session;
@@ -82,6 +97,16 @@ class _WalletScreenState extends State<WalletScreen> {
   String _statsPeriod = 'month';
   List<Map<String, dynamic>> _categoryStats = [];
   bool _statsLoading = false;
+
+  // db/security-238 — drill-down calendar, active for week/month/year
+  // (period='day' keeps the flat _categoryStats view above). _drillLevel
+  // starts equal to _statsPeriod and moves one step deeper ('year' →
+  // 'month' → 'week' → 'day_leaf') each time a sub-period row is tapped;
+  // _drillTrail is the breadcrumb used to step back out.
+  List<Map<String, dynamic>> _calendarRows = [];
+  String _drillLevel = 'month';
+  DateTime _drillAnchor = DateTime.now().toUtc();
+  final List<_DrillCrumb> _drillTrail = [];
 
   // Cash-reminder "pay now" flow (db/security-92/236) — amounts the
   // company flagged as owed back, with where to send it.
@@ -133,7 +158,21 @@ class _WalletScreenState extends State<WalletScreen> {
     }
   }
 
+  /// Dispatches on the selected period pill: 'day' keeps the flat
+  /// category-tile view (no drill-down below a single day), anything else
+  /// starts a fresh year/month/week drill at "now".
   Future<void> _loadStats() async {
+    if (_statsPeriod == 'day') {
+      await _loadFlatStats();
+      return;
+    }
+    _drillTrail.clear();
+    _drillLevel = _statsPeriod;
+    _drillAnchor = DateTime.now().toUtc();
+    await _loadCalendar();
+  }
+
+  Future<void> _loadFlatStats() async {
     if (_session == null) return;
     setState(() => _statsLoading = true);
     try {
@@ -156,6 +195,194 @@ class _WalletScreenState extends State<WalletScreen> {
       // Non-critical — the rest of the wallet still shows fine without it.
       if (mounted) setState(() => _statsLoading = false);
     }
+  }
+
+  /// db/security-238 — fetches the rows for the NEXT level down from
+  /// _drillLevel/_drillAnchor (year→month rows, month→week rows, week→day
+  /// rows), each already broken down by service category.
+  Future<void> _loadCalendar() async {
+    if (_session == null) return;
+    setState(() => _statsLoading = true);
+    try {
+      final rows = widget.isDriver
+          ? await _walletRepo.getEarningsCalendar(_session!.phone, _drillLevel, _drillAnchor)
+          : (await _walletRepo.getSpendingCalendar(_session!.phone, _drillLevel, _drillAnchor))
+              .map((s) => {...s, 'total_earnings': s['total_spent']})
+              .toList();
+      if (!mounted) return;
+      setState(() {
+        _calendarRows = rows;
+        _statsLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _statsLoading = false);
+    }
+  }
+
+  DateTime _subPeriodStart(Map<String, dynamic> row) => DateTime.parse(row['sub_period_start'] as String).toUtc();
+
+  /// Collapses _calendarRows (one row per sub-period + category) into one
+  /// row per sub-period, summing across categories — these are the
+  /// clickable month/week/day rows shown while drilling.
+  List<Map<String, dynamic>> _aggregatedSubPeriods() {
+    final Map<int, Map<String, dynamic>> agg = {};
+    for (final r in _calendarRows) {
+      final start = _subPeriodStart(r);
+      final key = start.millisecondsSinceEpoch;
+      final entry = agg.putIfAbsent(key, () => {'start': start, 'trips': 0, 'total_earnings': 0.0});
+      entry['trips'] = (entry['trips'] as int) + ((r['trips'] as num?)?.toInt() ?? 0);
+      entry['total_earnings'] = (entry['total_earnings'] as double) + ((r['total_earnings'] as num?)?.toDouble() ?? 0);
+    }
+    final list = agg.values.toList();
+    list.sort((a, b) => (a['start'] as DateTime).compareTo(b['start'] as DateTime));
+    return list;
+  }
+
+  /// The per-category rows for one specific day — already present in
+  /// _calendarRows from the week-level fetch, just filtered down, which is
+  /// why drilling week → day needs no extra network call.
+  List<Map<String, dynamic>> _dayLeafCategories() {
+    final rows = _calendarRows.where((r) {
+      final s = _subPeriodStart(r);
+      return s.year == _drillAnchor.year && s.month == _drillAnchor.month && s.day == _drillAnchor.day;
+    }).toList();
+    rows.sort((a, b) => ((b['total_earnings'] as num?) ?? 0).compareTo((a['total_earnings'] as num?) ?? 0));
+    return rows;
+  }
+
+  Future<void> _drillInto(DateTime subStart) async {
+    final nextLevel = _drillLevel == 'year' ? 'month' : (_drillLevel == 'month' ? 'week' : 'day_leaf');
+    _drillTrail.add(_DrillCrumb(_drillLevel, _drillAnchor));
+    if (nextLevel == 'day_leaf') {
+      // Leaf level — _calendarRows already has day+category granularity
+      // from the week-level fetch, so just re-point the anchor.
+      setState(() {
+        _drillLevel = nextLevel;
+        _drillAnchor = subStart;
+      });
+      return;
+    }
+    setState(() {
+      _drillLevel = nextLevel;
+      _drillAnchor = subStart;
+    });
+    await _loadCalendar();
+  }
+
+  Future<void> _drillBack() async {
+    if (_drillTrail.isEmpty) return;
+    final prev = _drillTrail.removeLast();
+    setState(() {
+      _drillLevel = prev.level;
+      _drillAnchor = prev.anchor;
+    });
+    await _loadCalendar();
+  }
+
+  String _drillRowLabel(DateTime d) {
+    switch (_drillLevel) {
+      case 'year':
+        return _arMonths[d.month];
+      case 'month':
+        return 'أسبوع ${d.day}/${d.month}';
+      default: // 'week' → listing days
+        return '${_arWeekdays[d.weekday - 1]} ${d.day}/${d.month}';
+    }
+  }
+
+  String _drillTitle() {
+    switch (_drillLevel) {
+      case 'year':
+        return '${_drillAnchor.year}';
+      case 'month':
+        return '${_arMonths[_drillAnchor.month]} ${_drillAnchor.year}';
+      case 'week':
+        return 'أسبوع ${_drillAnchor.day}/${_drillAnchor.month}/${_drillAnchor.year}';
+      case 'day_leaf':
+        return '${_arWeekdays[_drillAnchor.weekday - 1]} ${_drillAnchor.day}/${_drillAnchor.month}/${_drillAnchor.year}';
+      default:
+        return '';
+    }
+  }
+
+  /// Shows the individual trips/orders behind one day+category cell, each
+  /// with its own cost, capped at a limit — e.g. "local ride: fare + total",
+  /// "airport ride to/from: fare + total", "delivery order: cost + total".
+  Future<void> _openLineItemsSheet(String category) async {
+    final dayStart = DateTime.utc(_drillAnchor.year, _drillAnchor.month, _drillAnchor.day);
+    final dayEnd = dayStart.add(const Duration(days: 1));
+    const limit = 50;
+    List<Map<String, dynamic>> items = [];
+    try {
+      items = widget.isDriver
+          ? await _walletRepo.getDriverTripLineItems(_session!.phone, dayStart, dayEnd, category, limit: limit)
+          : await _walletRepo.getCustomerTripLineItems(_session!.phone, dayStart, dayEnd, category, limit: limit);
+    } catch (_) {}
+    if (!mounted) return;
+    final total = items.fold<double>(0, (sum, it) => sum + ((it['amount'] as num?)?.toDouble() ?? 0));
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (sheetContext, scrollController) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(_categoryIcons[category] ?? Icons.receipt_long, color: _categoryColors[category] ?? _categoryColors['other']),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(_categoryLabels[category] ?? category, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                    ),
+                    Text('${total.toStringAsFixed(0)} ج.م', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: _categoryColors[category] ?? _categoryColors['other'])),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text('آخر ${items.length} حركة (حد أقصى $limit)', style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                const Divider(height: 18),
+                Expanded(
+                  child: items.isEmpty
+                      ? Center(child: Text('لا توجد حركات في هذا اليوم', style: const TextStyle(color: AppColors.textFaint)))
+                      : ListView.separated(
+                          controller: scrollController,
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) => const Divider(height: 14),
+                          itemBuilder: (_, i) {
+                            final it = items[i];
+                            final amt = (it['amount'] as num?)?.toDouble() ?? 0;
+                            final at = DateTime.tryParse(it['occurred_at'] as String? ?? '')?.toLocal();
+                            final timeLabel = at == null ? '' : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(it['description'] as String? ?? '—', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                      if (timeLabel.isNotEmpty) Text(timeLabel, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                                    ],
+                                  ),
+                                ),
+                                Text('${amt.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                              ],
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadCashReminders() async {
@@ -683,7 +910,7 @@ class _WalletScreenState extends State<WalletScreen> {
                   padding: EdgeInsets.symmetric(vertical: 20),
                   child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
                 )
-              else if (_categoryStats.isEmpty)
+              else if (_statsPeriod == 'day' && _categoryStats.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   child: Center(
@@ -693,11 +920,27 @@ class _WalletScreenState extends State<WalletScreen> {
                     ),
                   ),
                 )
-              else ...[
+              else if (_statsPeriod == 'day') ...[
                 _StatsSummaryRow(stats: _categoryStats, isDriver: widget.isDriver),
                 const SizedBox(height: 10),
                 ..._categoryStats.map((s) => _CategoryStatTile(stat: s)),
-              ],
+              ] else
+                // db/security-238 — year/month/week drill-down: tap a
+                // month to see its weeks, a week to see its days, a day
+                // to see its per-service breakdown, and a service to see
+                // each individual trip/order with its own cost.
+                _DrillDownView(
+                  drillLevel: _drillLevel,
+                  title: _drillTitle(),
+                  canGoBack: _drillTrail.isNotEmpty,
+                  onBack: _drillBack,
+                  dayLeafCategories: _drillLevel == 'day_leaf' ? _dayLeafCategories() : const [],
+                  subPeriods: _drillLevel != 'day_leaf' ? _aggregatedSubPeriods() : const [],
+                  rowLabel: _drillRowLabel,
+                  emptyLabel: context.tr(widget.isDriver ? 'wallet_stats_empty' : 'wallet_spending_stats_empty'),
+                  onDrillInto: _drillInto,
+                  onOpenCategory: (c) => _openLineItemsSheet(c),
+                ),
             if (FeatureFlags.loyaltyEnabled) ...[
               const SizedBox(height: 14),
               Container(
@@ -892,16 +1135,19 @@ class _StatsSummaryRow extends StatelessWidget {
 /// trip count + total earned + average per trip.
 class _CategoryStatTile extends StatelessWidget {
   final Map<String, dynamic> stat;
-  const _CategoryStatTile({required this.stat});
+  // Set only when this tile is a day-leaf row in the drill-down (db/
+  // security-238) — opens the individual trip/order line items behind it.
+  final VoidCallback? onTap;
+  const _CategoryStatTile({required this.stat, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final category = stat['service_category'] as String? ?? 'other';
     final trips = (stat['trips'] as num?)?.toInt() ?? 0;
     final total = (stat['total_earnings'] as num?)?.toDouble() ?? 0;
-    final avg = (stat['avg_per_trip'] as num?)?.toDouble() ?? 0;
+    final avg = (stat['avg_per_trip'] as num?)?.toDouble() ?? (trips > 0 ? total / trips : 0);
     final color = _categoryColors[category] ?? _categoryColors['other']!;
-    return Container(
+    final content = Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -933,8 +1179,114 @@ class _CategoryStatTile extends StatelessWidget {
             ),
           ),
           Text('${total.toStringAsFixed(0)} ج.م', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: color)),
+          if (onTap != null) ...[
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_left, size: 18, color: AppColors.textFaint),
+          ],
         ],
       ),
+    );
+    if (onTap == null) return content;
+    return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(14), child: content);
+  }
+}
+
+/// The year/month/week drill-down body: either a list of clickable
+/// sub-period rows (months/weeks/days, aggregated across categories), or —
+/// at the day leaf — the per-category breakdown for that one day, each tap
+/// opening the individual trip/order line items behind it.
+class _DrillDownView extends StatelessWidget {
+  final String drillLevel;
+  final String title;
+  final bool canGoBack;
+  final VoidCallback onBack;
+  final List<Map<String, dynamic>> dayLeafCategories;
+  final List<Map<String, dynamic>> subPeriods;
+  final String Function(DateTime) rowLabel;
+  final String emptyLabel;
+  final void Function(DateTime) onDrillInto;
+  final void Function(String category) onOpenCategory;
+
+  const _DrillDownView({
+    required this.drillLevel,
+    required this.title,
+    required this.canGoBack,
+    required this.onBack,
+    required this.dayLeafCategories,
+    required this.subPeriods,
+    required this.rowLabel,
+    required this.emptyLabel,
+    required this.onDrillInto,
+    required this.onOpenCategory,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDayLeaf = drillLevel == 'day_leaf';
+    final rows = isDayLeaf ? dayLeafCategories : subPeriods;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            if (canGoBack)
+              IconButton(
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              ),
+            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14))),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Center(child: Text(emptyLabel, style: const TextStyle(color: AppColors.textFaint))),
+          )
+        else if (isDayLeaf)
+          ...dayLeafCategories.map((s) => _CategoryStatTile(
+                stat: s,
+                onTap: () => onOpenCategory(s['service_category'] as String? ?? 'other'),
+              ))
+        else
+          ...subPeriods.map((row) {
+            final start = row['start'] as DateTime;
+            final trips = row['trips'] as int;
+            final total = row['total_earnings'] as double;
+            return InkWell(
+              onTap: () => onDrillInto(start),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: context.surfaceColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: context.borderColor),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(rowLabel(start), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                          const SizedBox(height: 2),
+                          Text('$trips رحلة/طلب', style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                        ],
+                      ),
+                    ),
+                    Text('${total.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: AppColors.primaryDark)),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.chevron_left, size: 18, color: AppColors.textFaint),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
     );
   }
 }

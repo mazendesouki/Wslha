@@ -78,6 +78,64 @@ class WalletRepository {
     return result.map((k, v) => MapEntry(k.toString(), v.toString()));
   }
 
+  /// db/security-238 — drill-down calendar behind the stats section:
+  /// p_period='year' returns one row per (month, category) in that year,
+  /// 'month' returns one row per (week, category), 'week' one row per
+  /// (day, category). Lets the UI show months under a year, weeks under
+  /// a month, days under a week — each already broken down by service.
+  Future<List<Map<String, dynamic>>> getEarningsCalendar(String phone, String period, DateTime periodStart) async {
+    final rows = await sb.rpc('get_driver_earnings_calendar', params: {
+      'p_driver_phone': phone,
+      'p_period': period,
+      'p_period_start': periodStart.toIso8601String(),
+    });
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// Customer counterpart of getEarningsCalendar — same shape, reads
+  /// rides/orders directly like getSpendingByCategory does.
+  Future<List<Map<String, dynamic>>> getSpendingCalendar(String phone, String period, DateTime periodStart) async {
+    final rows = await sb.rpc('get_customer_spending_calendar', params: {
+      'p_customer_phone': phone,
+      'p_period': period,
+      'p_period_start': periodStart.toIso8601String(),
+    });
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// The individual trips/orders behind a single day+category cell — each
+  /// with its own cost, capped at p_limit. This is what answers "show the
+  /// cost of each flight/order, with a total" once a day is drilled into.
+  Future<List<Map<String, dynamic>>> getDriverTripLineItems(
+    String phone, DateTime start, DateTime end, String category, {int limit = 50}
+  ) async {
+    final rows = await sb.rpc('get_driver_trip_line_items', params: {
+      'p_driver_phone': phone,
+      'p_period_start': start.toIso8601String(),
+      'p_period_end': end.toIso8601String(),
+      'p_category': category,
+      'p_limit': limit,
+    });
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<List<Map<String, dynamic>>> getCustomerTripLineItems(
+    String phone, DateTime start, DateTime end, String category, {int limit = 50}
+  ) async {
+    final rows = await sb.rpc('get_customer_trip_line_items', params: {
+      'p_customer_phone': phone,
+      'p_period_start': start.toIso8601String(),
+      'p_period_end': end.toIso8601String(),
+      'p_category': category,
+      'p_limit': limit,
+    });
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
   Future<void> requestDeposit(String phone, double amount, String method, String note) async {
     await sb.rpc('request_deposit', params: {
       'p_phone': phone,
