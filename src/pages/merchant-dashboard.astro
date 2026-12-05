@@ -1802,13 +1802,17 @@ import Layout from '../components/layout.astro';
         }
       }
     } catch {}
-    const encoded = encodeURIComponent(phone);
-    const [totals, transactions] = await Promise.all([
-      sbGet(`points?phone=eq.${encoded}&select=total_points`),
-      sbGet(`point_transactions?phone=eq.${encoded}&select=points,type,created_at&order=created_at.desc&limit=10`),
+    // points/point_transactions have no anon/authenticated SELECT grant
+    // (same lockdown as wallet_transactions, security-124) — a direct
+    // sbGet() here always 401s. Use the same scoped RPCs the Flutter apps
+    // already call (get_my_points_balance/list_my_point_transactions)
+    // instead of the table directly.
+    const [totalPoints, transactions] = await Promise.all([
+      sbPost('rpc/get_my_points_balance', { p_phone: phone }),
+      sbPost('rpc/list_my_point_transactions', { p_phone: phone, p_limit: 10 }),
     ]);
     return {
-      totalPoints: (Array.isArray(totals) && (totals as any)[0]?.total_points) || 0,
+      totalPoints: (typeof totalPoints === 'number' ? totalPoints : 0) || 0,
       transactions: Array.isArray(transactions) ? (transactions as any[]) : [],
     };
   }
