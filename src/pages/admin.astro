@@ -6714,13 +6714,14 @@ async function saveMarketplaceListingFee() {
 /* ═══════════════ أرقام تحصيل الشركة (db/security-236) ═══════ */
 async function loadCompanyWalletNumbers() {
   try {
-    const rows = await sbGet('app_settings?key=in.(company_wallet_vodafone,company_wallet_orange,company_wallet_etisalat,company_wallet_instapay,company_bank_account)&select=key,value');
-    (rows||[]).forEach(r => {
-      if (r.key === 'company_wallet_vodafone') { const el = document.getElementById('company-wallet-vodafone'); if(el) el.value = r.value; }
-      if (r.key === 'company_wallet_orange')   { const el = document.getElementById('company-wallet-orange');   if(el) el.value = r.value; }
-      if (r.key === 'company_wallet_etisalat') { const el = document.getElementById('company-wallet-etisalat'); if(el) el.value = r.value; }
-      if (r.key === 'company_wallet_instapay') { const el = document.getElementById('company-wallet-instapay'); if(el) el.value = r.value; }
-      if (r.key === 'company_bank_account')    { const el = document.getElementById('company-bank-account');    if(el) el.value = r.value; }
+    // db/security-242 — app_settings.value for these 5 keys is encrypted at
+    // rest now, so a raw select would return ciphertext; this RPC decrypts.
+    const nums = await sbRpcJson('get_company_payment_numbers', {});
+    if (!nums) return;
+    const map = { vodafone: 'company-wallet-vodafone', orange: 'company-wallet-orange', etisalat: 'company-wallet-etisalat', instapay: 'company-wallet-instapay', bank: 'company-bank-account' };
+    Object.entries(map).forEach(([k, elId]) => {
+      const el = document.getElementById(elId);
+      if (el && nums[k]) el.value = nums[k];
     });
   } catch {}
 }

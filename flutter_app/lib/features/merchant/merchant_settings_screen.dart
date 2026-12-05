@@ -63,11 +63,7 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
     _feeCtrl.text = '${widget.store['delivery_fee'] ?? ''}';
     _minOrderCtrl.text = '${widget.store['min_order'] ?? ''}';
     _isOpen = widget.store['is_open'] as bool? ?? true;
-    final walletNumbers = (widget.store['wallet_numbers'] as Map?)?.cast<String, dynamic>() ?? {};
-    _vodafoneCtrl.text = walletNumbers['vodafone'] as String? ?? '';
-    _orangeCtrl.text = walletNumbers['orange'] as String? ?? '';
-    _etisalatCtrl.text = walletNumbers['etisalat'] as String? ?? '';
-    _instapayCtrl.text = walletNumbers['instapay'] as String? ?? '';
+    _loadWalletNumbers();
     _load();
     // Only is_open is synced live here, not name/tagline/fee/min order —
     // those are plain TextEditingControllers mid-edit on this very screen,
@@ -81,6 +77,19 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
         if (liveOpen != _isOpen) setState(() => _isOpen = liveOpen);
       });
     }
+  }
+
+  Future<void> _loadWalletNumbers() async {
+    final storeId = widget.store['id']?.toString();
+    if (storeId == null) return;
+    final walletNumbers = await _repo.getWalletNumbers(storeId, widget.session.phone).catchError((_) => <String, String>{});
+    if (!mounted) return;
+    setState(() {
+      _vodafoneCtrl.text = walletNumbers['vodafone'] ?? '';
+      _orangeCtrl.text = walletNumbers['orange'] ?? '';
+      _etisalatCtrl.text = walletNumbers['etisalat'] ?? '';
+      _instapayCtrl.text = walletNumbers['instapay'] ?? '';
+    });
   }
 
   Future<void> _load() async {

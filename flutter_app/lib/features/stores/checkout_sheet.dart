@@ -75,9 +75,11 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     if (method != 'محفظة' || _walletNumbers != null || _loadingWalletNumbers) return;
     setState(() => _loadingWalletNumbers = true);
     try {
-      final row = await sb.from('stores').select('wallet_numbers').eq('id', _cart.storeId!).single();
+      // db/security-242 — stores.wallet_numbers is encrypted at rest, so a
+      // raw select would return ciphertext; this RPC decrypts server-side.
+      final result = await sb.rpc('get_store_wallet_numbers', params: {'p_store_id': _cart.storeId});
       if (!mounted) return;
-      final raw = (row['wallet_numbers'] as Map?)?.cast<String, dynamic>() ?? {};
+      final raw = (result as Map?)?.cast<String, dynamic>() ?? {};
       setState(() => _walletNumbers = raw.map((k, v) => MapEntry(k, v.toString())));
     } catch (_) {
       if (mounted) setState(() => _walletNumbers = {});

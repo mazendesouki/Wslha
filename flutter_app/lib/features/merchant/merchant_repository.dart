@@ -160,4 +160,17 @@ class MerchantRepository {
       'p_wallet_numbers': walletNumbers,
     });
   }
+
+  /// db/security-242 — stores.wallet_numbers is encrypted at rest now, so
+  /// widget.store['wallet_numbers'] (from the plain select() above) is
+  /// ciphertext; this decrypts it back for the merchant to edit their own
+  /// numbers, ownership-gated the same way the setter is.
+  Future<Map<String, String>> getWalletNumbers(String storeId, String merchantPhone) async {
+    final result = await sb.rpc('merchant_get_wallet_numbers', params: {
+      'p_merchant_phone': merchantPhone,
+      'p_store_id': storeId,
+    });
+    if (result is! Map) return {};
+    return result.map((k, v) => MapEntry(k.toString(), v.toString()));
+  }
 }
