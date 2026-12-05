@@ -9,6 +9,27 @@ import 'wallet_repository.dart';
 /// CompanyDuesScreen (db/security-92/236/239) — "دفعات الشركة", amounts
 /// the company flagged as owed back.
 
+/// Same provider names already used for the merchant/driver wallet-number
+/// cards (merchant_settings_screen.dart/checkout_sheet.dart) — reused here
+/// so the pay-now sheet shows which company/bank a number belongs to, not
+/// just the bare digits.
+String walletProviderLabel(BuildContext context, String key) {
+  switch (key) {
+    case 'vodafone':
+      return context.tr('merchant_settings_wallet_vodafone');
+    case 'orange':
+      return context.tr('merchant_settings_wallet_orange');
+    case 'etisalat':
+      return context.tr('merchant_settings_wallet_etisalat');
+    case 'instapay':
+      return context.tr('merchant_settings_wallet_instapay');
+    case 'bank':
+      return context.tr('checkout_payment_bank_transfer');
+    default:
+      return key;
+  }
+}
+
 /// One row of the persistent dues history — unlike [CashReminderCard]
 /// (the urgent banner, shown only for currently-unsettled amounts), this
 /// always has somewhere to render: a settled badge + settlement date for
@@ -187,7 +208,16 @@ Future<void> showPayNowSheet(BuildContext context, WalletRepository walletRepo, 
                       children: [
                         Icon(walletProviderIcon(e.key), size: 18, color: walletProviderColor(e.key)),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(e.value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 0.5))),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(walletProviderLabel(context, e.key), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11, color: AppColors.textFaint)),
+                              const SizedBox(height: 2),
+                              Text(e.value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 0.5)),
+                            ],
+                          ),
+                        ),
                         IconButton(
                           icon: const Icon(Icons.copy, size: 18),
                           onPressed: () {
