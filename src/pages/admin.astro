@@ -3868,7 +3868,11 @@ async function openUserProfile(phone) {
     (rides || []).forEach(r => activityRows.push({ type:'🚕 رحلة', detail:`${r.from_area||'—'} ← ${r.to_area||'—'}`, amount:r.fare, status:r.status, date:r.created_at }));
 
   } else if (acc.role === 'merchant') {
-    const store = await sbGet(`stores?owner_phone=eq.${encodeURIComponent(acc.phone)}&select=*&order=created_at.desc&limit=1`);
+    // db/security-243 — raw owner_phone filter no longer works (column
+    // lockdown), use the admin RPC instead.
+    const adminPass = await getAdminPass();
+    const storeRows = adminPass ? await sbRpcRows('admin_get_store_by_owner_phone', { p_admin_phone: ADMIN.phone, p_admin_password: adminPass, p_owner_phone: acc.phone }) : null;
+    const store = storeRows;
     const s = store && store[0];
     let orders = [], ratings = [];
     if (s) {
@@ -5037,7 +5041,10 @@ async function updateRideStatus(id, status) {
 /* ═══════════════════ STORES ════════════════════════════════ */
 let allStores = [];
 async function loadStores() {
-  const data = await sbGet('stores?select=*&order=created_at.desc&limit=200');
+  // db/security-243 — stores.owner_phone lost its anon SELECT grant
+  // (column-level lockdown), so a raw select no longer returns it.
+  const pass = await getAdminPass();
+  const data = pass ? await sbRpcRows('admin_list_stores', { p_admin_phone: ADMIN.phone, p_admin_password: pass }) : null;
   allStores = data || [];
   renderStores();
 }
@@ -7311,7 +7318,9 @@ async function viewMerchantStats(phone, name) {
   document.getElementById('us-amount-lbl').textContent = '💰 المبيعات';
   document.getElementById('user-stats-modal').classList.remove('hidden');
 
-  const store = await sbGet(`stores?owner_phone=eq.${encodeURIComponent(phone)}&select=id,name&limit=1`);
+  // db/security-243 — owner_phone filter needs the admin RPC now (column lockdown).
+  const vmsPass = await getAdminPass();
+  const store = vmsPass ? await sbRpcRows('admin_get_store_by_owner_phone', { p_admin_phone: ADMIN.phone, p_admin_password: vmsPass, p_owner_phone: phone }) : null;
   const storeId = store && store[0] && store[0].id;
   if (!storeId) {
     document.getElementById('user-stats-tbody').innerHTML = '<tr><td colspan="4" style="text-align:center;color:#94A3B8;padding:2rem">هذا الحساب ليس له متجر مسجَّل بعد</td></tr>';

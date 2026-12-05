@@ -19,7 +19,9 @@ export async function getStaticPaths() {
   try {
     const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
     const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
-    const res = await fetch(`${SB_URL}/rest/v1/stores?select=*`, {
+    // db/security-243 — owner_phone/wallet_numbers lost their anon SELECT
+    // grant (column-level lockdown); select=* would error now.
+    const res = await fetch(`${SB_URL}/rest/v1/stores?select=id,name,category,category_id,emoji,area,address,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,is_active,created_at,lat,lng`, {
       headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
     });
     if (!res.ok) {
@@ -816,7 +818,9 @@ const staticMenuJson = JSON.stringify(
 
     async function loadStoreInfo(): Promise<void> {
       try {
-        const r = await fetch(`${SB_URL}/rest/v1/stores?id=eq.${encodeURIComponent(STORE.id)}&limit=1`, { headers: SB_H });
+        // db/security-243 — no explicit select= means implicit select=*,
+        // which now errors on owner_phone/wallet_numbers (column lockdown).
+        const r = await fetch(`${SB_URL}/rest/v1/stores?id=eq.${encodeURIComponent(STORE.id)}&select=is_open,delivery_fee,min_order,lat,lng&limit=1`, { headers: SB_H });
         if (!r.ok) return;
         const rows = await r.json();
         if (!rows?.[0]) return;

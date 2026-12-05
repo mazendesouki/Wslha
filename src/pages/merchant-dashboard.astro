@@ -966,7 +966,10 @@ import Layout from '../components/layout.astro';
     if (!user?.phone) { show('md-gate'); return; }
 
     // Check if they have a store
-    const stores = await sbGet(`stores?owner_phone=eq.${encodeURIComponent(user.phone)}&limit=1`);
+    // db/security-243 — owner_phone filter no longer works directly
+    // (column-level lockdown on stores); get_my_store() does the same
+    // ownership lookup server-side instead.
+    const stores = await sbPost('rpc/get_my_store', { p_merchant_phone: user.phone });
     if (stores && stores.length > 0) {
       // Already has a working store — let them straight in regardless of
       // approval-status bookkeeping (grandfathers in merchants who started

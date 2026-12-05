@@ -1203,10 +1203,10 @@
     // whose business contact number differs from their account phone.
     // owner_phone is always the actual logged-in account's number.
     try {
-      const local = currentUser.phone.startsWith('+20') ? '0' + currentUser.phone.slice(3) : currentUser.phone;
-      const intl  = currentUser.phone.startsWith('01')  ? '+2' + currentUser.phone : currentUser.phone;
-      const orFilter = 'or=(owner_phone.eq.' + encodeURIComponent(intl) + ',owner_phone.eq.' + encodeURIComponent(local) + ')';
-      const stores = await sbGet('stores?' + orFilter + '&limit=1');
+      // db/security-243 — owner_phone filter no longer works directly
+      // (column-level lockdown on stores); get_my_store() does the same
+      // phone-variant ownership match server-side instead.
+      const stores = await sbPost('rpc/get_my_store', { p_merchant_phone: currentUser.phone });
       if (!stores || !stores.length) {
         document.getElementById('loader').style.display = 'none';
         const aw = document.getElementById('auth-wall');

@@ -3,9 +3,10 @@
 // store ownership instead of customer_phone/driver_phone: a merchant's
 // orders live under their store(s), not directly under their own phone
 // column on the orders table. Resolves the caller's own store id(s) from
-// their signed token's phone (stores.owner_phone — stores SELECT is still
-// open to anon/authenticated, only UPDATE/DELETE got locked down in
-// security-171) and returns that store's orders, newest first.
+// their signed token's phone via get_my_store() (stores.owner_phone lost
+// its anon SELECT grant in security-243; get_my_store does the same
+// phone-variant ownership match server-side) and returns that store's
+// orders, newest first.
 import type { APIRoute } from 'astro';
 import { verifyAccessToken, SB_URL } from '../../../lib/session';
 
@@ -13,13 +14,6 @@ export const prerender = false;
 
 const SB_ANON_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
 const SB_H = { apikey: SB_ANON_KEY, Authorization: `Bearer ${SB_ANON_KEY}` };
-
-function localPhone(phone: string): string {
-  return phone.startsWith('+20') ? '0' + phone.slice(3) : phone;
-}
-function intlPhone(phone: string): string {
-  return phone.startsWith('0') ? '+20' + phone.slice(1) : phone;
-}
 
 export const GET: APIRoute = async ({ request, url }) => {
   const auth = request.headers.get('authorization');
@@ -32,10 +26,15 @@ export const GET: APIRoute = async ({ request, url }) => {
     return new Response(JSON.stringify({ error: 'invalid_token' }), { status: 401 });
   }
 
-  const intl = intlPhone(payload.sub);
-  const local = localPhone(payload.sub);
-  const storesFilter = `or=(owner_phone.eq.${encodeURIComponent(intl)},owner_phone.eq.${encodeURIComponent(local)})`;
-  const storesRes = await fetch(`${SB_URL}/rest/v1/stores?${storesFilter}&select=id`, { headers: SB_H });
+  // db/security-243 — stores.owner_phone lost its anon SELECT grant
+  // (column-level lockdown), so a raw owner_phone filter no longer works
+  // even when only `id` is selected; get_my_store() does the same
+  // ownership lookup server-side instead.
+  const storesRes = await fetch(`${SB_URL}/rest/v1/rpc/get_my_store`, {
+    method: 'POST',
+    headers: { ...SB_H, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_merchant_phone: payload.sub }),
+  });
   if (!storesRes.ok) {
     return new Response(JSON.stringify({ error: 'stores_fetch_failed' }), { status: 502 });
   }

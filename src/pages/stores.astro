@@ -16,7 +16,10 @@ const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
 let STORES: any[] = [];
 try {
-  const res = await fetch(`${SB_URL}/rest/v1/stores?select=*&order=created_at.desc`, { headers: SB_HEADERS });
+  // db/security-243 — owner_phone/wallet_numbers lost their anon SELECT
+  // grant (column-level lockdown); this already never used them, but
+  // select=* would now error since the client always sees a trimmed row.
+  const res = await fetch(`${SB_URL}/rest/v1/stores?select=id,name,category,category_id,emoji,area,address,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,is_active,created_at&order=created_at.desc`, { headers: SB_HEADERS });
   const rows = res.ok ? await res.json() : [];
   STORES = (Array.isArray(rows) ? rows : [])
     .filter((r: any) => r.is_active !== false)

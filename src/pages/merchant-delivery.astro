@@ -170,6 +170,16 @@ import PageHero from '../components/PageHero.astro';
       return await r.json();
     } catch { return null; }
   }
+  async function sbPost(path: string, body: object) {
+    try {
+      const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
+        method: 'POST',
+        headers: { ...SB_H, Prefer: 'return=representation' },
+        body: JSON.stringify(body),
+      });
+      return r.ok ? await r.json() : null;
+    } catch { return null; }
+  }
 
   function loadGoogleMaps(): Promise<void> {
     return new Promise((resolve) => {
@@ -282,7 +292,10 @@ import PageHero from '../components/PageHero.astro';
     try { user = JSON.parse(localStorage.getItem('wslha_user') || 'null'); } catch {}
     if (!user?.phone) { document.getElementById('gate-box')!.hidden = false; return; }
 
-    const stores = await sbGet(`stores?owner_phone=eq.${encodeURIComponent(user.phone)}&limit=1`);
+    // db/security-243 — owner_phone filter no longer works directly
+    // (column-level lockdown on stores); get_my_store() does the same
+    // ownership lookup server-side instead.
+    const stores = await sbPost('rpc/get_my_store', { p_merchant_phone: user.phone });
     if (!stores?.length) { document.getElementById('gate-box')!.hidden = false; return; }
     const s = stores[0];
     store = { id: s.id, name: s.name, address: s.address, area: s.area, lat: s.lat != null ? Number(s.lat) : null, lng: s.lng != null ? Number(s.lng) : null };

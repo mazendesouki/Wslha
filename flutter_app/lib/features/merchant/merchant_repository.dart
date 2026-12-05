@@ -3,10 +3,14 @@ import '../../core/supabase_client.dart';
 
 /// Same stores/orders tables merchant-dashboard.astro reads/writes.
 class MerchantRepository {
+  // db/security-243 — stores.owner_phone/wallet_numbers lost their anon
+  // SELECT grant (column-level lockdown), so a raw filtered select here no
+  // longer works at all; get_my_store() does the same ownership lookup
+  // server-side instead.
   Future<Map<String, dynamic>?> getStoreForOwner(String ownerPhone) async {
-    final rows = await sb.from('stores').select().eq('owner_phone', ownerPhone).limit(1);
-    if (rows.isEmpty) return null;
-    return Map<String, dynamic>.from(rows.first);
+    final rows = await sb.rpc('get_my_store', params: {'p_merchant_phone': ownerPhone});
+    if (rows is! List || rows.isEmpty) return null;
+    return Map<String, dynamic>.from(rows.first as Map);
   }
 
   Future<List<Map<String, dynamic>>> getOrders(String storeId) async {
