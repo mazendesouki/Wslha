@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 import '../../core/feature_flags.dart';
 import '../../core/service_controls.dart';
 import '../../core/session.dart';
+import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/selectable_pill.dart';
@@ -99,10 +101,44 @@ class _WalletScreenState extends State<WalletScreen> {
   // there now, not inline on this screen).
   List<Map<String, dynamic>> _cashReminders = [];
 
+  // db/security-241 — add_wallet_balance (and the cash-reminder create/
+  // settle RPCs) broadcast on this channel whenever this phone's money
+  // actually changes, so an already-open wallet screen refreshes itself
+  // instead of only updating next time it's reopened/pulled-to-refresh.
+  RealtimeChannel? _walletChannel;
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    final channel = _walletChannel;
+    if (channel != null) sb.removeChannel(channel);
+    super.dispose();
+  }
+
+  void _subscribeWalletUpdates(String phone) {
+    if (_walletChannel != null) return; // already subscribed this session
+    final variants = <String>{
+      phone,
+      if (phone.startsWith('+20')) '0${phone.substring(3)}',
+      if (phone.startsWith('0')) '+2$phone',
+    };
+    _walletChannel = sb.channel('wallet-updates')
+      ..onBroadcast(
+        event: 'update',
+        callback: (payload) {
+          final data = payload['payload'];
+          final changedPhone = data is Map ? data['phone'] as String? : null;
+          if (changedPhone == null || !variants.contains(changedPhone)) return;
+          if (!mounted) return;
+          _load();
+        },
+      )
+      ..subscribe();
   }
 
   Future<void> _load() async {
@@ -131,6 +167,7 @@ class _WalletScreenState extends State<WalletScreen> {
         _loyaltyTier = results.length > 3 ? results[3] as String : 'bronze';
         _loading = false;
       });
+      _subscribeWalletUpdates(session.phone);
       unawaited(_loadStats());
       if (widget.isDriver) unawaited(_loadCashReminders());
     } catch (e) {

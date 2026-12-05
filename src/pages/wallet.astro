@@ -293,7 +293,38 @@ import Layout from '../components/layout.astro';
   var user = null;
   try { var raw = localStorage.getItem('wslha_user'); user = raw ? JSON.parse(raw) : null; } catch {}
   if (!user) { document.getElementById('auth-box').style.display = ''; }
-  else { document.getElementById('wallet-main').style.display = 'block'; loadWallet(); loadLog(); loadSpending(); }
+  else { document.getElementById('wallet-main').style.display = 'block'; loadWallet(); loadLog(); loadSpending(); subscribeWalletUpdates(); }
+
+  // db/security-241 — add_wallet_balance broadcasts here on every wallet
+  // change (deposit approved, withdrawal processed, transfer, etc.), so
+  // this page refreshes itself instead of only updating on next reload —
+  // "harmonize the data... real-time". Can't use postgres_changes —
+  // wallet_transactions has no SELECT grant (security-124) — so this is a
+  // broadcast channel, filtered client-side by this customer's own phone.
+  function subscribeWalletUpdates() {
+    if (!user?.phone) return;
+    var variants = new Set([
+      user.phone,
+      user.phone.indexOf('+20') === 0 ? '0' + user.phone.slice(3) : user.phone,
+      user.phone.indexOf('0') === 0 ? '+2' + user.phone : user.phone,
+    ]);
+    function withSdk(cb) {
+      if (window.supabase) { cb(); return; }
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+      s.onload = cb;
+      document.head.appendChild(s);
+    }
+    withSdk(function() {
+      var sbRealtime = window.supabase.createClient(SB_URL, SB_KEY);
+      sbRealtime.channel('wallet-updates')
+        .on('broadcast', { event: 'update' }, function(msg) {
+          if (!variants.has(msg?.payload?.phone)) return;
+          loadWallet(); loadLog(); loadSpending();
+        })
+        .subscribe();
+    });
+  }
 
   function toast(msg, ok) {
     var t = document.getElementById('w-toast');

@@ -893,6 +893,35 @@ import Layout from '../components/layout.astro';
       .subscribe();
   }
 
+  // db/security-241 — add_wallet_balance broadcasts here on every wallet
+  // change (commission settlement, admin credit/debit, etc.). Unlike
+  // subscribeOrders/subscribeRatings this can't use postgres_changes —
+  // wallet_transactions has no SELECT grant (security-124) — so it's a
+  // broadcast channel instead, filtered client-side by this merchant's
+  // own phone.
+  let _walletChannel: any = null;
+  function subscribeWallet() {
+    if (!_sb) return;
+    if (_walletChannel) { try { _sb.removeChannel(_walletChannel); } catch {} }
+    let user: any = null;
+    try { user = JSON.parse(localStorage.getItem('wslha_user') || 'null'); } catch {}
+    if (!user?.phone) return;
+    const variants = new Set([
+      user.phone,
+      user.phone.startsWith('+20') ? '0' + user.phone.slice(3) : user.phone,
+      user.phone.startsWith('0') ? '+2' + user.phone : user.phone,
+    ]);
+    _walletChannel = _sb
+      .channel('wallet-updates')
+      .on('broadcast', { event: 'update' }, (msg: any) => {
+        if (!variants.has(msg?.payload?.phone)) return;
+        if (document.getElementById('tab-account')?.classList.contains('active')) {
+          loadMerchantAccountData();
+        }
+      })
+      .subscribe();
+  }
+
   async function requestNotificationPermission() {
     if (!('Notification' in window)) return;
     if (Notification.permission === 'default') {
@@ -1092,7 +1121,7 @@ import Layout from '../components/layout.astro';
 
     // Load orders + start Realtime (with polling fallback)
     await loadOrders();
-    loadSupabaseSDK().then(() => { subscribeOrders(); subscribeRatings(); });
+    loadSupabaseSDK().then(() => { subscribeOrders(); subscribeRatings(); subscribeWallet(); });
     requestNotificationPermission();
 
     // Tabs

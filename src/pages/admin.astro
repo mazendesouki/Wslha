@@ -5943,11 +5943,22 @@ async function loadFinance() {
   const avgOrd    = totalOrd ? Math.round(totalRev / totalOrd) : 0;
   const doneRides = (rides||[]).filter(r => r.status==='completed');
 
-  // Commission totals
+  // Commission totals — classified by wallet_transactions.service_category
+  // (security-235) rather than note text: every ride commission's note is
+  // literally "عمولة رحلة — X% من Y ج.م" regardless of ride_type, so the
+  // old note.includes('مطار') check could never match a real airport ride
+  // and every airport commission silently fell into the generic "رحلة"
+  // bucket. Falls back to the note-text check only for pre-security-235
+  // rows that predate the column (the handful of orphaned 'platform' rows
+  // noted in that migration).
+  const isRideCategory  = c => (c.service_category || '').startsWith('ride');
+  const isOrderCategory = c => (c.service_category || '').startsWith('order');
+  const isAirport = c => c.service_category ? c.service_category === 'ride_airport' : (c.note||'').includes('مطار');
+  const isDelivery = c => c.service_category ? isOrderCategory(c) : (c.note||'').includes('توصيل');
   const comms = (commissions||[]).filter(c => c.type === 'commission');
   const totalComm = comms.reduce((s,c) => s + Math.abs(Number(c.amount)||0), 0);
-  const rideComm  = comms.filter(c => (c.note||'').includes('رحلة') && !(c.note||'').includes('مطار')).reduce((s,c) => s + Math.abs(Number(c.amount)||0), 0);
-  const delivComm = comms.filter(c => (c.note||'').includes('توصيل')).reduce((s,c) => s + Math.abs(Number(c.amount)||0), 0);
+  const rideComm  = comms.filter(c => c.service_category ? isRideCategory(c) : ((c.note||'').includes('رحلة') && !(c.note||'').includes('مطار'))).reduce((s,c) => s + Math.abs(Number(c.amount)||0), 0);
+  const delivComm = comms.filter(isDelivery).reduce((s,c) => s + Math.abs(Number(c.amount)||0), 0);
 
   document.getElementById('fin-total-rev').textContent        = fmt(totalRev);
   document.getElementById('fin-total-commission').textContent  = fmt(totalComm);
@@ -5960,10 +5971,10 @@ async function loadFinance() {
   // Commission log
   document.getElementById('commission-tbody').innerHTML = comms.slice(0,30).map(c => {
     const d = new Date(c.created_at||0).toLocaleDateString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
-    const typeIcon = (c.note||'').includes('توصيل') ? '🛵' : (c.note||'').includes('مطار') ? '✈️' : '🚗';
+    const typeIcon = isDelivery(c) ? '🛵' : isAirport(c) ? '✈️' : '🚗';
     return `<tr>
       <td>${d}</td>
-      <td>${typeIcon} ${(c.note||'').includes('توصيل') ? 'توصيل' : (c.note||'').includes('مطار') ? 'مطار' : 'رحلة'}</td>
+      <td>${typeIcon} ${isDelivery(c) ? 'توصيل' : isAirport(c) ? 'مطار' : 'رحلة'}</td>
       <td style="font-weight:700;color:#16A34A">+${fmt(Math.abs(Number(c.amount||0)))} ج.م</td>
       <td style="font-size:.8rem;color:#64748B">${escapeHtml(c.note)||'—'}</td>
       <td style="font-size:.75rem;color:#94A3B8;direction:ltr">${escapeHtml((c.reference_id||'').slice(0,12))||'—'}</td>
@@ -7657,7 +7668,28 @@ startAutoRefresh();
       dot.style.display = status === 'SUBSCRIBED' ? 'inline-flex' : 'none';
     });
 
-  window.addEventListener('beforeunload', () => { sbRealtime.removeChannel(channel); });
+  // db/security-241 — add_wallet_balance and the cash-reminder create/
+  // settle RPCs broadcast here whenever a user's wallet or company dues
+  // actually change, so the per-user wallets table (and the finance
+  // report, which reads the same commission rows) reflect it without a
+  // manual page refresh — "harmonize the data with the management panel".
+  let _walletsDebounce = null;
+  function onWalletUpdatesBroadcast() {
+    clearTimeout(_walletsDebounce);
+    _walletsDebounce = setTimeout(() => {
+      if (typeof window.loadWalletsSection === 'function') window.loadWalletsSection();
+      if (typeof window.loadFinance === 'function') window.loadFinance();
+    }, 400);
+  }
+  const walletsChannel = sbRealtime
+    .channel('wallet-updates')
+    .on('broadcast', { event: 'update' }, onWalletUpdatesBroadcast)
+    .subscribe();
+
+  window.addEventListener('beforeunload', () => {
+    sbRealtime.removeChannel(channel);
+    sbRealtime.removeChannel(walletsChannel);
+  });
 </script>
 </body>
 </html>

@@ -2816,6 +2816,25 @@ import PageHero from '../components/PageHero.astro';
           }
         })
         .subscribe();
+
+      // db/security-241 — add_wallet_balance / cash-reminder create-settle
+      // RPCs broadcast here on every change to this driver's own money.
+      // Can't use postgres_changes — wallet_transactions/driver_cash_reminders
+      // have no SELECT grant (security-124/122) — so it's a broadcast
+      // channel instead, filtered client-side by this driver's own phone.
+      const variants = new Set([
+        driver.phone,
+        driver.phone.startsWith('+20') ? '0' + driver.phone.slice(3) : driver.phone,
+        driver.phone.startsWith('0') ? '+2' + driver.phone : driver.phone,
+      ]);
+      _sb.channel('wallet-updates')
+        .on('broadcast', { event: 'update' }, msg => {
+          if (!variants.has(msg?.payload?.phone)) return;
+          loadCashReminders();
+          if (document.getElementById('tab-account')?.classList.contains('active')) loadAccountData();
+          if (document.getElementById('tab-stats')?.classList.contains('active')) loadEarningsByCategory();
+        })
+        .subscribe();
     }
 
     if (_sb) {
