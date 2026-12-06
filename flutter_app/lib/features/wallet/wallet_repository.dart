@@ -180,14 +180,26 @@ class WalletRepository {
     });
   }
 
-  // نقاط الولاء (db/security-110) — same "scoped RPC, no direct table
-  // access" pattern as the wallet above (get_my_wallet_balance/security-49).
+  // نقاط الولاء (db/security-110). points/point_transactions have no
+  // SELECT grant at all (service-role only — see api/points/summary.ts),
+  // so get_my_points_balance/list_my_point_transactions (security definer)
+  // are the only client-facing read path — but until now they still
+  // trusted whatever p_phone the caller sent, same gap IDOR fix Phase 2
+  // already closed for the wallet balance/transactions above. Same
+  // proxy-first, RPC-fallback pattern now applied here too.
   Future<int> getLoyaltyPoints(String phone) async {
+    final data = await ApiSession.getJson('/api/points/summary?limit=1');
+    if (data != null) return (data['totalPoints'] as num?)?.toInt() ?? 0;
     final result = await sb.rpc('get_my_points_balance', params: {'p_phone': phone});
     return (result as num?)?.toInt() ?? 0;
   }
 
   Future<List<Map<String, dynamic>>> getLoyaltyHistory(String phone) async {
+    final data = await ApiSession.getJson('/api/points/summary?limit=50');
+    if (data != null) {
+      final list = data['transactions'];
+      if (list is List) return List<Map<String, dynamic>>.from(list);
+    }
     final rows = await sb.rpc('list_my_point_transactions', params: {'p_phone': phone, 'p_limit': 50});
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
@@ -208,7 +220,18 @@ class WalletRepository {
   /// Returns the EGP amount credited to the wallet. Throws with the raw
   /// RPC exception text on failure (below_minimum/insufficient_points) —
   /// see loyaltyErrorMessage for the mapped Arabic messages.
+  ///
+  /// redeem_loyalty_points trusted whatever p_phone the caller sent with
+  /// no password check at all (unlike wallet_transfer) — /api/points/redeem
+  /// closes that by resolving the phone from the signed session token
+  /// server-side instead; same proxy-first, RPC-fallback pattern as the
+  /// reads above. A real validation error from the proxy (400) also falls
+  /// back to the direct RPC call (per postJson's null-means-fall-back
+  /// contract), which then raises the same exception text either way, so
+  /// loyaltyErrorMessage keeps working unchanged.
   Future<double> redeemLoyaltyPoints(String phone, int points) async {
+    final data = await ApiSession.postJson('/api/points/redeem', {'points': points});
+    if (data != null && data['cash'] != null) return (data['cash'] as num).toDouble();
     final result = await sb.rpc('redeem_loyalty_points', params: {'p_phone': phone, 'p_points': points});
     return (result as num?)?.toDouble() ?? 0;
   }
