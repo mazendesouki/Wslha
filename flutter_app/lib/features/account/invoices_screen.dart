@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/date_format_ar.dart';
 import '../../core/i18n.dart';
-import '../../core/phone_utils.dart';
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../airport/airport_screen.dart';
@@ -83,41 +82,44 @@ class InvoicesScreen extends StatefulWidget {
 }
 
 class _InvoicesScreenState extends State<InvoicesScreen> {
-  late final String _local = normalizeEgyptianPhone(widget.customerPhone);
-  late final String _intl = toIntlEgyptianPhone(widget.customerPhone);
+  List<Map<String, dynamic>> _orders = [];
+  List<Map<String, dynamic>> _rides = [];
 
-  List<Map<String, dynamic>> _ordersLocal = [];
-  List<Map<String, dynamic>> _ordersIntl = [];
-  List<Map<String, dynamic>> _ridesLocal = [];
-  List<Map<String, dynamic>> _ridesIntl = [];
-
-  final List<StreamSubscription> _subs = [];
+  Timer? _pollTimer;
 
   String _category = 'all'; // all | ride | airport | order
   String _period = 'all'; // all | today | week | month
 
+  // db/security-244 — orders/rides lost their open SELECT grant, so the
+  // four raw .stream() subscriptions this screen used (local+intl phone
+  // format × orders+rides, worked around supabase_flutter's single-.eq()
+  // stream limit) no longer work. get_my_orders/get_my_rides already match
+  // both phone formats server-side in one call each, so this collapses to
+  // two short-interval polls instead of four live streams.
   @override
   void initState() {
     super.initState();
-    _subs.add(sb.from('orders').stream(primaryKey: ['id']).eq('customer_phone', _local).listen((rows) {
-      if (mounted) setState(() => _ordersLocal = rows);
-    }));
-    _subs.add(sb.from('orders').stream(primaryKey: ['id']).eq('customer_phone', _intl).listen((rows) {
-      if (mounted) setState(() => _ordersIntl = rows);
-    }));
-    _subs.add(sb.from('rides').stream(primaryKey: ['id']).eq('customer_phone', _local).listen((rows) {
-      if (mounted) setState(() => _ridesLocal = rows);
-    }));
-    _subs.add(sb.from('rides').stream(primaryKey: ['id']).eq('customer_phone', _intl).listen((rows) {
-      if (mounted) setState(() => _ridesIntl = rows);
-    }));
+    _poll();
+    _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) => _poll());
+  }
+
+  Future<void> _poll() async {
+    try {
+      final results = await Future.wait([
+        sb.rpc('get_my_orders', params: {'p_phone': widget.customerPhone}),
+        sb.rpc('get_my_rides', params: {'p_phone': widget.customerPhone}),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _orders = List<Map<String, dynamic>>.from(results[0] as List);
+        _rides = List<Map<String, dynamic>>.from(results[1] as List);
+      });
+    } catch (_) {}
   }
 
   @override
   void dispose() {
-    for (final s in _subs) {
-      s.cancel();
-    }
+    _pollTimer?.cancel();
     super.dispose();
   }
 
@@ -140,11 +142,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   List<_InvoiceRow> get _rows {
     final byId = <String, Map<String, dynamic>>{};
-    for (final o in [..._ordersLocal, ..._ordersIntl]) {
+    for (final o in _orders) {
       byId['order-${o['id']}'] = o;
     }
     final ridesById = <String, Map<String, dynamic>>{};
-    for (final r in [..._ridesLocal, ..._ridesIntl]) {
+    for (final r in _rides) {
       ridesById['ride-${r['id']}'] = r;
     }
 

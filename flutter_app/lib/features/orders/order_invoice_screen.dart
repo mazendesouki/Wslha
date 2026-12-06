@@ -158,7 +158,11 @@ class _OrderInvoiceScreenState extends State<OrderInvoiceScreen> {
       _error = null;
     });
     try {
-      final row = await sb.from('orders').select().eq('id', widget.orderId).single();
+      // db/security-244 — orders lost its open SELECT grant; get_order_by_id
+      // preserves the same "whoever has the link can view" behavior.
+      final rows = await sb.rpc('get_order_by_id', params: {'p_order_id': widget.orderId});
+      if (rows is! List || rows.isEmpty) throw Exception('order_not_found');
+      final row = Map<String, dynamic>.from(rows.first as Map);
       if (!mounted) return;
       setState(() {
         _order = row;

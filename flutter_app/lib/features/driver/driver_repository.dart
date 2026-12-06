@@ -545,7 +545,10 @@ class DriverRepository {
       'p_driver_phone': driverPhone,
       'p_status': 'completed',
     });
-    final ride = await sb.from('rides').select('fare').eq('id', rideId).single();
+    // db/security-244 — rides lost its open SELECT grant; get_ride_by_id
+    // preserves the same by-id lookup.
+    final rideRows = await sb.rpc('get_ride_by_id', params: {'p_ride_id': rideId});
+    final ride = Map<String, dynamic>.from((rideRows as List).first as Map);
     // Server reads the real fare + commission rate itself and credits the
     // driver's wallet — see db/security-07-commission-settlement.sql.
     // (This app never credited ride earnings at all before; orders already

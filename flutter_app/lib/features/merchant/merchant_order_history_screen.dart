@@ -14,8 +14,9 @@ const Map<String, String> _historyStatusKeys = {
 /// the live new/active board on MerchantHomeScreen so that board stays
 /// focused on what the merchant needs to act on right now.
 class MerchantOrderHistoryScreen extends StatefulWidget {
+  final String merchantPhone;
   final String storeId;
-  const MerchantOrderHistoryScreen({super.key, required this.storeId});
+  const MerchantOrderHistoryScreen({super.key, required this.merchantPhone, required this.storeId});
 
   @override
   State<MerchantOrderHistoryScreen> createState() => _MerchantOrderHistoryScreenState();
@@ -28,10 +29,10 @@ class _MerchantOrderHistoryScreenState extends State<MerchantOrderHistoryScreen>
   @override
   void initState() {
     super.initState();
-    _future = _repo.getOrderHistory(widget.storeId);
+    _future = _repo.getOrderHistory(widget.merchantPhone, widget.storeId);
   }
 
-  void _refresh() => setState(() => _future = _repo.getOrderHistory(widget.storeId));
+  void _refresh() => setState(() => _future = _repo.getOrderHistory(widget.merchantPhone, widget.storeId));
 
   @override
   Widget build(BuildContext context) {

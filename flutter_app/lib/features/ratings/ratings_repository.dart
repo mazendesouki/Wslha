@@ -215,7 +215,9 @@ class RatingsRepository {
     final codes = goodCodes.map((r) => r['order_code'] as String?).whereType<String>().toSet();
     if (codes.isEmpty) return [];
 
-    final orders = await sb.from('orders').select('code,items').eq('store_id', storeId).inFilter('code', codes.toList());
+    // db/security-244 — orders lost its open SELECT grant; this narrow RPC
+    // returns only code+items (no customer PII) for this public feature.
+    final orders = await sb.rpc('get_order_items_by_codes', params: {'p_store_id': storeId, 'p_codes': codes.toList()});
     final counts = <String, int>{};
     for (final o in orders) {
       final items = o['items'];

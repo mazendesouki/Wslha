@@ -663,8 +663,6 @@
   let currentStore    = null;
   let currentUser     = null;
   let knownPendingIds = new Set();
-  let ordersChannel   = null;
-  let _sb             = null;
   let pollTimer       = null;
   let audioCtx        = null;
   let soundEnabled    = true;
@@ -712,75 +710,28 @@
   }
 
   /* ══════════════════════════════════════════════
-     LOAD SUPABASE SDK
-  ══════════════════════════════════════════════ */
-  function loadSupabaseSDK() {
-    return new Promise((resolve, reject) => {
-      if (window.supabase) { resolve(window.supabase); return; }
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
-      s.onload = () => resolve(window.supabase);
-      s.onerror = reject;
-      document.head.appendChild(s);
-    });
-  }
-
-  /* ══════════════════════════════════════════════
      REALTIME SUBSCRIBE
   ══════════════════════════════════════════════ */
+  // db/security-244 — orders lost its open SELECT grant (RLS now only
+  // allows anon/authenticated to see the unassigned driver-dispatch pool,
+  // status='preparing'/driver_phone IS NULL — never this store's own
+  // orders). Realtime's postgres_changes only delivers a row event to a
+  // subscriber who could actually SELECT that row under RLS, so this
+  // channel would now silently never fire for this store's orders at all
+  // — not an error, just nothing, and the CHANNEL_ERROR/TIMED_OUT fallback
+  // below would never trigger since the subscribe itself still succeeds.
+  // A per-store RLS policy isn't safely possible here (no verified
+  // per-request identity — see docs/auth-migration-plan.md), so this
+  // always polls instead now; loadOrders(true) already does its own new-
+  // pending-order chime/notification detection (see below), so nothing
+  // that handleRealtimeEvent did is lost.
   async function subscribeOrders() {
-    try {
-      const sdk = await loadSupabaseSDK();
-      _sb = sdk.createClient(SB_URL, SB_KEY);
-
-      ordersChannel = _sb
-        .channel('orders-changes')
-        .on('postgres_changes', {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'orders',
-          filter: 'store_id=eq.' + currentStore.id
-        }, (payload) => {
-          handleRealtimeEvent('INSERT', payload.new);
-        })
-        .on('postgres_changes', {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'orders',
-          filter: 'store_id=eq.' + currentStore.id
-        }, (payload) => {
-          handleRealtimeEvent('UPDATE', payload.new);
-        })
-        .subscribe((status) => {
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-            console.warn('[Wslha] Realtime error, falling back to polling');
-            startPolling();
-          }
-        });
-    } catch (err) {
-      console.warn('[Wslha] Could not load Supabase SDK, using polling', err);
-      startPolling();
-    }
-  }
-
-  function handleRealtimeEvent(event, order) {
-    if (event === 'INSERT' && order.status === 'pending') {
-      if (!knownPendingIds.has(order.id)) {
-        knownPendingIds.add(order.id);
-        playChime();
-        showBrowserNotification(
-          'طلب جديد! 🛎️',
-          'من ' + (order.customer_name || 'عميل') + ' — ' + formatCurrency(order.total)
-        );
-        showToast('🛎️ طلب جديد وصل من ' + (order.customer_name || 'عميل'), 'info');
-      }
-    }
-    loadOrders(false);
+    startPolling();
   }
 
   function startPolling() {
     if (pollTimer) return;
-    pollTimer = setInterval(() => loadOrders(false), 5000);
+    pollTimer = setInterval(() => loadOrders(true), 5000);
   }
 
   /* ══════════════════════════════════════════════
@@ -856,12 +807,12 @@
       todayStart.setHours(0,0,0,0);
       const isoStart = todayStart.toISOString();
 
-      const orders = await sbGet(
-        'orders?store_id=eq.' + currentStore.id +
-        '&created_at=gte.' + isoStart +
-        '&order=created_at.desc&limit=200'
-      );
-      allOrders = orders || [];
+      // db/security-244 — orders lost its open SELECT grant; get_my_store_orders
+      // does the same store-ownership check server-side, date filter applied client-side.
+      const orders = await sbPost('rpc/get_my_store_orders', {
+        p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_limit: 200,
+      });
+      allOrders = (orders || []).filter(o => o.created_at >= isoStart);
 
       const pending    = allOrders.filter(o => o.status === 'pending');
       const active     = allOrders.filter(o => o.status === 'preparing' || o.status === 'on_the_way');

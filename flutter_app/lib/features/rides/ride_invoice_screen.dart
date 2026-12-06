@@ -38,7 +38,11 @@ class _RideInvoiceScreenState extends State<RideInvoiceScreen> {
       _error = null;
     });
     try {
-      final row = await sb.from('rides').select().eq('id', widget.rideId).single();
+      // db/security-244 — rides lost its open SELECT grant; get_ride_by_id
+      // preserves the same "whoever has the link can view" behavior.
+      final rows = await sb.rpc('get_ride_by_id', params: {'p_ride_id': widget.rideId});
+      if (rows is! List || rows.isEmpty) throw Exception('ride_not_found');
+      final row = Map<String, dynamic>.from(rows.first as Map);
       if (!mounted) return;
       setState(() {
         _ride = row;

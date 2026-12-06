@@ -808,7 +808,6 @@ import Layout from '../components/layout.astro';
 
   // ── Realtime ──
   let _sb: any = null;
-  let _ordersChannel: any = null;
   let _ratingsChannel: any = null;
 
   function loadSupabaseSDK(): Promise<void> {
@@ -825,37 +824,19 @@ import Layout from '../components/layout.astro';
     });
   }
 
+  // db/security-244 — orders lost its open SELECT grant (RLS now only
+  // allows anon/authenticated to see the unassigned driver-dispatch pool,
+  // status='preparing'). A brand-new order starts at status='pending',
+  // which never matches that pool, and Realtime's postgres_changes only
+  // delivers a row event to a subscriber who could actually SELECT that
+  // row under RLS — so this channel would now silently never fire INSERT/
+  // UPDATE for this store's orders at all (not an error, just nothing),
+  // and the automatic CHANNEL_ERROR/TIMED_OUT fallback below would never
+  // trigger since the subscribe itself still succeeds. A per-store RLS
+  // policy isn't safely possible here (no verified per-request identity —
+  // see docs/auth-migration-plan.md), so this always polls instead now.
   function subscribeOrders() {
-    if (!_sb || !currentStore) { startOrdersPolling(); return; }
-    if (_ordersChannel) { try { _sb.removeChannel(_ordersChannel); } catch {} }
-
-    _ordersChannel = _sb
-      .channel(`merchant-orders-${currentStore.id}`)
-      .on('postgres_changes', {
-        event: 'INSERT', schema: 'public', table: 'orders',
-        filter: `store_id=eq.${currentStore.id}`,
-      }, (payload: any) => {
-        const o = payload.new || {};
-        playChime();
-        toast('🔔 طلب جديد وصل!', 4000);
-        showBrowserNotification(
-          '🛎️ طلب جديد في ' + (currentStore.name || 'متجرك'),
-          `${o.customer_name || 'عميل جديد'} · ${o.total || 0} ج.م`,
-          '/merchant-dashboard'
-        );
-        loadOrders(false);
-      })
-      .on('postgres_changes', {
-        event: 'UPDATE', schema: 'public', table: 'orders',
-        filter: `store_id=eq.${currentStore.id}`,
-      }, () => loadOrders(false))
-      .subscribe((status: string) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          if (!ordersPollTimer) startOrdersPolling();
-        } else if (status === 'SUBSCRIBED') {
-          if (ordersPollTimer) { clearInterval(ordersPollTimer); ordersPollTimer = null; }
-        }
-      });
+    startOrdersPolling();
   }
 
   // A new customer rating lands on the CUSTOMER's device, not the
@@ -1226,7 +1207,9 @@ import Layout from '../components/layout.astro';
           return viaToken.filter((o: any) =>
             o.store_id === currentStore.id && o.created_at >= today && (o.status === 'delivered' || o.status === 'completed'));
         }
-        return await sbGet(`orders?store_id=eq.${currentStore.id}&created_at=gte.${today}&status=in.(delivered,completed)&select=total,subtotal`);
+        // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
+        const todayRows = await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_statuses: ['delivered', 'completed'] });
+        return (todayRows || []).filter((o: any) => o.created_at >= today);
       })(),
       sbGet(`products?store_id=eq.${currentStore.id}&select=is_available`),
     ]);
@@ -1598,7 +1581,8 @@ import Layout from '../components/layout.astro';
     const viaToken = await fetchMerchantOrdersViaToken();
     const orders = viaToken
       ? viaToken.filter((o: any) => o.store_id === currentStore.id).slice(0, 40)
-      : await sbGet(`orders?store_id=eq.${currentStore.id}&order=created_at.desc&limit=40`);
+      // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
+      : await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_limit: 40 });
     if (!orders) return;
 
     const pending  = orders.filter((o: any) => o.status === 'pending');
@@ -1608,8 +1592,19 @@ import Layout from '../components/layout.astro';
     // Detect genuinely new pending orders → chime
     const currentPendingIds = new Set<string>(pending.map((o: any) => o.id));
     if (announce) {
-      const hasNew = pending.some((o: any) => !knownPendingIds.has(o.id));
-      if (hasNew) { playChime(); toast('🔔 طلب جديد وصل!'); }
+      const newOnes = pending.filter((o: any) => !knownPendingIds.has(o.id));
+      if (newOnes.length) {
+        playChime(); toast('🔔 طلب جديد وصل!');
+        // db/security-244 — this used to fire from the (now removed, see
+        // subscribeOrders) postgres_changes INSERT handler; moved here so
+        // the browser-notification behavior isn't lost under polling.
+        const o = newOnes[0];
+        showBrowserNotification(
+          '🛎️ طلب جديد في ' + (currentStore.name || 'متجرك'),
+          `${o.customer_name || 'عميل جديد'} · ${o.total || 0} ج.م`,
+          '/merchant-dashboard'
+        );
+      }
     }
     knownPendingIds = currentPendingIds;
 
@@ -1887,7 +1882,8 @@ import Layout from '../components/layout.astro';
               return viaToken.filter((o: any) =>
                 o.store_id === currentStore.id && (o.status === 'delivered' || o.status === 'completed'));
             }
-            return await sbGet(`orders?store_id=eq.${encodeURIComponent(currentStore.id)}&status=in.(delivered,completed)&select=total,created_at&order=created_at.desc&limit=1000`);
+            // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
+            return await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_statuses: ['delivered', 'completed'], p_limit: 1000 });
           })()
         : Promise.resolve(null),
     ]);

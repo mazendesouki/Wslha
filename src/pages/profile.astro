@@ -1124,15 +1124,13 @@ import { endServerSession, getValidAccessToken } from '../utils/clientSession';
         }
       }
     } catch {}
-    const intl  = intlPhone(phone);
-    const local = localPhone(phone);
-    const col = role === 'driver' ? 'driver_phone' : 'customer_phone';
-    const filter = 'or=(' + col + '.eq.' + encodeURIComponent(intl) + ',' + col + '.eq.' + encodeURIComponent(local) + ')';
-    // Same trimmed column set as /api/history/orders.ts's select — this is
-    // only the fallback path for a session without a valid access token.
-    const select = 'select=id,code,status,store_name,items,items_summary,total,created_at';
-    const data = await sbFetch(SB_URL + '/rest/v1/orders?' + select + '&' + filter + '&order=created_at.desc&limit=100');
-    return Array.isArray(data) ? data : [];
+    // db/security-244 — orders lost its open SELECT grant; get_my_orders
+    // does the same own-phone lookup instead, for this no-token fallback.
+    const res = await fetch(SB_URL + '/rest/v1/rpc/get_my_orders', {
+      method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+    }).catch(() => null);
+    const data = res && res.ok ? await res.json() : null;
+    return Array.isArray(data) ? data.slice(0, 100) : [];
   }
   async function fetchRides(phone, role) {
     try {
@@ -1145,15 +1143,13 @@ import { endServerSession, getValidAccessToken } from '../utils/clientSession';
         }
       }
     } catch {}
-    const intl  = intlPhone(phone);
-    const local = localPhone(phone);
-    const col = role === 'driver' ? 'driver_phone' : 'customer_phone';
-    const filter = 'or=(' + col + '.eq.' + encodeURIComponent(intl) + ',' + col + '.eq.' + encodeURIComponent(local) + ')';
-    // Same trimmed column set as /api/history/rides.ts's select — this is
-    // only the fallback path for a session without a valid access token.
-    const select = 'select=id,status,from_area,to_area,fare,distance_km,eta_minutes,created_at,accepted_at,driver_name';
-    const data = await sbFetch(SB_URL + '/rest/v1/rides?' + select + '&' + filter + '&order=created_at.desc&limit=100');
-    return Array.isArray(data) ? data : [];
+    // db/security-244 — rides lost its open SELECT grant; get_my_rides
+    // does the same own-phone lookup instead, for this no-token fallback.
+    const res = await fetch(SB_URL + '/rest/v1/rpc/get_my_rides', {
+      method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+    }).catch(() => null);
+    const data = res && res.ok ? await res.json() : null;
+    return Array.isArray(data) ? data.slice(0, 100) : [];
   }
   function localPhone(phone) {
     return phone.startsWith('+20') ? '0' + phone.slice(3) : phone;

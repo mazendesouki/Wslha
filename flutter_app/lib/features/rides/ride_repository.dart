@@ -207,13 +207,17 @@ class RideRepository {
   /// a dedicated "رحلاتي المجدولة" list so they can review/cancel before
   /// a driver ever sees the request (see createRide's scheduledAt doc).
   Future<List<Map<String, dynamic>>> fetchScheduledRides(String phone) async {
-    final rows = await sb
-        .from('rides')
-        .select()
-        .eq('customer_phone', phone)
-        .eq('status', 'scheduled')
-        .order('scheduled_at');
-    return List<Map<String, dynamic>>.from(rows);
+    // db/security-244 — rides lost its open SELECT grant; get_my_rides
+    // returns this phone's own rows, filtered/sorted client-side.
+    final local = normalizeEgyptianPhone(phone);
+    final intl = toIntlEgyptianPhone(phone);
+    final rows = await sb.rpc('get_my_rides', params: {'p_phone': phone});
+    final list = (rows as List)
+        .cast<Map<String, dynamic>>()
+        .where((r) => (r['customer_phone'] == local || r['customer_phone'] == intl) && r['status'] == 'scheduled')
+        .toList()
+      ..sort((a, b) => (a['scheduled_at'] as String? ?? '').compareTo(b['scheduled_at'] as String? ?? ''));
+    return list;
   }
 
   Future<bool> cancelScheduledRide(String rideId, String phone) async {
@@ -331,10 +335,18 @@ class RideRepository {
     }
   }
 
-  /// Realtime status tracking, same table/columns driver-dashboard.astro
-  /// updates (status, driver_phone, driver_name).
-  Stream<List<Map<String, dynamic>>> watchRide(String rideId) {
-    return sb.from('rides').stream(primaryKey: ['id']).eq('id', rideId);
+  /// Status tracking (status, driver_phone, driver_name). db/security-244
+  /// — rides lost its open SELECT grant, so a raw .stream() subscription
+  /// no longer works; short-interval polling via get_ride_by_id instead,
+  /// same pattern as MerchantRepository.watchOrders.
+  Stream<List<Map<String, dynamic>>> watchRide(String rideId) async* {
+    while (true) {
+      try {
+        final rows = await sb.rpc('get_ride_by_id', params: {'p_ride_id': rideId});
+        yield List<Map<String, dynamic>>.from(rows as List);
+      } catch (_) {}
+      await Future.delayed(const Duration(seconds: 4));
+    }
   }
 
   /// Same table track.astro's live map polls/subscribes to — the driver
@@ -401,17 +413,19 @@ class RideRepository {
     final viaToken = await _findActiveRideViaToken(column, phone);
     if (viaToken != null) return viaToken;
 
+    // db/security-244 — rides lost its open SELECT grant; get_my_rides
+    // returns this phone's own rows (full row, already newest-first).
     final local = normalizeEgyptianPhone(phone);
     final intl = toIntlEgyptianPhone(phone);
-    final filter = '$column.eq.$local,$column.eq.$intl';
-    final rows = await sb
-        .from('rides')
-        .select()
-        .or(filter)
-        .not('status', 'in', '(completed,cancelled)')
-        .order('created_at', ascending: false)
-        .limit(1);
-    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+    final rows = await sb.rpc('get_my_rides', params: {'p_phone': phone});
+    if (rows is! List) return null;
+    for (final row in rows) {
+      final r = row as Map<String, dynamic>;
+      if ((r[column] == local || r[column] == intl) && !const {'completed', 'cancelled'}.contains(r['status'])) {
+        return r;
+      }
+    }
+    return null;
   }
 
   /// `rides` only carries driver_name/driver_phone once a driver accepts —

@@ -118,17 +118,17 @@ class OrdersRepository {
     final viaToken = await _findActiveOrderViaToken('customer_phone', phone);
     if (viaToken != null) return viaToken;
 
-    final local = normalizeEgyptianPhone(phone);
-    final intl = toIntlEgyptianPhone(phone);
-    final filter = 'customer_phone.eq.$local,customer_phone.eq.$intl';
-    final rows = await sb
-        .from('orders')
-        .select()
-        .or(filter)
-        .not('status', 'in', '(delivered,rejected,cancelled)')
-        .order('created_at', ascending: false)
-        .limit(1);
-    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+    // db/security-244 — orders lost its open SELECT grant; get_my_orders
+    // returns this phone's own rows (either role) for the no-token fallback.
+    final rows = await sb.rpc('get_my_orders', params: {'p_phone': phone});
+    if (rows is! List) return null;
+    for (final row in rows) {
+      final o = row as Map<String, dynamic>;
+      if (o['customer_phone'] == normalizeEgyptianPhone(phone) || o['customer_phone'] == toIntlEgyptianPhone(phone)) {
+        if (!_kOrderTerminalStatuses.contains(o['status'])) return o;
+      }
+    }
+    return null;
   }
 
   /// Driver-side counterpart, used by DriverHomeScreen to repopulate
@@ -142,27 +142,25 @@ class OrdersRepository {
     final viaToken = await _findActiveOrderViaToken('driver_phone', phone);
     if (viaToken != null) return viaToken;
 
-    final local = normalizeEgyptianPhone(phone);
-    final intl = toIntlEgyptianPhone(phone);
-    final filter = 'driver_phone.eq.$local,driver_phone.eq.$intl';
-    final rows = await sb
-        .from('orders')
-        .select()
-        .or(filter)
-        .not('status', 'in', '(delivered,rejected,cancelled)')
-        .order('created_at', ascending: false)
-        .limit(1);
-    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+    // db/security-244 — orders lost its open SELECT grant; get_my_orders
+    // returns this phone's own rows (either role) for the no-token fallback.
+    final rows = await sb.rpc('get_my_orders', params: {'p_phone': phone});
+    if (rows is! List) return null;
+    for (final row in rows) {
+      final o = row as Map<String, dynamic>;
+      if (o['driver_phone'] == normalizeEgyptianPhone(phone) || o['driver_phone'] == toIntlEgyptianPhone(phone)) {
+        if (!_kOrderTerminalStatuses.contains(o['status'])) return o;
+      }
+    }
+    return null;
   }
 
   Future<HistoryStats> fetchStats(String phone) async {
-    final local = normalizeEgyptianPhone(phone);
-    final intl = toIntlEgyptianPhone(phone);
-    final filter = 'customer_phone.eq.$local,customer_phone.eq.$intl';
-
+    // db/security-244 — orders/rides lost their open SELECT grant;
+    // get_my_orders/get_my_rides return this phone's own rows instead.
     final results = await Future.wait([
-      sb.from('orders').select('status,total').or(filter),
-      sb.from('rides').select('status,fare').or(filter),
+      sb.rpc('get_my_orders', params: {'p_phone': phone}),
+      sb.rpc('get_my_rides', params: {'p_phone': phone}),
     ]);
 
     final orders = results[0] as List;
@@ -281,31 +279,16 @@ class OrdersRepository {
     final tokenResult = await _fetchHistoryViaToken();
     if (tokenResult != null) return tokenResult;
 
-    final local = normalizeEgyptianPhone(phone);
-    final intl = toIntlEgyptianPhone(phone);
-    final filter = 'customer_phone.eq.$local,customer_phone.eq.$intl';
-
+    // db/security-244 — orders/rides lost their open SELECT grant;
+    // get_my_orders/get_my_rides return this phone's own rows (full row,
+    // already ordered newest-first), same 50-row cap applied client-side.
     final results = await Future.wait([
-      sb
-          .from('orders')
-          // 'source' and 'icon' were guessed wrong (confirmed via direct
-          // REST probing — neither exists on this table) and removed.
-          // store_id/items added for "اطلب تاني" (see orders_screen.dart).
-          .select('id,status,store_name,total,created_at,store_id,items')
-          .or(filter)
-          .order('created_at', ascending: false)
-          .limit(50),
-      sb
-          .from('rides')
-          // from_lat/from_lng/to_lat/to_lng added for "احجز تاني".
-          .select('id,status,from_area,to_area,fare,driver_name,ride_type,created_at,from_lat,from_lng,to_lat,to_lng')
-          .or(filter)
-          .order('created_at', ascending: false)
-          .limit(50),
+      sb.rpc('get_my_orders', params: {'p_phone': phone}),
+      sb.rpc('get_my_rides', params: {'p_phone': phone}),
     ]);
 
-    final orders = (results[0] as List).map((o) => _customerOrderRowToItem(o as Map<String, dynamic>));
-    final rides = (results[1] as List).map((r) => _customerRideRowToItem(r as Map<String, dynamic>));
+    final orders = (results[0] as List).take(50).map((o) => _customerOrderRowToItem(o as Map<String, dynamic>));
+    final rides = (results[1] as List).take(50).map((r) => _customerRideRowToItem(r as Map<String, dynamic>));
 
     final all = [...orders, ...rides];
     all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
@@ -323,21 +306,12 @@ class OrdersRepository {
   /// test account with 247 lifetime rows was showing ~50-61 in these
   /// tallies. See orders_screen.dart/driver_orders_screen.dart.
   Future<List<HistoryItem>> fetchHistoryForStats(String phone) async {
-    final local = normalizeEgyptianPhone(phone);
-    final intl = toIntlEgyptianPhone(phone);
-    final filter = 'customer_phone.eq.$local,customer_phone.eq.$intl';
-
+    // db/security-244 — orders/rides lost their open SELECT grant;
+    // get_my_orders/get_my_rides return this phone's own rows, uncapped
+    // (same reason this method exists — see its doc comment above).
     final results = await Future.wait([
-      sb
-          .from('orders')
-          .select('id,status,store_name,total,created_at,store_id,items')
-          .or(filter)
-          .order('created_at', ascending: false),
-      sb
-          .from('rides')
-          .select('id,status,from_area,to_area,fare,driver_name,ride_type,created_at,from_lat,from_lng,to_lat,to_lng')
-          .or(filter)
-          .order('created_at', ascending: false),
+      sb.rpc('get_my_orders', params: {'p_phone': phone}),
+      sb.rpc('get_my_rides', params: {'p_phone': phone}),
     ]);
 
     final orders = (results[0] as List).map((o) => _customerOrderRowToItem(o as Map<String, dynamic>));
@@ -380,23 +354,16 @@ class OrdersRepository {
     final tokenResult = await _fetchHistoryViaToken();
     if (tokenResult != null) return tokenResult;
 
+    // db/security-244 — orders/rides lost their open SELECT grant;
+    // get_my_orders/get_my_rides return this phone's own rows (full row,
+    // already ordered newest-first), same 50-row cap applied client-side.
     final results = await Future.wait([
-      sb
-          .from('orders')
-          .select('id,status,store_name,total,created_at')
-          .eq('driver_phone', driverPhone)
-          .order('created_at', ascending: false)
-          .limit(50),
-      sb
-          .from('rides')
-          .select('id,status,from_area,to_area,fare,ride_type,created_at')
-          .eq('driver_phone', driverPhone)
-          .order('created_at', ascending: false)
-          .limit(50),
+      sb.rpc('get_my_orders', params: {'p_phone': driverPhone}),
+      sb.rpc('get_my_rides', params: {'p_phone': driverPhone}),
     ]);
 
-    final orders = (results[0] as List).map((o) => _driverOrderRowToItem(o as Map<String, dynamic>));
-    final rides = (results[1] as List).map((r) => _driverRideRowToItem(r as Map<String, dynamic>));
+    final orders = (results[0] as List).take(50).map((o) => _driverOrderRowToItem(o as Map<String, dynamic>));
+    final rides = (results[1] as List).take(50).map((r) => _driverRideRowToItem(r as Map<String, dynamic>));
 
     final all = [...orders, ...rides];
     all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
@@ -407,17 +374,11 @@ class OrdersRepository {
   /// fetchHistoryForStats() above for why this must never derive lifetime
   /// stats from the capped list.
   Future<List<HistoryItem>> fetchDriverHistoryForStats(String driverPhone) async {
+    // db/security-244 — orders/rides lost their open SELECT grant;
+    // get_my_orders/get_my_rides return this phone's own rows, uncapped.
     final results = await Future.wait([
-      sb
-          .from('orders')
-          .select('id,status,store_name,total,created_at')
-          .eq('driver_phone', driverPhone)
-          .order('created_at', ascending: false),
-      sb
-          .from('rides')
-          .select('id,status,from_area,to_area,fare,ride_type,created_at')
-          .eq('driver_phone', driverPhone)
-          .order('created_at', ascending: false),
+      sb.rpc('get_my_orders', params: {'p_phone': driverPhone}),
+      sb.rpc('get_my_rides', params: {'p_phone': driverPhone}),
     ]);
 
     final orders = (results[0] as List).map((o) => _driverOrderRowToItem(o as Map<String, dynamic>));

@@ -13,18 +13,27 @@ class MerchantRepository {
     return Map<String, dynamic>.from(rows.first as Map);
   }
 
-  Future<List<Map<String, dynamic>>> getOrders(String storeId) async {
-    final rows = await sb
-        .from('orders')
-        .select()
-        .eq('store_id', storeId)
-        .order('created_at', ascending: false)
-        .limit(100);
-    return List<Map<String, dynamic>>.from(rows);
+  // db/security-244 — orders lost its open SELECT grant; get_my_store_orders
+  // does the same store-ownership check server-side instead.
+  Future<List<Map<String, dynamic>>> getOrders(String merchantPhone, String storeId) async {
+    final rows = await sb.rpc('get_my_store_orders', params: {
+      'p_merchant_phone': merchantPhone, 'p_store_id': storeId, 'p_limit': 100,
+    });
+    return List<Map<String, dynamic>>.from(rows as List);
   }
 
-  Stream<List<Map<String, dynamic>>> watchOrders(String storeId) {
-    return sb.from('orders').stream(primaryKey: ['id']).eq('store_id', storeId).order('created_at', ascending: false);
+  // db/security-244 — orders lost its open SELECT grant, so a raw
+  // .stream() subscription (which needs table-level SELECT to replicate
+  // changes) no longer works. Short-interval polling via get_my_store_orders
+  // instead — the same pattern driver-dashboard.astro's dispatch board
+  // (pollRides/pollOrders) already uses for comparable live-board data.
+  Stream<List<Map<String, dynamic>>> watchOrders(String merchantPhone, String storeId) async* {
+    while (true) {
+      try {
+        yield await getOrders(merchantPhone, storeId);
+      } catch (_) {}
+      await Future.delayed(const Duration(seconds: 4));
+    }
   }
 
   /// Same realtime mechanism as watchOrders above, for the store row
@@ -39,15 +48,12 @@ class MerchantRepository {
   /// screen — same table/columns as getOrders, just a wider limit since
   /// this is a deliberate "browse the past" view rather than the live
   /// kitchen board.
-  Future<List<Map<String, dynamic>>> getOrderHistory(String storeId, {int limit = 200}) async {
-    final rows = await sb
-        .from('orders')
-        .select()
-        .eq('store_id', storeId)
-        .inFilter('status', ['delivered', 'rejected', 'cancelled'])
-        .order('created_at', ascending: false)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows);
+  Future<List<Map<String, dynamic>>> getOrderHistory(String merchantPhone, String storeId, {int limit = 200}) async {
+    final rows = await sb.rpc('get_my_store_orders', params: {
+      'p_merchant_phone': merchantPhone, 'p_store_id': storeId,
+      'p_statuses': ['delivered', 'rejected', 'cancelled'], 'p_limit': limit,
+    });
+    return List<Map<String, dynamic>>.from(rows as List);
   }
 
   // merchant_accept_order/merchant_reject_order (security-48) verify the

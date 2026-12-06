@@ -274,7 +274,11 @@ import PageHero from '../components/PageHero.astro';
   function el(id) { return document.getElementById(id); }
 
   async function fetchRide(id) {
-    const r = await fetch(`${SB_URL}/rest/v1/rides?id=eq.${id}&select=*`, { headers: SB_H });
+    // db/security-244 — rides lost its open SELECT grant; get_ride_by_id
+    // preserves the same "whoever has the link can view" tracking behavior.
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/get_ride_by_id`, {
+      method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_ride_id: id }),
+    });
     if (!r.ok) return null;
     const rows = await r.json();
     return rows?.[0] || null;
@@ -459,24 +463,19 @@ import PageHero from '../components/PageHero.astro';
     pollDriverLocation(phone);
   }
 
+  // db/security-244 — rides lost its open SELECT grant (RLS now only
+  // allows the unassigned driver-dispatch pool), so a postgres_changes
+  // subscription filtered by `id=eq.X` would subscribe successfully but
+  // then never actually receive an event for this specific ride (its row
+  // doesn't match the pool condition once a driver is assigned — exactly
+  // the case this page cares about most). Worse, since .subscribe()
+  // reports SUBSCRIBED regardless, the CHANNEL_ERROR/TIMED_OUT fallback
+  // below would never trigger either, so this always polls instead now
+  // (fetchRide already calls get_ride_by_id, same by-id capability-link
+  // RPC the Flutter app's equivalent screen uses).
   function subscribeRideUpdates(id) {
-    if (_rideChannel) { _rideChannel.unsubscribe(); _rideChannel = null; }
     if (ridePollTimer) { clearInterval(ridePollTimer); ridePollTimer = null; }
-
-    function tryRealtime() {
-      if (!_sb) { ridePollTimer = setInterval(() => fetchRide(id).then((r) => r && renderRide(r)), 6000); return; }
-      _rideChannel = _sb.channel(`ride-${id}`)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rides', filter: `id=eq.${id}` }, (payload) => {
-          renderRide(payload.new);
-        })
-        .subscribe((status) => {
-          if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !ridePollTimer) {
-            ridePollTimer = setInterval(() => fetchRide(id).then((r) => r && renderRide(r)), 6000);
-          }
-          if (status === 'SUBSCRIBED') { clearInterval(ridePollTimer); ridePollTimer = null; }
-        });
-    }
-    if (_sb) tryRealtime(); else setTimeout(tryRealtime, 1200);
+    ridePollTimer = setInterval(() => fetchRide(id).then((r) => r && renderRide(r)), 6000);
   }
 
   function stopLive() {

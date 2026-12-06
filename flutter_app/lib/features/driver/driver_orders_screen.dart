@@ -180,7 +180,11 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
   Future<void> _openItem(HistoryItem item) async {
     if (item.kind == 'ride' && _activeRideStatuses.contains(item.status)) {
       try {
-        final row = await sb.from('rides').select().eq('id', item.id).single();
+        // db/security-244 — rides lost its open SELECT grant; get_ride_by_id
+        // preserves the same by-id lookup.
+        final rideRows = await sb.rpc('get_ride_by_id', params: {'p_ride_id': item.id});
+        if (rideRows is! List || rideRows.isEmpty) throw Exception('ride_not_found');
+        final row = Map<String, dynamic>.from(rideRows.first as Map);
         ActiveJobStore.instance.activate('ride', row, rideStep: row['status'] as String?);
         widget.onNavigateTab?.call(0);
       } catch (e) {

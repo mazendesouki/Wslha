@@ -11,13 +11,6 @@ export const prerender = false;
 
 const SB_ANON_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
 
-function localPhone(phone: string): string {
-  return phone.startsWith('+20') ? '0' + phone.slice(3) : phone;
-}
-function intlPhone(phone: string): string {
-  return phone.startsWith('0') ? '+20' + phone.slice(1) : phone;
-}
-
 export const GET: APIRoute = async ({ request }) => {
   const auth = request.headers.get('authorization');
   const token = auth?.startsWith('Bearer ') ? auth.slice(7) : null;
@@ -29,11 +22,6 @@ export const GET: APIRoute = async ({ request }) => {
     return new Response(JSON.stringify({ error: 'invalid_token' }), { status: 401 });
   }
 
-  const intl = intlPhone(payload.sub);
-  const local = localPhone(payload.sub);
-  const filter =
-    `or=(customer_phone.eq.${encodeURIComponent(intl)},customer_phone.eq.${encodeURIComponent(local)},` +
-    `driver_phone.eq.${encodeURIComponent(intl)},driver_phone.eq.${encodeURIComponent(local)})`;
   // NOT select-trimmed, deliberately: this one endpoint is shared by far
   // more consumers than it first looked — profile.astro's order history/
   // stats, driver-dashboard.astro's restoreActiveRide()/showActiveOrder()
@@ -46,9 +34,18 @@ export const GET: APIRoute = async ({ request }) => {
   // breakage wasn't visible until traced consumer-by-consumer. Hand-
   // maintaining a precise column list across 4 call sites in 2 codebases
   // is too fragile to be worth the bandwidth saving here; this route stays
-  // select=* while the actually-single-consumer trims elsewhere stand.
-  const res = await fetch(`${SB_URL}/rest/v1/orders?select=*&${filter}&order=created_at.desc&limit=100`, {
-    headers: { apikey: SB_ANON_KEY, Authorization: `Bearer ${SB_ANON_KEY}` },
+  // full-row while the actually-single-consumer trims elsewhere stand.
+  //
+  // db/security-244 — orders lost its open SELECT grant, so the raw
+  // filtered select below would now return nothing for this route's own
+  // anon-key request even though the token was already verified above;
+  // get_my_orders (security definer) does the same phone-variant match
+  // server-side, bypassing RLS the same way every other admin/ownership
+  // RPC in this project already does.
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_orders`, {
+    method: 'POST',
+    headers: { apikey: SB_ANON_KEY, Authorization: `Bearer ${SB_ANON_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_phone: payload.sub }),
   });
   if (!res.ok) {
     return new Response(JSON.stringify({ error: 'orders_fetch_failed' }), { status: 502 });

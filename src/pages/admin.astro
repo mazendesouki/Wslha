@@ -2453,6 +2453,10 @@ async function sbCount(path) {
 // separate lockdown). Previously `limit=500` silently dropped anything
 // past the newest 500 rows with no way to reach it; this fetches one page
 // at a time and reports the real total so the UI can show "page X of Y".
+//
+// db/security-244 — orders/rides lost their open SELECT grant, so this no
+// longer applies to them (loadOrders/loadRides below use sbRpcPaged
+// instead); still used for other still-open tables.
 async function sbGetPaged(path, page = 1, pageSize = 50, withCount = true) {
   const pass = await getAdminPass();
   if (!pass) return { rows: [], total: 0 };
@@ -2472,6 +2476,34 @@ async function sbGetPaged(path, page = 1, pageSize = 50, withCount = true) {
     if (!r.ok) return { rows: [], total: 0 };
     const rows = await r.json();
     const range = r.headers.get('content-range'); // "0-49/1234"
+    const total = range ? (parseInt(range.split('/')[1], 10) || 0) : (rows || []).length;
+    return { rows: rows || [], total };
+  } catch { return { rows: [], total: 0 }; }
+}
+// db/security-244 — same offset-pagination shape as sbGetPaged above, but
+// for an admin-gated RPC (orders/rides lost their open SELECT grant, so a
+// raw path can't be used). PostgREST honors Range/Prefer:count=exact on a
+// POST to /rpc/<fn> exactly the same way it does on a table path — this
+// was verified live (content-range came back correctly scoped) before
+// relying on it here.
+async function sbRpcPaged(fn, params, page = 1, pageSize = 50, withCount = true) {
+  const pass = await getAdminPass();
+  if (!pass) return { rows: [], total: 0 };
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+  const ctrl = new AbortController();
+  const tid  = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const headers = { ...SB_H, 'Content-Type': 'application/json', 'Range-Unit': 'items', Range: `${from}-${to}` };
+    if (withCount) headers.Prefer = 'count=exact';
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+      method: 'POST', headers, signal: ctrl.signal,
+      body: JSON.stringify({ p_admin_phone: ADMIN.phone, p_admin_password: pass, ...params }),
+    });
+    clearTimeout(tid);
+    if (!r.ok) return { rows: [], total: 0 };
+    const rows = await r.json();
+    const range = r.headers.get('content-range');
     const total = range ? (parseInt(range.split('/')[1], 10) || 0) : (rows || []).length;
     return { rows: rows || [], total };
   } catch { return { rows: [], total: 0 }; }
@@ -2989,11 +3021,11 @@ document.getElementById('logout-btn').addEventListener('click', () => {
 
 /* ═══════════════════ DASHBOARD ════════════════════════════ */
 async function loadDash() {
-  await getAdminPass(); // prime the cache once so the two calls below don't race each other into separate prompts
+  const pass = await getAdminPass(); // prime the cache once so the calls below don't race each other into separate prompts
   const [users, orders, rides, stores, dAppsAll, mAppsAll] = await Promise.all([
     adminListAccounts(),
-    sbGet('orders?select=id,code,customer_name,customer_phone,store_name,total,status,created_at&order=created_at.desc&limit=200'),
-    sbGet('rides?select=id,status,base_fare,created_at'),
+    sbRpcRows('admin_list_orders', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_limit: 200 }),
+    sbRpcRows('admin_list_rides', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_limit: 500 }),
     sbGet('stores?select=id,is_active'),
     adminListApplications('driver'),
     adminListApplications('merchant'),
@@ -3071,9 +3103,10 @@ function renderTrend(elId, current, previous) {
 }
 async function loadDashCharts() {
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 13);
+  const pass = await getAdminPass();
   const [ordersR, ridesR, appsAllR] = await Promise.all([
-    sbGet(`orders?select=total,status,created_at&created_at=gte.${since.toISOString()}`),
-    sbGet(`rides?select=fare,base_fare,status,created_at&created_at=gte.${since.toISOString()}`),
+    sbRpcRows('admin_list_orders', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_limit: 5000, p_since: since.toISOString() }),
+    sbRpcRows('admin_list_rides', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_limit: 5000, p_since: since.toISOString() }),
     adminListApplications('driver'),
   ]);
   const sinceIso = since.toISOString();
@@ -3864,20 +3897,22 @@ async function openUserProfile(phone) {
           </div>`).join('')}
       </div>` : '<p style="color:#94A3B8;font-size:.875rem">لا توجد تقييمات بعد</p>';
 
-    const rides = await sbGet(`rides?${phoneOrFilter(acc.phone,'driver_phone')}&select=from_area,to_area,fare,status,created_at&order=created_at.desc&limit=15`);
+    // db/security-244 — raw driver_phone filter no longer works (RLS), use the admin RPC instead.
+    const allDriverRides = await sbRpcRows('admin_get_rides_by_phone', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: acc.phone });
+    const rides = (allDriverRides || []).slice(0, 15);
     (rides || []).forEach(r => activityRows.push({ type:'🚕 رحلة', detail:`${r.from_area||'—'} ← ${r.to_area||'—'}`, amount:r.fare, status:r.status, date:r.created_at }));
 
   } else if (acc.role === 'merchant') {
     // db/security-243 — raw owner_phone filter no longer works (column
     // lockdown), use the admin RPC instead.
-    const adminPass = await getAdminPass();
-    const storeRows = adminPass ? await sbRpcRows('admin_get_store_by_owner_phone', { p_admin_phone: ADMIN.phone, p_admin_password: adminPass, p_owner_phone: acc.phone }) : null;
+    const storeRows = await sbRpcRows('admin_get_store_by_owner_phone', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_owner_phone: acc.phone });
     const store = storeRows;
     const s = store && store[0];
     let orders = [], ratings = [];
     if (s) {
+      // db/security-244 — raw store_id filter no longer works (RLS), use the admin RPC instead.
       [orders, ratings] = await Promise.all([
-        sbGet(`orders?store_id=eq.${encodeURIComponent(s.id)}&select=code,total,status,created_at&order=created_at.desc&limit=200`),
+        sbRpcRows('admin_get_orders_by_store', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_store_id: s.id, p_limit: 200 }),
         sbGet(`ratings?store_id=eq.${encodeURIComponent(s.id)}&store_rating=not.is.null&select=store_rating,comment,created_at&order=created_at.desc&limit=30`),
       ]);
     }
@@ -3931,9 +3966,10 @@ async function openUserProfile(phone) {
     // undercounted "إجمالي الإنفاق") for any customer past that many
     // lifetime rides — reported as the admin panel not matching the
     // customer's own app (236 real rides showing as 200 here).
+    // db/security-244 — raw customer_phone filter no longer works (RLS), use the admin RPCs instead.
     const [orders, rides, ratings, risk] = await Promise.all([
-      sbGet(`orders?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=code,total,status,created_at&order=created_at.desc`),
-      sbGet(`rides?customer_phone=eq.${encodeURIComponent(acc.phone)}&select=from_area,to_area,fare,status,created_at,ride_type&order=created_at.desc`),
+      sbRpcRows('admin_get_orders_by_phone', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: acc.phone }),
+      sbRpcRows('admin_get_rides_by_phone', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: acc.phone }),
       sbGet(`ratings?${phoneOrFilter(acc.phone,'customer_phone')}&rated_by=eq.customer&rating=not.is.null&select=rating,comment,created_at&order=created_at.desc&limit=30`),
       sbRpcJson('customer_cancellation_risk', { p_customer_phone: acc.phone }).catch(() => null),
     ]);
@@ -4568,8 +4604,8 @@ const ORDERS_PAGE_SIZE = 20;
 async function loadOrders(page = ordersPage, withCount = true) {
   ordersPage = page;
   const status = document.getElementById('orders-status-filter').value;
-  const path = `orders?select=*&order=created_at.desc${status ? `&status=eq.${status}` : ''}`;
-  const { rows, total } = await sbGetPaged(path, ordersPage, ORDERS_PAGE_SIZE, withCount);
+  // db/security-244 — orders lost its open SELECT grant, use the admin RPC instead.
+  const { rows, total } = await sbRpcPaged('admin_list_orders', { p_status: status || null }, ordersPage, ORDERS_PAGE_SIZE, withCount);
   allOrders = rows;
   if (withCount) ordersTotal = total;
   renderOrders();
@@ -4602,7 +4638,9 @@ document.getElementById('orders-status-filter').addEventListener('change', () =>
 /* ═══════════════════ COURIER (documents/parcels) ═══════════ */
 let allCourierOrders = [];
 async function loadCourierOrders() {
-  const data = await sbGet('orders?store_id=eq.courier&select=*&order=created_at.desc&limit=500');
+  // db/security-244 — orders lost its open SELECT grant, use the admin RPC instead.
+  const pass = await getAdminPass();
+  const data = pass ? await sbRpcRows('admin_list_orders', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_store_id: 'courier', p_limit: 500 }) : null;
   allCourierOrders = data || [];
   const pending = allCourierOrders.filter(o => o.status === 'pending').length;
   const badge = document.getElementById('badge-courier');
@@ -4661,7 +4699,9 @@ async function courierReject(id) {
 let allMerchantDeliveries = [];
 const DIRECTION_AR = { store_to_customer: '🏬→👤 متجر↦عميل', customer_to_store: '👤→🏬 عميل↦متجر' };
 async function loadMerchantDeliveries() {
-  const data = await sbGet('orders?source=eq.merchant_delivery&select=*&order=created_at.desc&limit=500');
+  // db/security-244 — orders lost its open SELECT grant, use the admin RPC instead.
+  const pass = await getAdminPass();
+  const data = pass ? await sbRpcRows('admin_list_orders', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_source: 'merchant_delivery', p_limit: 500 }) : null;
   allMerchantDeliveries = data || [];
   const pending = allMerchantDeliveries.filter(o => o.status === 'pending').length;
   const badge = document.getElementById('badge-merchant-delivery');
@@ -4743,7 +4783,9 @@ function openMerchantDeliveryModal(id) {
 let allGeneralDeliveries = [];
 const GEN_DIRECTION_AR = { store_to_customer: '↳ للعنوان المُدخل', customer_to_store: '↳ عكس الاتجاه' };
 async function loadGeneralDeliveries() {
-  const data = await sbGet('orders?source=eq.general_delivery&select=*&order=created_at.desc&limit=500');
+  // db/security-244 — orders lost its open SELECT grant, use the admin RPC instead.
+  const pass = await getAdminPass();
+  const data = pass ? await sbRpcRows('admin_list_orders', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_source: 'general_delivery', p_limit: 500 }) : null;
   allGeneralDeliveries = data || [];
   const pending = allGeneralDeliveries.filter(o => o.status === 'pending').length;
   const badgeEl = document.getElementById('badge-general-delivery');
@@ -4982,8 +5024,8 @@ const RIDES_PAGE_SIZE = 20;
 async function loadRides(page = ridesPage, withCount = true) {
   ridesPage = page;
   const status = document.getElementById('rides-status-filter').value;
-  const path = `rides?select=*&order=created_at.desc${status ? `&status=eq.${status}` : ''}`;
-  const { rows, total } = await sbGetPaged(path, ridesPage, RIDES_PAGE_SIZE, withCount);
+  // db/security-244 — rides lost its open SELECT grant, use the admin RPC instead.
+  const { rows, total } = await sbRpcPaged('admin_list_rides', { p_status: status || null }, ridesPage, RIDES_PAGE_SIZE, withCount);
   allRides = rows;
   if (withCount) ridesTotal = total;
   renderRides();
@@ -5939,9 +5981,11 @@ async function deletePromotion(id) {
 
 /* ═══════════════════ FINANCE ═══════════════════════════════ */
 async function loadFinance() {
+  // db/security-244 — orders/rides lost their open SELECT grant, use the admin RPCs instead.
+  const pass = await getAdminPass();
   const [orders, rides, commissions] = await Promise.all([
-    sbGet('orders?select=id,status,total,delivery_fee,created_at&order=created_at.desc&limit=1000'),
-    sbGet('rides?select=id,status,fare,created_at&order=created_at.desc&limit=500'),
+    pass ? sbRpcRows('admin_list_orders', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_limit: 1000 }) : null,
+    pass ? sbRpcRows('admin_list_rides', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_limit: 500 }) : null,
     adminListWalletTransactions('platform', 500),
   ]);
   const delivered = (orders||[]).filter(o => o.status === 'delivered');
@@ -7271,14 +7315,11 @@ async function viewUserStats(phone, name, role) {
   ['us-orders','us-rides','us-amount','us-balance'].forEach(id => document.getElementById(id).textContent = '—');
   document.getElementById('user-stats-modal').classList.remove('hidden');
 
-  const intl  = phone.startsWith('01') ? '+2' + phone : phone;
-  const local = phone.startsWith('+20') ? '0' + phone.slice(3) : phone;
-  const col = role === 'driver' ? 'driver_phone' : 'customer_phone';
-  const filter = `or=(${col}.eq.${encodeURIComponent(intl)},${col}.eq.${encodeURIComponent(local)})`;
-
+  // db/security-244 — raw phone filter no longer works (RLS), use the admin RPCs instead.
+  const pass = await getAdminPass();
   const [orders, rides, wallet] = await Promise.all([
-    sbGet(`orders?${filter}&select=total,status,created_at&order=created_at.desc&limit=200`),
-    sbGet(`rides?${filter}&select=fare,status,created_at,from_area,to_area&order=created_at.desc&limit=200`),
+    pass ? sbRpcRows('admin_get_orders_by_phone', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: phone }) : null,
+    pass ? sbRpcRows('admin_get_rides_by_phone', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: phone }) : null,
     sbRpcJson('get_my_wallet_balance', { p_phone: phone }).catch(() => 0),
   ]);
 
@@ -7327,13 +7368,14 @@ async function viewMerchantStats(phone, name) {
     return;
   }
 
-  const [orders, ratings, wallet] = await Promise.all([
-    sbGet(`orders?store_id=eq.${encodeURIComponent(storeId)}&status=in.(delivered,completed)&select=total,status,created_at&order=created_at.desc&limit=300`),
+  // db/security-244 — raw store_id filter no longer works (RLS), use the admin RPC instead.
+  const [storeOrders, ratings, wallet] = await Promise.all([
+    sbRpcRows('admin_get_orders_by_store', { p_admin_phone: ADMIN.phone, p_admin_password: vmsPass, p_store_id: storeId, p_limit: 300 }),
     sbGet(`ratings?store_id=eq.${encodeURIComponent(storeId)}&store_rating=not.is.null&select=store_rating`),
     sbRpcJson('get_my_wallet_balance', { p_phone: phone }).catch(() => 0),
   ]);
 
-  const ordersArr = orders || [];
+  const ordersArr = (storeOrders || []).filter(o => o.status === 'delivered' || o.status === 'completed');
   const ratingsArr = ratings || [];
   const amount = ordersArr.reduce((s, o) => s + (Number(o.total) || 0), 0);
   const avgRating = ratingsArr.length ? ratingsArr.reduce((s, r) => s + Number(r.store_rating), 0) / ratingsArr.length : 0;
@@ -7545,9 +7587,13 @@ async function autoRefreshDash() {
     // only refreshed here if an admin password is already cached from an
     // earlier real action this tab session — this polling loop must never
     // itself trigger the password prompt (see quietAdminListApplications).
+    // db/security-244 — orders lost its open SELECT grant; same "quiet"
+    // rule as quietAdminListApplications above — this polling loop must
+    // never itself trigger the password prompt, so it uses the cached
+    // password directly instead of getAdminPass().
     const [users, orders, stores, dAppsAll, mAppsAll] = await Promise.all([
       adminListAccounts(),
-      sbGet('orders?select=id,status,total,created_at'),
+      _adminPass ? sbRpcRows('admin_list_orders', { p_admin_phone: ADMIN.phone, p_admin_password: _adminPass }) : null,
       sbGet('stores?select=id,is_active'),
       quietAdminListApplications('driver'),
       quietAdminListApplications('merchant'),

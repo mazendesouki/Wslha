@@ -276,7 +276,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
   Future<void> _manualRefresh() async {
     final storeId = _store?['id']?.toString();
     if (storeId == null) return;
-    await _repo.getOrders(storeId);
+    await _repo.getOrders(widget.session.phone, storeId);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(context.tr('merchant_refresh_done')), duration: const Duration(seconds: 2)),
@@ -328,7 +328,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
             tooltip: context.tr('merchant_history_tooltip'),
             icon: const Icon(Icons.history),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => MerchantOrderHistoryScreen(storeId: storeId)),
+              MaterialPageRoute(builder: (_) => MerchantOrderHistoryScreen(merchantPhone: widget.session.phone, storeId: storeId)),
             ),
           ),
           IconButton(
@@ -342,7 +342,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       body: SafeArea(
         top: false,
         child: StreamBuilder<List<Map<String, dynamic>>>(
-        stream: _repo.watchOrders(storeId),
+        stream: _repo.watchOrders(widget.session.phone, storeId),
         builder: (context, snapshot) {
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
           final orders = snapshot.data!;

@@ -45,8 +45,17 @@ export const GET: APIRoute = async ({ request, url }) => {
   }
 
   const limit = Math.min(Number(url.searchParams.get('limit')) || 1000, 1000);
-  const idList = storeIds.map((id) => encodeURIComponent(id)).join(',');
-  const res = await fetch(`${SB_URL}/rest/v1/orders?store_id=in.(${idList})&order=created_at.desc&limit=${limit}`, { headers: SB_H });
+  // db/security-244 — orders lost its open SELECT grant, so the raw
+  // store_id filter below would now return nothing; get_my_store_orders
+  // (ownership-gated, security-244) does the same lookup server-side.
+  // get_my_store always resolves to at most one store per owner phone
+  // (every ownership RPC in this project assumes that), so the first id
+  // covers it.
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_store_orders`, {
+    method: 'POST',
+    headers: { ...SB_H, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_merchant_phone: payload.sub, p_store_id: storeIds[0], p_limit: limit }),
+  });
   if (!res.ok) {
     return new Response(JSON.stringify({ error: 'orders_fetch_failed' }), { status: 502 });
   }
