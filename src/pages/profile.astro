@@ -1186,9 +1186,20 @@ import { endServerSession, getValidAccessToken } from '../utils/clientSession';
       return { balance };
     } catch { return null; }
   }
+  // IDOR fix Phase 2 (security-157 scoping plan, api/profile/driver-
+  // application.ts) — token-verified proxy first, raw RPC fallback for a
+  // session without a token yet, same pattern as this file's wallet fetch above.
   async function fetchDriverApp(phone) {
-    // driver_applications SELECT is locked down (security-122) — only the
-    // phone's own row, via get_my_driver_application.
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/profile/driver-application', { headers: { Authorization: 'Bearer ' + token } });
+        if (r.ok) {
+          const { application } = await r.json();
+          return application || null;
+        }
+      }
+    } catch {}
     try {
       const res = await fetch(SB_URL + '/rest/v1/rpc/get_my_driver_application', {
         method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),

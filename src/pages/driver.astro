@@ -1296,11 +1296,48 @@ window.doRegister = async function() {
   }
 };
 
+// IDOR fix Phase 2 (security-157 scoping plan, api/profile/driver-
+// application.ts) — token-verified proxy first, raw RPC fallback for a
+// session without a token yet. Duplicated inline (not imported from
+// utils/clientSession.ts, same sessionStorage keys/logic though) because
+// this file's script tag is `is:inline`, so ESM imports aren't bundled —
+// same reasoning login.astro/driver-dashboard.astro's module scripts use
+// the shared helper, this one can't.
+async function getValidAccessTokenInline() {
+  try {
+    var token = sessionStorage.getItem('wslha_access_token');
+    var expRaw = sessionStorage.getItem('wslha_access_token_exp');
+    var exp = expRaw ? Number(expRaw) : 0;
+    if (token && exp > Date.now() + 30000) return token;
+  } catch {}
+  try {
+    var res = await fetch('/api/auth/refresh', { method: 'POST' });
+    if (!res.ok) return null;
+    var data = await res.json();
+    if (!data.accessToken) return null;
+    try {
+      sessionStorage.setItem('wslha_access_token', data.accessToken);
+      sessionStorage.setItem('wslha_access_token_exp', String(Date.now() + data.expiresIn * 1000));
+    } catch {}
+    return data.accessToken;
+  } catch { return null; }
+}
+
 async function getApp(phone, fields) {
   // driver_applications SELECT is locked down (security-122) — this now
   // always goes through get_my_driver_application, which returns every
   // column regardless of `fields`; callers just pick what they need off
   // the result, same as before.
+  try {
+    var token = await getValidAccessTokenInline();
+    if (token) {
+      var tr = await fetch('/api/profile/driver-application', { headers: { Authorization: 'Bearer ' + token } });
+      if (tr.ok) {
+        var td = await tr.json();
+        return td.application || null;
+      }
+    }
+  } catch {}
   try {
     var r = await fetch(SB_URL + '/rest/v1/rpc/get_my_driver_application', {
       method: 'POST', headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),

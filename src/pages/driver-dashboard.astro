@@ -2130,6 +2130,29 @@ import PageHero from '../components/PageHero.astro';
   window.openPayNowModalHistory = openPayNowModalHistory;
   window.setEarningsPeriod = setEarningsPeriod;
 
+  // IDOR fix Phase 2 (security-157 scoping plan, api/profile/driver-
+  // application.ts) — token-verified proxy first, raw RPC fallback for a
+  // session without a token yet, same pattern as wallet/points above.
+  // Always resolves to an array (possibly empty), matching the raw RPC's
+  // own response shape, so every caller here can keep doing
+  // `rows[0]` without caring which path actually served it.
+  async function fetchDriverApplicationRows(phone: string) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/profile/driver-application', { headers: { Authorization: 'Bearer ' + token } });
+        if (r.ok) {
+          const { application } = await r.json();
+          return application ? [application] : [];
+        }
+      }
+    } catch {}
+    const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_driver_application`, {
+      method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+    });
+    return res.ok ? await res.json() : [];
+  }
+
   /* ── Load approval status ── */
   async function loadApprovalStatus() {
     if (!driver) return;
@@ -2137,17 +2160,12 @@ import PageHero from '../components/PageHero.astro';
       // Support both phone formats
       const p = driver.phone;
 
-      const [acctRes, appRes] = await Promise.all([
+      const [acctRes, appRows] = await Promise.all([
         fetch(`${SB_URL}/rest/v1/rpc/lookup_account?p_phone=${encodeURIComponent(p)}`, { headers: SB_H }),
-        // driver_applications SELECT is locked down (security-122) — only
-        // the phone's own row, via get_my_driver_application.
-        fetch(`${SB_URL}/rest/v1/rpc/get_my_driver_application`, {
-          method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: p }),
-        }),
+        fetchDriverApplicationRows(p),
       ]);
 
       const acctRows = acctRes.ok ? await acctRes.json() : [];
-      const appRows  = appRes.ok  ? await appRes.json()  : [];
 
       const acctStatus = Array.isArray(acctRows) && acctRows[0] ? (acctRows[0].status || 'active') : null;
       const acctRole   = Array.isArray(acctRows) && acctRows[0] ? acctRows[0].role : null;
@@ -2306,7 +2324,7 @@ import PageHero from '../components/PageHero.astro';
     if (!driver) return;
     loadCashReminders();
     // Parallel fetches
-    const [walletBalance, walletTxs, pointsSummary, ratingsRes, tripStatsRes, appRes] = await Promise.allSettled([
+    const [walletBalance, walletTxs, pointsSummary, ratingsRes, tripStatsRes, appRowsRes] = await Promise.allSettled([
       fetchDriverBalance(driver.phone),
       fetchDriverWalletTx(driver.phone),
       fetchDriverPoints(driver.phone),
@@ -2319,11 +2337,7 @@ import PageHero from '../components/PageHero.astro';
       fetch(`${SB_URL}/rest/v1/rpc/get_driver_trip_stats`, {
         method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_driver_phone: driver.phone }),
       }),
-      // driver_applications SELECT is locked down (security-122) — only
-      // the phone's own row, via get_my_driver_application.
-      fetch(`${SB_URL}/rest/v1/rpc/get_my_driver_application`, {
-        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: driver.phone }),
-      }),
+      fetchDriverApplicationRows(driver.phone),
     ]);
 
     // Trip count (rides + orders completed lifetime)
@@ -2336,7 +2350,7 @@ import PageHero from '../components/PageHero.astro';
 
     // Comfort/AC flag + plate number/photo
     try {
-      const appRows = await appRes.value.json();
+      const appRows = appRowsRes.value;
       const app = Array.isArray(appRows) && appRows[0] ? appRows[0] : null;
       _driverHasAc = !!app?.has_ac;
       document.getElementById('driver-ac-toggle').checked = _driverHasAc;

@@ -975,20 +975,37 @@ import Layout from '../components/layout.astro';
     initRegisterForm(user.phone);
   }
 
+  // IDOR fix Phase 2 (security-157 scoping plan, api/profile/merchant-
+  // application.ts) — token-verified proxy first, raw RPC fallback for a
+  // session without a token yet, same pattern as wallet/points. Always
+  // resolves to an array (possibly empty), matching the raw RPC's own
+  // response shape, so every caller here can keep doing `rows[0]`.
+  async function fetchMerchantApplicationRows(phone: string) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/profile/merchant-application', { headers: { Authorization: 'Bearer ' + token } });
+        if (r.ok) {
+          const { application } = await r.json();
+          return application ? [application] : [];
+        }
+      }
+    } catch {}
+    const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_merchant_application`, {
+      method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+    });
+    return res.ok ? await res.json() : [];
+  }
+
   // Returns true if the merchant is approved and may proceed; otherwise shows
   // the pending/rejected screen and returns false.
   async function checkMerchantApproval(phone: string): Promise<boolean> {
     try {
-      const [acctRes, appRes] = await Promise.all([
+      const [acctRes, appRows] = await Promise.all([
         fetch(`${SB_URL}/rest/v1/rpc/lookup_account?p_phone=${encodeURIComponent(phone)}`, { headers: SB_H }),
-        // merchant_applications SELECT is locked down (security-122) —
-        // only the phone's own row, via get_my_merchant_application.
-        fetch(`${SB_URL}/rest/v1/rpc/get_my_merchant_application`, {
-          method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
-        }),
+        fetchMerchantApplicationRows(phone),
       ]);
       const acctRows = acctRes.ok ? await acctRes.json() : [];
-      const appRows  = appRes.ok  ? await appRes.json()  : [];
       const acct = Array.isArray(acctRows) && acctRows[0] ? acctRows[0] : null;
       const app  = Array.isArray(appRows)  && appRows[0]  ? appRows[0] : null;
 
@@ -1761,12 +1778,7 @@ import Layout from '../components/layout.astro';
     try { user = JSON.parse(localStorage.getItem('wslha_user') || 'null'); } catch {}
     if (!user?.phone) return;
     try {
-      // merchant_applications SELECT is locked down (security-122) — only
-      // the phone's own row, via get_my_merchant_application.
-      const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_merchant_application`, {
-        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: user.phone }),
-      });
-      const rows = res.ok ? await res.json() : null;
+      const rows = await fetchMerchantApplicationRows(user.phone);
       const banner = document.getElementById('merchant-approval-banner')!;
       if (!rows || rows.length === 0) { banner.style.display = 'none'; return; }
       const { status } = rows[0];
