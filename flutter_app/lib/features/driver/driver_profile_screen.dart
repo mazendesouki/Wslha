@@ -88,37 +88,38 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
 
   // Ratings arrive on THIS device from a rating another party (the
   // customer) submits on THEIRS — a tab-reselect refresh on the driver's
-  // own phone can never see that. These two live streams (db/security-53
-  // adds `ratings` to the realtime publication) are what actually makes a
-  // brand-new customer rating show up here without the driver manually
-  // reopening the app, right after the ride ends.
-  List<Map<String, dynamic>> _ratingsLocal = [];
-  List<Map<String, dynamic>> _ratingsIntl = [];
-  final List<StreamSubscription> _ratingSubs = [];
+  // own phone can never see that. db/security-246 — ratings lost its open
+  // SELECT grant on driver_phone (it leaked every phone/name tied to
+  // every review on the platform), so the raw .stream() subscriptions
+  // this used no longer work (a filter on an ungranted column is blocked
+  // the same as selecting it); short-interval polling via
+  // get_my_driver_reviews instead, same pattern as the wallet-updates/
+  // orders-rides live views elsewhere in this app. The RPC already
+  // matches both phone formats in one call, so this collapses the two
+  // streams into one poll.
+  List<Map<String, dynamic>> _reviewsPolled = [];
+  Timer? _ratingsPollTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
-    final local = normalizeEgyptianPhone(widget.session.phone);
-    final intl = toIntlEgyptianPhone(widget.session.phone);
-    _ratingSubs.add(sb.from('ratings').stream(primaryKey: ['id']).eq('driver_phone', local).listen((rows) {
+    _pollRatings();
+    _ratingsPollTimer = Timer.periodic(const Duration(seconds: 6), (_) => _pollRatings());
+  }
+
+  Future<void> _pollRatings() async {
+    try {
+      final rows = await sb.rpc('get_my_driver_reviews', params: {'p_phone': widget.session.phone, 'p_limit': 20});
       if (!mounted) return;
-      setState(() => _ratingsLocal = rows);
+      setState(() => _reviewsPolled = List<Map<String, dynamic>>.from(rows as List));
       _recomputeRatings();
-    }));
-    _ratingSubs.add(sb.from('ratings').stream(primaryKey: ['id']).eq('driver_phone', intl).listen((rows) {
-      if (!mounted) return;
-      setState(() => _ratingsIntl = rows);
-      _recomputeRatings();
-    }));
+    } catch (_) {}
   }
 
   @override
   void dispose() {
-    for (final s in _ratingSubs) {
-      s.cancel();
-    }
+    _ratingsPollTimer?.cancel();
     _vodafoneCtrl.dispose();
     _orangeCtrl.dispose();
     _etisalatCtrl.dispose();
@@ -127,8 +128,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   }
 
   void _recomputeRatings() {
-    final rows = [..._ratingsLocal, ..._ratingsIntl].where((r) => r['rated_by'] == 'customer').toList()
-      ..sort((a, b) => (b['created_at'] as String? ?? '').compareTo(a['created_at'] as String? ?? ''));
+    // get_my_driver_reviews already filters rated_by='customer' and sorts
+    // newest-first server-side.
+    final rows = _reviewsPolled;
     final nums = rows.map((r) => (r['rating'] as num?)?.toDouble()).whereType<double>().toList();
     if (!mounted) return;
     setState(() {
@@ -151,8 +153,8 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     // get_driver_trip_stats() compared a text column to a uuid one without a
     // cast, and ratings.tags didn't exist yet on this project (security-24
     // had never actually been run here) — both now fixed server-side.
-    // Ratings themselves are no longer fetched here — see the live
-    // _ratingsLocal/_ratingsIntl streams started in initState().
+    // Ratings themselves are no longer fetched here — see the polled
+    // _pollRatings()/_reviewsPolled started in initState().
     final results = await Future.wait([
       _accountRepo.lookupAccount(phone).catchError((_) => null),
       _driverRepo.fetchVehicleInfo(phone).catchError((_) => null),

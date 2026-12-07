@@ -3846,7 +3846,8 @@ async function openUserProfile(phone) {
     const [trip, a, ratings, risk] = await Promise.all([
       sbRpcJson('get_driver_trip_stats', { p_driver_phone: acc.phone }).catch(() => null),
       adminGetApplication('driver', acc.phone),
-      sbGet(`ratings?${phoneOrFilter(acc.phone,'driver_phone')}&rated_by=eq.customer&rating=not.is.null&select=rating,tags,comment,created_at&order=created_at.desc&limit=30`),
+      // db/security-246 — raw driver_phone filter no longer works (ratings lost its open SELECT grant), use the admin RPC instead.
+      sbRpcRows('admin_get_driver_reviews', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: acc.phone }),
       sbRpcJson('driver_responsiveness_score', { p_driver_phone: acc.phone }).catch(() => null),
     ]);
     const overall = trip?.overall || {};
@@ -3970,7 +3971,8 @@ async function openUserProfile(phone) {
     const [orders, rides, ratings, risk] = await Promise.all([
       sbRpcRows('admin_get_orders_by_phone', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: acc.phone }),
       sbRpcRows('admin_get_rides_by_phone', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: acc.phone }),
-      sbGet(`ratings?${phoneOrFilter(acc.phone,'customer_phone')}&rated_by=eq.customer&rating=not.is.null&select=rating,comment,created_at&order=created_at.desc&limit=30`),
+      // db/security-246 — raw customer_phone filter no longer works (ratings lost its open SELECT grant), use the admin RPC instead.
+      sbRpcRows('admin_get_customer_given_reviews', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: acc.phone }),
       sbRpcJson('customer_cancellation_risk', { p_customer_phone: acc.phone }).catch(() => null),
     ]);
     const ordersArr = orders || [], ridesArr = rides || [];

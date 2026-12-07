@@ -140,20 +140,22 @@ class RatingsRepository {
   /// customer's own account screen. Order/store ratings aren't included:
   /// rateOrder() doesn't store customer_phone on the row, so there's no way
   /// to tie those back to a specific customer yet.
+  // db/security-246 — ratings lost its open SELECT grant on driver_phone/
+  // customer_phone (anyone could dump every phone number tied to every
+  // review); get_my_customer_given_reviews does the same own-phone lookup
+  // server-side instead.
   Future<List<Map<String, dynamic>>> customerGivenReviews(String customerPhone, {int limit = 30}) async {
-    final rows = await sb
-        .from('ratings')
-        .select('id,rating,comment,tags,created_at,driver_phone')
-        .eq('customer_phone', customerPhone)
-        .eq('rated_by', 'customer')
-        .order('created_at', ascending: false)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows);
+    final rows = await sb.rpc('get_my_customer_given_reviews', params: {'p_phone': customerPhone, 'p_limit': limit});
+    return List<Map<String, dynamic>>.from(rows as List);
   }
 
+  // Third-party aggregate only (avg/count, no individual reviews or PII) —
+  // get_driver_trust_badge is safe to call for any phone regardless of
+  // who's asking, same exposure level a store's public rating badge has.
   Future<RatingSummary> driverTrustBadge(String driverPhone) async {
-    final rows = await sb.from('ratings').select('rating').eq('driver_phone', driverPhone).eq('rated_by', 'customer');
-    return _summarize(rows, 'rating');
+    final result = await sb.rpc('get_driver_trust_badge', params: {'p_phone': driverPhone});
+    final map = result as Map;
+    return RatingSummary((map['avg'] as num).toDouble(), (map['count'] as num).toInt());
   }
 
   /// Individual customer reviews for the driver's own profile screen (not
@@ -161,15 +163,10 @@ class RatingsRepository {
   /// driver-dashboard.astro's ratings-list reads (driver-dashboard.astro:2136),
   /// including driver_reply which exists on the live table but isn't tracked
   /// in db/*.sql (see security-24-ratings-plus.sql's header comment).
+  // db/security-246 — same as customerGivenReviews above.
   Future<List<Map<String, dynamic>>> driverReviews(String driverPhone, {int limit = 20}) async {
-    final rows = await sb
-        .from('ratings')
-        .select('id,rating,comment,service_type,tags,created_at,driver_reply')
-        .eq('driver_phone', driverPhone)
-        .eq('rated_by', 'customer')
-        .order('created_at', ascending: false)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows);
+    final rows = await sb.rpc('get_my_driver_reviews', params: {'p_phone': driverPhone, 'p_limit': limit});
+    return List<Map<String, dynamic>>.from(rows as List);
   }
 
   /// Individual reviews (rating + text comment/tags) a driver left ABOUT
@@ -177,23 +174,20 @@ class RatingsRepository {
   /// السائق" on the customer's own account screen. Distinct from
   /// customerGivenReviews() above, which is the reverse direction (reviews
   /// the customer wrote about drivers).
+  // db/security-246 — same as customerGivenReviews above.
   Future<List<Map<String, dynamic>>> driverGivenReviews(String customerPhone, {int limit = 30}) async {
-    final rows = await sb
-        .from('ratings')
-        .select('id,rating,comment,tags,created_at,driver_phone,service_type')
-        .eq('customer_phone', customerPhone)
-        .eq('rated_by', 'driver')
-        .order('created_at', ascending: false)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows);
+    final rows = await sb.rpc('get_my_customer_received_notes', params: {'p_phone': customerPhone, 'p_limit': limit});
+    return List<Map<String, dynamic>>.from(rows as List);
   }
 
   /// The "customer reliability" card a driver sees before accepting — same
   /// data driver-dashboard.astro's loadCustomerReputation() already shows,
   /// just surfaced earlier (in the offer card) instead of after accepting.
+  // Third-party aggregate only — see driverTrustBadge's comment above.
   Future<RatingSummary> customerReliability(String customerPhone) async {
-    final rows = await sb.from('ratings').select('rating').eq('customer_phone', customerPhone).eq('rated_by', 'driver');
-    return _summarize(rows, 'rating');
+    final result = await sb.rpc('get_customer_reputation', params: {'p_phone': customerPhone});
+    final map = result as Map;
+    return RatingSummary((map['avg'] as num).toDouble(), (map['count'] as num).toInt());
   }
 
   Future<RatingSummary> storeTrustBadge(String storeId) async {

@@ -1406,14 +1406,19 @@ import PageHero from '../components/PageHero.astro';
     el.textContent = '';
     if (!phone) return;
     try {
-      const res = await fetch(
-        `${SB_URL}/rest/v1/ratings?customer_phone=eq.${encodeURIComponent(phone)}&rated_by=eq.driver&select=rating`,
-        { headers: SB_H }
-      );
-      const rows = res.ok ? await res.json() : [];
-      const stats = computeRatingStats((rows || []).map(r => Number(r.rating)));
-      if (!stats.count) { el.textContent = '🆕 عميل جديد — لا يوجد تقييم بعد'; return; }
-      el.textContent = `${ratingStarsText(stats.avg)} ${stats.avg.toFixed(1)} (${stats.count} رحلة) — رضا ${stats.satisfactionPct}%`;
+      // db/security-246 — ratings lost its open SELECT grant on
+      // customer_phone (anyone could dump every phone tied to every
+      // review); get_customer_reputation returns the same aggregate
+      // (avg/count/satisfied) without exposing individual rows.
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/get_customer_reputation`, {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+      });
+      const agg = res.ok ? await res.json() : { avg: 0, count: 0, satisfied: 0 };
+      const count = Number(agg.count) || 0;
+      if (!count) { el.textContent = '🆕 عميل جديد — لا يوجد تقييم بعد'; return; }
+      const avg = Number(agg.avg) || 0;
+      const satisfactionPct = Math.round((Number(agg.satisfied || 0) / count) * 100);
+      el.textContent = `${ratingStarsText(avg)} ${avg.toFixed(1)} (${count} رحلة) — رضا ${satisfactionPct}%`;
     } catch { el.textContent = ''; }
   }
 
@@ -2328,7 +2333,13 @@ import PageHero from '../components/PageHero.astro';
       fetchDriverBalance(driver.phone),
       fetchDriverWalletTx(driver.phone),
       fetchDriverPoints(driver.phone),
-      fetch(`${SB_URL}/rest/v1/ratings?driver_phone=eq.${driver.phone}&rated_by=eq.customer&select=id,rating,comment,service_type,created_at,driver_reply&order=created_at.desc&limit=20`, { headers: SB_H }),
+      // db/security-246 — ratings lost its open SELECT grant on
+      // driver_phone (anyone could dump every phone/name tied to every
+      // review); get_my_driver_reviews does the same own-phone lookup
+      // server-side instead, same safe column set.
+      fetch(`${SB_URL}/rest/v1/rpc/get_my_driver_reviews`, {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: driver.phone, p_limit: 20 }),
+      }),
       // db/security-244 — rides/orders lost their open SELECT grant, so a
       // count-only filtered select no longer works; get_driver_trip_stats
       // (already called elsewhere on this page) already computes both

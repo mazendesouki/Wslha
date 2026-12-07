@@ -1353,10 +1353,16 @@ import { endServerSession, getValidAccessToken } from '../utils/clientSession';
   }
 
   /* ── My ratings (as rated by drivers after a trip) ────────────── */
+  // db/security-246 — ratings lost its open SELECT grant on
+  // customer_phone (anyone could dump every phone/name tied to every
+  // review); get_my_customer_received_notes does the same own-phone
+  // lookup server-side instead.
   async function loadCustomerRatings(phone) {
     try {
-      const rts = await sbFetch(SB_URL + '/rest/v1/ratings?customer_phone=eq.' + encodeURIComponent(phone) +
-        '&rated_by=eq.driver&select=rating,comment,service_type,created_at&order=created_at.desc&limit=10');
+      const r = await fetch(SB_URL + '/rest/v1/rpc/get_my_customer_received_notes', {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone, p_limit: 10 }),
+      });
+      const rts = r.ok ? await r.json() : null;
       if (!Array.isArray(rts) || !rts.length) return;
       const avg = rts.reduce((s, r) => s + r.rating, 0) / rts.length;
       $('cust-rating-avg').textContent   = avg.toFixed(1);
@@ -1374,10 +1380,13 @@ import { endServerSession, getValidAccessToken } from '../utils/clientSession';
 
   /* ── My reviews of drivers (the ones this customer submitted), with the
      driver's reply if they left one via their dashboard's "رد" feature ─── */
+  // db/security-246 — same as loadCustomerRatings above.
   async function loadMyDriverReviews(phone) {
     try {
-      const rts = await sbFetch(SB_URL + '/rest/v1/ratings?customer_phone=eq.' + encodeURIComponent(phone) +
-        '&rated_by=eq.customer&select=rating,comment,driver_reply,service_type,created_at&order=created_at.desc&limit=10');
+      const r = await fetch(SB_URL + '/rest/v1/rpc/get_my_customer_given_reviews', {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone, p_limit: 10 }),
+      });
+      const rts = r.ok ? await r.json() : null;
       if (!Array.isArray(rts) || !rts.length) return;
       $('my-driver-reviews-card').hidden = false;
       $('my-driver-reviews-list').innerHTML = rts.map(r => {
