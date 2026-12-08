@@ -303,6 +303,11 @@ class RideRepository {
   /// diagnosable instead of a blanket "try another offer").
   Future<String?> acceptPriceOffer(String rideId, String offerId, String customerPhone) async {
     try {
+      final data = await ApiSession.postRaw('/api/rides/accept-price-offer', {
+        'ride_id': rideId,
+        'offer_id': offerId,
+      });
+      if (data != null) return null;
       await sb.rpc('accept_ride_price_offer', params: {
         'p_ride_id': rideId,
         'p_offer_id': offerId,
@@ -324,6 +329,11 @@ class RideRepository {
   /// driver from being picked via a different offer round.
   Future<bool> rejectPriceOffer(String rideId, String offerId, String customerPhone) async {
     try {
+      final data = await ApiSession.postRaw('/api/rides/reject-price-offer', {
+        'ride_id': rideId,
+        'offer_id': offerId,
+      });
+      if (data != null) return true;
       await sb.rpc('reject_ride_price_offer', params: {
         'p_ride_id': rideId,
         'p_offer_id': offerId,
@@ -364,6 +374,8 @@ class RideRepository {
   /// Returns null on success, or a message to show.
   Future<String?> cancelRide(String rideId, String customerPhone) async {
     try {
+      final data = await ApiSession.postRaw('/api/rides/customer-cancel', {'ride_id': rideId});
+      if (data != null) return null;
       await sb.rpc('customer_cancel_ride', params: {
         'p_ride_id': rideId,
         'p_customer_phone': customerPhone,

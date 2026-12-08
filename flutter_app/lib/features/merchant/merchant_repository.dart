@@ -1,3 +1,4 @@
+import '../../core/api_session.dart';
 import '../../core/error_messages.dart';
 import '../../core/supabase_client.dart';
 
@@ -58,12 +59,21 @@ class MerchantRepository {
 
   // merchant_accept_order/merchant_reject_order (security-48) verify the
   // caller's phone actually owns this order's store server-side — a raw
-  // table UPDATE would let anyone accept/reject any store's orders.
-  // Wrapped in withConnectivityRetry (core/error_messages.dart) — accepting/
+  // table UPDATE would let anyone accept/reject any store's orders. IDOR
+  // fix Phase 2: /api/orders/merchant-accept|merchant-reject resolve that
+  // phone from the signed session token instead of trusting whatever the
+  // client sends, same proxy-first, RPC-fallback pattern as
+  // wallet_repository.dart. Still wrapped in withConnectivityRetry
+  // (core/error_messages.dart) for the RPC fallback path — accepting/
   // rejecting an order is a single-shot, time-sensitive action (same class
   // of bug as driver_repository.dart's go-online call: a dropped/reset
   // socket failed the whole action with no retry).
   Future<void> acceptOrder(String orderId, String merchantPhone, {int? prepMinutes}) async {
+    final data = await ApiSession.postRaw('/api/orders/merchant-accept', {
+      'order_id': orderId,
+      if (prepMinutes != null) 'prep_minutes': prepMinutes,
+    });
+    if (data != null) return;
     await withConnectivityRetry(() => sb.rpc('merchant_accept_order', params: {
           'p_order_id': orderId,
           'p_merchant_phone': merchantPhone,
@@ -72,6 +82,8 @@ class MerchantRepository {
   }
 
   Future<void> rejectOrder(String orderId, String merchantPhone) async {
+    final data = await ApiSession.postRaw('/api/orders/merchant-reject', {'order_id': orderId});
+    if (data != null) return;
     await withConnectivityRetry(() => sb.rpc('merchant_reject_order', params: {
           'p_order_id': orderId,
           'p_merchant_phone': merchantPhone,
@@ -87,6 +99,11 @@ class MerchantRepository {
   /// status colors and cancelled-filter sets predate this RPC and were
   /// simply never reachable until now).
   Future<void> cancelOrder(String orderId, String merchantPhone, {String? reason}) async {
+    final data = await ApiSession.postRaw('/api/orders/merchant-cancel', {
+      'order_id': orderId,
+      if (reason != null) 'reason': reason,
+    });
+    if (data != null) return;
     await withConnectivityRetry(() => sb.rpc('merchant_cancel_order', params: {
           'p_order_id': orderId,
           'p_merchant_phone': merchantPhone,

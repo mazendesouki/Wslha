@@ -216,4 +216,30 @@ class ApiSession {
       return null;
     }
   }
+
+  /// Same as [postJson], but for routes (src/pages/api/orders|rides|dispatch/*)
+  /// that pass a security-definer RPC's raw response straight through —
+  /// unlike the Map-shaped routes [postJson] targets, those RPCs return a
+  /// bare boolean (merchant_accept_order etc.), a jsonb object
+  /// (mark_ride_arrived etc.), or an array (driver_accept_ride's
+  /// `setof rides`, settle_*_commission's `table(...)`), so the response
+  /// can't be force-cast to Map. Returns the decoded value as-is (bool,
+  /// Map, or List), or null on no-token/failure — same fall-back-to-RPC
+  /// contract as [postJson].
+  static Future<dynamic> postRaw(String path, Map<String, dynamic> body) async {
+    final token = await getValidAccessToken();
+    if (token == null) return null;
+    try {
+      final res = await http.post(
+        Uri.parse('$apiBaseUrl$path'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+      ).timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return null;
+      if (res.body.isEmpty) return null;
+      return jsonDecode(res.body);
+    } catch (_) {
+      return null;
+    }
+  }
 }

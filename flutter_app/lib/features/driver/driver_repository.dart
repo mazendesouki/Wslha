@@ -192,7 +192,11 @@ class DriverRepository {
   /// 'expired_or_taken', 'already_taken') so the caller can show a specific
   /// message instead of a generic error.
   Future<String> acceptOffer(String offerId, String phone, String name) async {
-    final result = await sb.rpc('accept_dispatch_offer', params: {
+    var result = await ApiSession.postRaw('/api/dispatch/accept-offer', {
+      'offer_id': offerId,
+      'driver_name': name,
+    });
+    result ??= await sb.rpc('accept_dispatch_offer', params: {
       'p_offer_id': offerId,
       'p_driver_phone': phone,
       'p_driver_name': name,
@@ -246,7 +250,11 @@ class DriverRepository {
   /// | 'delivery_only_vehicle' | 'error', null).
   Future<(String, Map<String, dynamic>?)> acceptRideBroadcast(String rideId, String phone, String name) async {
     try {
-      final rows = await sb.rpc('driver_accept_ride', params: {
+      var rows = await ApiSession.postRaw('/api/rides/driver-accept', {
+        'ride_id': rideId,
+        'driver_name': name,
+      });
+      rows ??= await sb.rpc('driver_accept_ride', params: {
         'p_ride_id': rideId,
         'p_driver_phone': phone,
         'p_driver_name': name,
@@ -264,7 +272,11 @@ class DriverRepository {
   /// Same shape as acceptRideBroadcast(), for delivery orders.
   Future<(String, Map<String, dynamic>?)> claimOrderBroadcast(String orderId, String phone, String name) async {
     try {
-      final rows = await sb.rpc('driver_claim_delivery_order', params: {
+      var rows = await ApiSession.postRaw('/api/orders/driver-claim', {
+        'order_id': orderId,
+        'driver_name': name,
+      });
+      rows ??= await sb.rpc('driver_claim_delivery_order', params: {
         'p_order_id': orderId,
         'p_driver_phone': phone,
         'p_driver_name': name,
@@ -305,6 +317,12 @@ class DriverRepository {
   /// Returns null on success, or a short failure reason.
   Future<String?> submitPriceOffer(String rideId, String phone, String name, num price) async {
     try {
+      final data = await ApiSession.postRaw('/api/rides/submit-price-offer', {
+        'ride_id': rideId,
+        'driver_name': name,
+        'price': price,
+      });
+      if (data != null) return null;
       await sb.rpc('submit_ride_price_offer', params: {
         'p_ride_id': rideId,
         'p_driver_phone': phone,
@@ -368,6 +386,8 @@ class DriverRepository {
   /// driver server-side. A raw table UPDATE would let anyone mark any
   /// order picked up directly.
   Future<void> markOrderPickedUp(String orderId, String driverPhone) async {
+    final data = await ApiSession.postRaw('/api/orders/driver-picked-up', {'order_id': orderId});
+    if (data != null) return;
     await sb.rpc('driver_mark_order_picked_up', params: {
       'p_order_id': orderId,
       'p_driver_phone': driverPhone,
@@ -382,7 +402,11 @@ class DriverRepository {
   /// Returns false (not an exception) for a wrong code, so the driver can
   /// just retry instead of losing their place in the delivery flow.
   Future<bool> confirmOrderDelivery(String orderId, String driverPhone, String otp) async {
-    final result = await sb.rpc('confirm_order_delivery', params: {
+    var result = await ApiSession.postRaw('/api/orders/confirm-delivery', {
+      'order_id': orderId,
+      'otp': otp,
+    });
+    result ??= await sb.rpc('confirm_order_delivery', params: {
       'p_order_id': orderId,
       'p_otp': otp,
       'p_driver_phone': driverPhone,
@@ -398,7 +422,8 @@ class DriverRepository {
   /// automatic 20 ج.م late-arrival deduction can't be spoofed by the client.
   /// Returns (lateMinutes, feeApplied) so the caller can tell the driver.
   Future<(int, bool)> markRideArrived(String rideId, String driverPhone) async {
-    final result = await sb.rpc('mark_ride_arrived', params: {
+    var result = await ApiSession.postRaw('/api/rides/mark-arrived', {'ride_id': rideId});
+    result ??= await sb.rpc('mark_ride_arrived', params: {
       'p_ride_id': rideId,
       'p_driver_phone': driverPhone,
     });
@@ -431,6 +456,11 @@ class DriverRepository {
   /// Routed through driver_update_ride_status (security-48), which
   /// verifies this ride is actually assigned to this driver server-side.
   Future<void> markRideInProgress(String rideId, String driverPhone) async {
+    final data = await ApiSession.postRaw('/api/rides/driver-update-status', {
+      'ride_id': rideId,
+      'status': 'in_progress',
+    });
+    if (data != null) return;
     await sb.rpc('driver_update_ride_status', params: {
       'p_ride_id': rideId,
       'p_driver_phone': driverPhone,
@@ -540,11 +570,17 @@ class DriverRepository {
   Future<RideSettlement?> completeRide(String rideId, String driverPhone) async {
     // driver_update_ride_status (security-48) verifies ride ownership
     // server-side before allowing the transition to 'completed'.
-    await sb.rpc('driver_update_ride_status', params: {
-      'p_ride_id': rideId,
-      'p_driver_phone': driverPhone,
-      'p_status': 'completed',
+    final statusData = await ApiSession.postRaw('/api/rides/driver-update-status', {
+      'ride_id': rideId,
+      'status': 'completed',
     });
+    if (statusData == null) {
+      await sb.rpc('driver_update_ride_status', params: {
+        'p_ride_id': rideId,
+        'p_driver_phone': driverPhone,
+        'p_status': 'completed',
+      });
+    }
     // db/security-244 — rides lost its open SELECT grant; get_ride_by_id
     // preserves the same by-id lookup.
     final rideRows = await sb.rpc('get_ride_by_id', params: {'p_ride_id': rideId});
@@ -553,7 +589,8 @@ class DriverRepository {
     // driver's wallet — see db/security-07-commission-settlement.sql.
     // (This app never credited ride earnings at all before; orders already
     // went through the equally server-side confirm_order_delivery RPC.)
-    final result = await sb.rpc('settle_ride_commission', params: {
+    var result = await ApiSession.postRaw('/api/rides/settle-commission', {'ride_id': rideId});
+    result ??= await sb.rpc('settle_ride_commission', params: {
       'p_ride_id': rideId,
       'p_driver_phone': driverPhone,
     });
