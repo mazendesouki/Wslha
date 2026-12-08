@@ -1541,19 +1541,33 @@ import PageHero from '../components/PageHero.astro';
 
   // Atomic accept through the dispatch offer, when the request came from
   // the targeted dispatch engine rather than the legacy broadcast poll.
+  function parseOfferResult(result) {
+    if (result && result.ok) return result.data;
+    if (result && result.reason === 'vehicle_category_mismatch') return 'vehicle_category_mismatch';
+    if (result && result.reason === 'quality_tier_mismatch') return 'quality_tier_mismatch';
+    if (result && result.reason === 'driver_not_approved') return 'driver_not_approved';
+    return null;
+  }
+
   async function acceptViaOffer(offerId) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/dispatch/accept-offer', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ offer_id: offerId, driver_name: driver.name || driver.phone }),
+        });
+        if (r.ok) return parseOfferResult(await r.json());
+      }
+    } catch {}
     try {
       const res = await fetch(`${SB_URL}/rest/v1/rpc/accept_dispatch_offer`, {
         method: 'POST', headers: SB_H,
         body: JSON.stringify({ p_offer_id: offerId, p_driver_phone: driver.phone, p_driver_name: driver.name || driver.phone }),
       });
       if (!res.ok) return null;
-      const result = await res.json();
-      if (result && result.ok) return result.data;
-      if (result && result.reason === 'vehicle_category_mismatch') return 'vehicle_category_mismatch';
-      if (result && result.reason === 'quality_tier_mismatch') return 'quality_tier_mismatch';
-      if (result && result.reason === 'driver_not_approved') return 'driver_not_approved';
-      return null;
+      return parseOfferResult(await res.json());
     } catch { return null; }
   }
 
@@ -1709,6 +1723,20 @@ import PageHero from '../components/PageHero.astro';
   // ride directly (security-48).
   async function acceptRide(ride) {
     try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/rides/driver-accept', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ride_id: ride.id, driver_name: driver.name || driver.phone }),
+        });
+        if (r.ok) {
+          const rows = await r.json();
+          return Array.isArray(rows) && rows.length ? rows[0] : null;
+        }
+      }
+    } catch {}
+    try {
       const res = await fetch(`${SB_URL}/rest/v1/rpc/driver_accept_ride`, {
         method: 'POST',
         headers: { ...SB_H, 'Content-Type': 'application/json' },
@@ -1721,6 +1749,17 @@ import PageHero from '../components/PageHero.astro';
   }
 
   async function driverUpdateRideStatus(id, status) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/rides/driver-update-status', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ride_id: id, status }),
+        });
+        if (r.ok) return await r.json();
+      }
+    } catch {}
     try {
       const res = await fetch(`${SB_URL}/rest/v1/rpc/driver_update_ride_status`, {
         method: 'POST',
@@ -1759,6 +1798,20 @@ import PageHero from '../components/PageHero.astro';
   // Atomic claim (driver_claim_delivery_order verifies the driver is
   // approved server-side, and only claims if still unassigned — security-48).
   async function claimOrder(order) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/orders/driver-claim', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order_id: order.id, driver_name: driver.name || driver.phone }),
+        });
+        if (r.ok) {
+          const rows = await r.json();
+          return Array.isArray(rows) && rows.length ? rows[0] : null;
+        }
+      }
+    } catch {}
     try {
       const res = await fetch(`${SB_URL}/rest/v1/rpc/driver_claim_delivery_order`, {
         method: 'POST',
@@ -1882,10 +1935,24 @@ import PageHero from '../components/PageHero.astro';
     if (currentRide) {
       // mark_ride_arrived (security-29) also handles the late-arrival
       // penalty server-side.
-      await fetch(`${SB_URL}/rest/v1/rpc/mark_ride_arrived`, {
-        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_ride_id: currentRide.id, p_driver_phone: driver.phone }),
-      }).catch(() => {});
+      let arrivedViaToken = false;
+      try {
+        const token = await getValidAccessToken();
+        if (token) {
+          const r = await fetch('/api/rides/mark-arrived', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ride_id: currentRide.id }),
+          });
+          arrivedViaToken = r.ok;
+        }
+      } catch {}
+      if (!arrivedViaToken) {
+        await fetch(`${SB_URL}/rest/v1/rpc/mark_ride_arrived`, {
+          method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_ride_id: currentRide.id, p_driver_phone: driver.phone }),
+        }).catch(() => {});
+      }
       currentRide.status = 'arrived';
       document.getElementById('active-trip-status').textContent = 'وصلت — انتظر الراكب 📍';
     }
@@ -1901,10 +1968,24 @@ import PageHero from '../components/PageHero.astro';
   document.getElementById('btn-pickup').addEventListener('click', async () => {
     // Delivery order branch — picked up from store
     if (currentOrder) {
-      await fetch(`${SB_URL}/rest/v1/rpc/driver_mark_order_picked_up`, {
-        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_order_id: currentOrder.id, p_driver_phone: driver.phone }),
-      }).catch(() => {});
+      let pickedUpViaToken = false;
+      try {
+        const token = await getValidAccessToken();
+        if (token) {
+          const r = await fetch('/api/orders/driver-picked-up', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: currentOrder.id }),
+          });
+          pickedUpViaToken = r.ok;
+        }
+      } catch {}
+      if (!pickedUpViaToken) {
+        await fetch(`${SB_URL}/rest/v1/rpc/driver_mark_order_picked_up`, {
+          method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_order_id: currentOrder.id, p_driver_phone: driver.phone }),
+        }).catch(() => {});
+      }
       currentOrder.status = 'on_the_way';
       document.getElementById('active-trip-status').textContent = 'في الطريق للعميل 🚗';
       const pickupBtn   = document.getElementById('btn-pickup');
@@ -1961,11 +2042,22 @@ import PageHero from '../components/PageHero.astro';
       if (!otp) return;
       let confirmed = false;
       try {
-        const res = await fetch(`${SB_URL}/rest/v1/rpc/confirm_order_delivery`, {
-          method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ p_order_id: currentOrder.id, p_otp: otp, p_driver_phone: driver.phone }),
-        });
-        confirmed = res.ok && (await res.json()) === true;
+        const token = await getValidAccessToken();
+        if (token) {
+          const r = await fetch('/api/orders/confirm-delivery', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: currentOrder.id, otp }),
+          });
+          if (r.ok) confirmed = (await r.json()) === true;
+        }
+        if (!confirmed) {
+          const res = await fetch(`${SB_URL}/rest/v1/rpc/confirm_order_delivery`, {
+            method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ p_order_id: currentOrder.id, p_otp: otp, p_driver_phone: driver.phone }),
+          });
+          confirmed = res.ok && (await res.json()) === true;
+        }
       } catch (e) { console.error('[delivery] confirm_order_delivery error', e); }
       if (!confirmed) { showToast('❌ كود التسليم غير صحيح'); return; }
 
@@ -2784,16 +2876,32 @@ import PageHero from '../components/PageHero.astro';
     const now   = new Date().toISOString();
     const ptId  = `ptx-${Date.now()}`;
 
-    const settleRpc = type === 'delivery' ? 'settle_order_commission' : 'settle_ride_commission';
-    const settleParam = type === 'delivery' ? { p_order_id: referenceId, p_driver_phone: phone }
-                                             : { p_ride_id: referenceId, p_driver_phone: phone };
-
-    await Promise.allSettled([
-      fetch(`${SB_URL}/rest/v1/rpc/${settleRpc}`, {
+    async function settleCommission() {
+      try {
+        const token = await getValidAccessToken();
+        if (token) {
+          const apiPath = type === 'delivery' ? '/api/orders/settle-commission' : '/api/rides/settle-commission';
+          const apiBody = type === 'delivery' ? { order_id: referenceId } : { ride_id: referenceId };
+          const r = await fetch(apiPath, {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify(apiBody),
+          });
+          if (r.ok) return;
+        }
+      } catch {}
+      const settleRpc = type === 'delivery' ? 'settle_order_commission' : 'settle_ride_commission';
+      const settleParam = type === 'delivery' ? { p_order_id: referenceId, p_driver_phone: phone }
+                                               : { p_ride_id: referenceId, p_driver_phone: phone };
+      await fetch(`${SB_URL}/rest/v1/rpc/${settleRpc}`, {
         method: 'POST',
         headers: { ...SB_H, 'Content-Type': 'application/json' },
         body: JSON.stringify(settleParam),
-      }),
+      }).catch(() => {});
+    }
+
+    await Promise.allSettled([
+      settleCommission(),
       // Points transaction
       fetch(`${SB_URL}/rest/v1/point_transactions`, {
         method: 'POST',

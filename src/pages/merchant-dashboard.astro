@@ -1708,21 +1708,49 @@ import Layout from '../components/layout.astro';
   // Routed through merchant_accept_order (security-48) which verifies
   // currentStore.owner_phone actually owns this order's store — a raw
   // PATCH here would let anyone accept/reject/ready any store's orders.
+  // Token-verified proxy first (phone comes from the signed token, not
+  // currentStore.owner_phone, which a tampered client could have altered),
+  // raw RPC fallback for a session without a token yet — same pattern as
+  // fetchMerchantApplicationRows above.
+  async function merchantOrderAction(apiPath: string, apiBody: object, rpcPath: string, rpcBody: object) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch(apiPath, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(apiBody),
+        });
+        if (r.ok) return await r.json();
+      }
+    } catch {}
+    return sbPost(rpcPath, rpcBody);
+  }
+
   async function acceptOrder(id: string) {
-    const ok = await sbPost('rpc/merchant_accept_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone });
+    const ok = await merchantOrderAction(
+      '/api/orders/merchant-accept', { order_id: id },
+      'rpc/merchant_accept_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+    );
     if (ok) { toast('✅ تم قبول الطلب — جارٍ البحث عن سائق'); knownPendingIds.delete(id); await loadOrders(); loadStats(); }
     else toast('❌ فشل قبول الطلب');
   }
 
   async function rejectOrder(id: string) {
     if (!confirm('هل تريد رفض هذا الطلب؟')) return;
-    const ok = await sbPost('rpc/merchant_reject_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone });
+    const ok = await merchantOrderAction(
+      '/api/orders/merchant-reject', { order_id: id },
+      'rpc/merchant_reject_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+    );
     if (ok) { toast('تم رفض الطلب'); knownPendingIds.delete(id); await loadOrders(); }
     else toast('❌ فشل رفض الطلب');
   }
 
   async function markReady(id: string) {
-    const ok = await sbPost('rpc/merchant_mark_order_ready', { p_order_id: id, p_merchant_phone: currentStore.owner_phone });
+    const ok = await merchantOrderAction(
+      '/api/orders/merchant-ready', { order_id: id },
+      'rpc/merchant_mark_order_ready', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+    );
     if (ok) { toast('📦 تم وسم الطلب كجاهز'); await loadOrders(); }
   }
 

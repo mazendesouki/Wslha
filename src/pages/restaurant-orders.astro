@@ -643,6 +643,7 @@
 <div id="toast"></div>
 
 <script>
+import { getValidAccessToken } from '../utils/clientSession';
 (function() {
   'use strict';
 
@@ -696,6 +697,25 @@
     });
     if (!res.ok) throw new Error(await res.text());
     return res.json();
+  }
+
+  // Token-verified proxy first (phone comes from the signed token, not
+  // currentStore.owner_phone, which a tampered client could have altered),
+  // raw RPC fallback for a session without a token yet — same pattern used
+  // in merchant-dashboard.astro.
+  async function merchantOrderAction(apiPath, apiBody, rpcPath, rpcBody) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch(apiPath, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(apiBody),
+        });
+        if (r.ok) return await r.json();
+      }
+    } catch {}
+    return sbPost(rpcPath, rpcBody);
   }
 
   /* ══════════════════════════════════════════════
@@ -1004,7 +1024,10 @@
     const btn = document.querySelector('.order-card[data-id="' + id + '"] .btn-accept');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ القبول…'; }
     try {
-      await sbPost('rpc/merchant_accept_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone });
+      await merchantOrderAction(
+        '/api/orders/merchant-accept', { order_id: id },
+        'rpc/merchant_accept_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+      );
       showToast('✅ تم قبول الطلب بنجاح', 'success');
       await loadOrders(false);
     } catch (err) {
@@ -1018,7 +1041,10 @@
     const btn = document.querySelector('.order-card[data-id="' + id + '"] .btn-reject');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ الرفض…'; }
     try {
-      await sbPost('rpc/merchant_reject_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone });
+      await merchantOrderAction(
+        '/api/orders/merchant-reject', { order_id: id },
+        'rpc/merchant_reject_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+      );
       showToast('🚫 تم رفض الطلب', 'info');
       await loadOrders(false);
     } catch (err) {
@@ -1031,7 +1057,10 @@
     const btn = document.querySelector('.order-card[data-id="' + id + '"] .btn-ready');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ التأكيد…'; }
     try {
-      await sbPost('rpc/merchant_mark_order_ready', { p_order_id: id, p_merchant_phone: currentStore.owner_phone });
+      await merchantOrderAction(
+        '/api/orders/merchant-ready', { order_id: id },
+        'rpc/merchant_mark_order_ready', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+      );
       showToast('📦 تم تأكيد جاهزية الطلب', 'success');
       await loadOrders(false);
     } catch (err) {
