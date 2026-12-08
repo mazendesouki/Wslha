@@ -1,0 +1,46 @@
+# CI-based SonarCloud analysis, replacing SonarCloud's zero-config
+# "Automatic Analysis" GitHub App mode for this repo. The switch exists
+# because Automatic Analysis ignores sonar-project.properties entirely —
+# there was no way to exclude src/pages/api/**'s intentionally-duplicated
+# route-handler boilerplate from the duplication gate under that mode.
+#
+# ONE-TIME SETUP STILL NEEDED (can't be done from this session — requires
+# a SonarCloud login and repo admin access to add a GitHub secret):
+#   1. On sonarcloud.io: My Account > Security > Generate Token (or a
+#      project-scoped token from the project's own Administration page).
+#   2. Add it to this GitHub repo as a secret named SONAR_TOKEN
+#      (Settings > Secrets and variables > Actions).
+#   3. SonarCloud should auto-detect the switch to CI-based analysis on
+#      the first run from this workflow and turn off Automatic Analysis
+#      for this project on its own; if the "SonarCloud Code Analysis"
+#      check still shows up from both paths afterward, turn Automatic
+#      Analysis off manually under Administration > Analysis Method.
+# Until SONAR_TOKEN exists, this workflow's run will fail at the scan
+# step — that's expected and doesn't block deploy/build-flutter/Analyze,
+# which are separate workflows.
+name: SonarCloud Analysis
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - claude/dreamy-johnson-nuzHs
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  sonarcloud:
+    name: SonarCloud Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history — required for accurate "New Code" detection
+
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarqube-scan-action@v4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
