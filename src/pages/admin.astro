@@ -1845,25 +1845,56 @@
               </div>
               <div style="font-size:.72rem;color:#94A3B8;margin-top:.5rem">بعد ما العميل أو السائق يستخدم عدد الإلغاءات المجانية المسموح بيه خلال المدة دي، هيتحصّل غرامة الإلغاء في كل مرة بعد كده، حتى لو كان الإلغاء سريع.</div>
             </div>
-            <!-- db/security-250 — the clean/ac/modern fare multipliers
-                 were hardcoded in guard_ride_fare()'s trigger; now
-                 app_settings-driven like every other pricing knob here. -->
+            <!-- db/security-251 — quality_tiers replaces the 3 hardcoded
+                 clean/ac/modern names with a real, admin-managed list.
+                 Adding a row here automatically works everywhere: fare
+                 calc (guard_ride_fare), driver-eligibility matching
+                 (dispatch/accept functions), and both the customer's and
+                 driver's picker UI — no code change needed. -->
             <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
-              <div style="font-weight:800;font-size:.85rem">✨ نسبة زيادة مستوى الخدمة (رحلات المدينة/خارج المحافظة)</div>
-              <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">نسبة الزيادة دي بتتضاف على سعر الرحلة العادي لو العميل طلب مستوى خدمة أعلى من سيارة السائق.</div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem">
                 <div>
-                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">🧼 نظيفة (%)</label>
-                  <input class="search-input" id="tier-pct-clean" type="number" min="0" step="1"/>
+                  <div style="font-weight:800;font-size:.85rem">✨ مستويات الخدمة (نسبة الزيادة على السعر)</div>
+                  <div style="font-size:.75rem;color:#64748B;margin-top:.2rem">نسبة الزيادة دي بتتضاف على سعر الرحلة العادي لو العميل طلب مستوى خدمة أعلى. تقدر تضيف مستوى جديد خالص من هنا، وهيشتغل تلقائيًا في التسعير والمطابقة مع السائقين.</div>
                 </div>
-                <div>
-                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">❄️ مكيّفة (%)</label>
-                  <input class="search-input" id="tier-pct-ac" type="number" min="0" step="1"/>
+                <button class="btn btn--ghost btn--sm" onclick="loadQualityTiers()">🔄 تحديث</button>
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>المعرّف</th><th>الاسم (ع)</th><th>الاسم (En)</th><th>أيقونة</th><th>النسبة %</th><th>الترتيب</th><th>الحالة</th><th>إجراء</th></tr></thead>
+                  <tbody id="quality-tiers-tbody"><tr><td colspan="8" style="text-align:center;color:#94A3B8;padding:1.5rem">جاري التحميل…</td></tr></tbody>
+                </table>
+              </div>
+              <div style="margin-top:1rem;padding-top:.85rem;border-top:1px dashed #CBD5E1">
+                <div style="font-weight:800;font-size:.8rem;margin-bottom:.6rem">➕ إضافة مستوى خدمة جديد</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem">
+                  <div>
+                    <label style="font-size:.72rem;color:#64748B;display:block;margin-bottom:.3rem">المعرّف (إنجليزي، حروف صغيرة/أرقام فقط)</label>
+                    <input class="search-input" id="qt-new-id" placeholder="pet_friendly" dir="ltr"/>
+                  </div>
+                  <div>
+                    <label style="font-size:.72rem;color:#64748B;display:block;margin-bottom:.3rem">الاسم بالعربي</label>
+                    <input class="search-input" id="qt-new-label-ar" placeholder="يسمح بالحيوانات الأليفة"/>
+                  </div>
+                  <div>
+                    <label style="font-size:.72rem;color:#64748B;display:block;margin-bottom:.3rem">الاسم بالإنجليزي</label>
+                    <input class="search-input" id="qt-new-label-en" placeholder="Pet friendly" dir="ltr"/>
+                  </div>
+                  <div>
+                    <label style="font-size:.72rem;color:#64748B;display:block;margin-bottom:.3rem">أيقونة (إيموجي)</label>
+                    <input class="search-input" id="qt-new-icon" placeholder="🐾" style="max-width:100px"/>
+                  </div>
+                  <div>
+                    <label style="font-size:.72rem;color:#64748B;display:block;margin-bottom:.3rem">نسبة الزيادة %</label>
+                    <input class="search-input" id="qt-new-pct" type="number" min="0" step="1" value="10"/>
+                  </div>
+                  <div>
+                    <label style="font-size:.72rem;color:#64748B;display:block;margin-bottom:.3rem">الترتيب</label>
+                    <input class="search-input" id="qt-new-sort" type="number" step="1" value="10"/>
+                  </div>
                 </div>
-                <div>
-                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">✨ موديل حديث (%)</label>
-                  <input class="search-input" id="tier-pct-modern" type="number" min="0" step="1"/>
-                </div>
+                <button class="btn btn--primary" onclick="createQualityTier()" id="qt-create-btn" style="margin-top:.85rem">➕ إضافة المستوى</button>
+                <div id="qt-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
               </div>
             </div>
             <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
@@ -5723,6 +5754,111 @@ async function toggleCoupon(id, active) {
   else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
 }
 
+/* ═══════════════════ QUALITY TIERS (db/security-251) ═══════════════════ */
+// quality_tiers carries no direct grants — every read/write here goes
+// through the password-verified admin_* RPCs, same as coupons above.
+// A new row here is picked up automatically by guard_ride_fare() (fare)
+// and every driver-eligibility matching function — no other code change
+// needed to make a brand-new tier actually work end to end.
+let allQualityTiers = [];
+
+async function loadQualityTiers() {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const rows = await sbRpcRows('admin_list_quality_tiers', { p_admin_phone: ADMIN.phone, p_admin_password: pass });
+  if (rows === null) { clearAdminPass(); return; }
+  allQualityTiers = rows;
+  const tbody = document.getElementById('quality-tiers-tbody');
+  if (!tbody) return;
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#94A3B8;padding:1.5rem">لسه مفيش مستويات خدمة</td></tr>'; return; }
+
+  tbody.innerHTML = rows.map(t => `
+    <tr>
+      <td style="font-weight:800" dir="ltr">${escapeHtml(t.id)}</td>
+      <td>${escapeHtml(t.label_ar)}</td>
+      <td dir="ltr">${escapeHtml(t.label_en)}</td>
+      <td style="font-size:1.1rem">${escapeHtml(t.icon || '')}</td>
+      <td><input class="search-input" id="qt-pct-${t.id}" type="number" min="0" step="1" value="${t.price_pct}" style="max-width:90px"/></td>
+      <td><input class="search-input" id="qt-sort-${t.id}" type="number" step="1" value="${t.sort_order}" style="max-width:70px"/></td>
+      <td>${t.is_active ? '<span style="padding:2px 8px;border-radius:99px;font-size:.75rem;font-weight:700;background:#16A34A22;color:#16A34A">شغال</span>' : '<span style="padding:2px 8px;border-radius:99px;font-size:.75rem;font-weight:700;background:#DC262622;color:#DC2626">متوقف</span>'}</td>
+      <td style="display:flex;gap:.4rem">
+        <button onclick="saveQualityTier('${t.id}')" style="padding:.3rem .7rem;background:#2563EB;color:#fff;border:none;border-radius:5px;font-size:.78rem;cursor:pointer">💾 حفظ</button>
+        <button onclick="toggleQualityTierActive('${t.id}', ${!t.is_active})" style="padding:.3rem .7rem;background:${t.is_active ? '#DC2626' : '#16A34A'};color:#fff;border:none;border-radius:5px;font-size:.78rem;cursor:pointer">${t.is_active ? 'إيقاف' : 'تفعيل'}</button>
+      </td>
+    </tr>`).join('');
+}
+
+async function saveQualityTier(id) {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const tier = allQualityTiers.find(t => t.id === id);
+  if (!tier) return;
+  const pct = Number(document.getElementById(`qt-pct-${id}`).value);
+  const sortOrder = Number(document.getElementById(`qt-sort-${id}`).value);
+  const ok = await sbRpc('admin_update_quality_tier', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_id: id,
+    p_label_ar: tier.label_ar, p_label_en: tier.label_en, p_icon: tier.icon,
+    p_price_pct: pct, p_is_active: tier.is_active, p_sort_order: sortOrder,
+  });
+  if (ok) { showToast('✅ تم حفظ التعديل', '#16A34A'); loadQualityTiers(); }
+  else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+async function toggleQualityTierActive(id, active) {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const tier = allQualityTiers.find(t => t.id === id);
+  if (!tier) return;
+  const ok = await sbRpc('admin_update_quality_tier', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_id: id,
+    p_label_ar: tier.label_ar, p_label_en: tier.label_en, p_icon: tier.icon,
+    p_price_pct: tier.price_pct, p_is_active: active, p_sort_order: tier.sort_order,
+  });
+  if (ok) { showToast(active ? '✅ تم تفعيل المستوى' : '✅ تم إيقاف المستوى', '#16A34A'); loadQualityTiers(); }
+  else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+async function createQualityTier() {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const id = (document.getElementById('qt-new-id').value || '').trim().toLowerCase().replace(/\s+/g, '_');
+  const labelAr = document.getElementById('qt-new-label-ar').value.trim();
+  const labelEn = document.getElementById('qt-new-label-en').value.trim();
+  const msg = document.getElementById('qt-msg');
+  if (!id || !/^[a-z0-9_]+$/.test(id) || !labelAr || !labelEn) {
+    showToast('❌ لازم معرّف (حروف إنجليزي صغيرة/أرقام) واسم بالعربي والإنجليزي', '#DC2626');
+    return;
+  }
+
+  const btn = document.getElementById('qt-create-btn');
+  btn.disabled = true; btn.textContent = 'جاري الإضافة...';
+
+  const ok = await sbRpc('admin_create_quality_tier', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_id: id,
+    p_label_ar: labelAr, p_label_en: labelEn,
+    p_icon: document.getElementById('qt-new-icon').value.trim() || null,
+    p_price_pct: Number(document.getElementById('qt-new-pct').value || 0),
+    p_sort_order: Number(document.getElementById('qt-new-sort').value || 0),
+  });
+
+  btn.disabled = false; btn.textContent = '➕ إضافة المستوى';
+  if (ok) {
+    msg.textContent = '✅ تم إضافة المستوى — شغال تلقائيًا في التسعير والمطابقة دلوقتي';
+    msg.style.cssText = 'display:block;background:#DCFCE7;color:#14532D;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem';
+    document.getElementById('qt-new-id').value = '';
+    document.getElementById('qt-new-label-ar').value = '';
+    document.getElementById('qt-new-label-en').value = '';
+    document.getElementById('qt-new-icon').value = '';
+    document.getElementById('qt-new-pct').value = '10';
+    document.getElementById('qt-new-sort').value = '10';
+    loadQualityTiers();
+  } else {
+    msg.textContent = '❌ فشل — المعرّف موجود بالفعل أو كلمة مرور المشرف غلط';
+    msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem';
+  }
+  setTimeout(() => { msg.style.display = 'none'; }, 5000);
+}
+
 /* ═══════════════════ MARKETING CAMPAIGNS ═══════════════════ */
 // marketing_campaigns carries no direct grants either (db/security-79) —
 // every read/write goes through the password-verified admin_* RPCs.
@@ -6194,8 +6330,6 @@ const PRICING_FIELD_MAP = {
   ride_cancel_grace_minutes: 'cancel-customer-grace', ride_cancel_fee: 'cancel-customer-fee',
   driver_ride_cancel_grace_minutes: 'cancel-driver-grace', driver_ride_cancel_fee: 'cancel-driver-fee',
   cancellation_free_cap_count: 'cancel-cap-count', cancellation_free_cap_days: 'cancel-cap-days',
-  // db/security-250
-  tier_price_pct_clean: 'tier-pct-clean', tier_price_pct_ac: 'tier-pct-ac', tier_price_pct_modern: 'tier-pct-modern',
 };
 
 async function loadTripPricing() {
@@ -6888,6 +7022,7 @@ async function loadSettingsSection() {
   await loadCompanyWalletNumbers();
   await loadCommissionRates();
   await loadTripPricing();
+  await loadQualityTiers();
   await loadFeatureFlags();
   await loadFooterSettings();
   await loadCancellationAlertSettings();
