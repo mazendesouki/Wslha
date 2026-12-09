@@ -1903,6 +1903,18 @@
               <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">النسبة المسموحة (%)</label>
               <input class="search-input" id="price-negotiation-min-pct" type="number" min="1" max="500" step="1" style="max-width:160px"/>
             </div>
+            <!-- db/security-252 — a multi-stop ride previously cost
+                 exactly what a direct ride of the same total distance
+                 would, with the app explicitly telling the customer
+                 there's no extra charge for stops. This fee now applies
+                 per intermediate stop (not counting the final
+                 destination), flat, outside the quality-tier multiplier. -->
+            <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
+              <div style="font-weight:800;font-size:.85rem">🛑 رسوم التوقف الإضافي (مشاوير متعددة النقاط)</div>
+              <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">تتضاف على الأجرة عن كل محطة إضافية قبل الوجهة النهائية (لا تتأثر بمستوى الخدمة المختار).</div>
+              <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">الرسوم لكل محطة إضافية (ج.م)</label>
+              <input class="search-input" id="multistop-stop-fee" type="number" min="0" step="1" style="max-width:160px"/>
+            </div>
             <button class="btn btn--primary" onclick="saveTripPricing()" id="save-pricing-btn" style="margin-top:1rem">💾 حفظ تسعيرة المشاوير</button>
             <div id="pricing-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
           </div>
@@ -6326,6 +6338,8 @@ const PRICING_FIELD_MAP = {
   driver_late_grace_minutes: 'wait-driver-grace', driver_late_fee: 'wait-driver-fee',
   customer_late_grace_minutes: 'wait-customer-grace', customer_late_fee_per_minute: 'wait-customer-fee',
   negotiation_min_price_pct: 'price-negotiation-min-pct',
+  // db/security-252
+  multistop_extra_stop_fee: 'multistop-stop-fee',
   // db/security-247/248
   ride_cancel_grace_minutes: 'cancel-customer-grace', ride_cancel_fee: 'cancel-customer-fee',
   driver_ride_cancel_grace_minutes: 'cancel-driver-grace', driver_ride_cancel_fee: 'cancel-driver-fee',

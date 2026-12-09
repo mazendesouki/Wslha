@@ -130,18 +130,23 @@ int fareForDistance(
   String category = 'sedan',
   int year = 2022,
   double? kmPerLiter,
+  // db/security-252 — number of intermediate stops (not counting the
+  // final destination), matching exactly what gets submitted as
+  // rides.stops and what guard_ride_fare() charges per entry in it.
+  int stopCount = 0,
 }) {
   final roadKm = straightKm * roadFactor;
   final zone = _resolveZone(toArea);
   final effRate = _localRatePerKm(category) * _yearMultiplier(year); // _yearMultiplier(2022) == _defaultYearMult
   final mult = _tierMultiplierFor(qualityTier) * surgeMultiplier;
-  // Fuel cost is added the same place guard_ride_fare() adds it server-side
-  // (after the zone multiplication, outside the quality-tier multiplier —
-  // that tier bump is a client-only preview today, not yet enforced
-  // server-side for local/external rides, so it was never part of the
-  // fuel term either).
+  // Fuel cost and the multi-stop fee are added the same place
+  // guard_ride_fare() adds them server-side (after the zone
+  // multiplication, outside the quality-tier multiplier — that tier bump
+  // is a client-only preview today, not yet enforced server-side for
+  // local/external rides, so neither term was ever part of it).
   final fuelCost = _fuelCost(roadKm, kmPerLiter);
-  final raw = ((baseFare + _tieredKm(roadKm) * effRate) * zone.factor + zone.surcharge) * mult + fuelCost;
+  final stopFee = stopCount * PricingSettings.multistopExtraStopFee;
+  final raw = ((baseFare + _tieredKm(roadKm) * effRate) * zone.factor + zone.surcharge) * mult + fuelCost + stopFee;
   // The floor has to scale by the same multiplier too, not just the raw
   // fare — otherwise a short trip (very common; base_fee/rate are low
   // enough that most short local trips land below minFare) floors to the
@@ -182,10 +187,12 @@ int externalFareForDistance(
   String category = 'sedan',
   int year = 2022,
   double? kmPerLiter,
+  int stopCount = 0,
 }) {
   final rate = _externalRatePerKmFor(category) * _yearMultiplier(year);
   final mult = _tierMultiplierFor(qualityTier) * surgeMultiplier;
   final fuelCost = _fuelCost(roadKm, kmPerLiter);
-  final raw = (PricingSettings.externalBaseFee + roadKm * rate) * mult + fuelCost;
+  final stopFee = stopCount * PricingSettings.multistopExtraStopFee;
+  final raw = (PricingSettings.externalBaseFee + roadKm * rate) * mult + fuelCost + stopFee;
   return (math.max(raw, PricingSettings.externalMinFare * mult) / 5).ceil() * 5;
 }

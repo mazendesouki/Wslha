@@ -53,7 +53,12 @@ const Map<String, Map<String, String>> batchCStrings = {
   'rides_surge_notice_prefix': {'ar': '🔥 الطلب مرتفع دلوقتي — السعر شمل زيادة مؤقتة ×', 'en': '🔥 Demand is high right now — the price includes a temporary surge ×'},
   'rides_multistop_notice_prefix': {'ar': '🛑 مشوار متعدد النقاط', 'en': '🛑 Multi-stop ride'},
   'rides_multistop_notice_stop_unit': {'ar': 'محطة', 'en': 'stops'},
-  'rides_multistop_notice_suffix': {'ar': 'الأجرة إجمالي كل المراحل', 'en': 'the fare covers all legs'},
+  // db/security-252 — used to say "الأجرة إجمالي كل المراحل"/"the fare
+  // covers all legs" (no extra charge); now a per-stop fee applies, so
+  // the wording leads into the fee amount appended after it at the call
+  // site (rides_screen.dart).
+  'rides_multistop_notice_suffix': {'ar': 'ورسوم إضافية', 'en': 'plus an extra fee of'},
+  'rides_multistop_fee_label': {'ar': 'رسوم التوقف', 'en': 'Stop fee'},
   'rides_stat_distance': {'ar': 'المسافة', 'en': 'Distance'},
   'rides_stat_eta': {'ar': 'الوقت المتوقع', 'en': 'Estimated time'},
   'rides_stat_fare': {'ar': 'الأجرة', 'en': 'Fare'},

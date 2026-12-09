@@ -67,6 +67,11 @@ class PricingSettings {
   static int cancellationFreeCapCount = 3;
   static int cancellationFreeCapDays = 30;
 
+  // db/security-252 — flat fee per intermediate stop on a multi-stop
+  // local/external ride (not counting the final destination), added
+  // outside the quality-tier multiplier (same place fuel cost is).
+  static double multistopExtraStopFee = 10;
+
   // Driver motivation counter (db/security-71) — today/week completed
   // trip+order goals shown on driver_profile_screen.dart.
   static int driverDailyGoal = 8;
@@ -128,6 +133,7 @@ class PricingSettings {
         'ride_cancel_grace_minutes', 'ride_cancel_fee',
         'driver_ride_cancel_grace_minutes', 'driver_ride_cancel_fee',
         'cancellation_free_cap_count', 'cancellation_free_cap_days',
+        'multistop_extra_stop_fee',
         'driver_daily_goal', 'driver_weekly_goal',
         'commission_ride', 'commission_delivery', 'commission_external', 'commission_airport',
         'negotiation_min_price_pct',
@@ -172,6 +178,7 @@ class PricingSettings {
       rideCancelFee = num('ride_cancel_fee') ?? rideCancelFee;
       driverRideCancelGraceMinutes = (num('driver_ride_cancel_grace_minutes') ?? driverRideCancelGraceMinutes.toDouble()).round();
       driverRideCancelFee = num('driver_ride_cancel_fee') ?? driverRideCancelFee;
+      multistopExtraStopFee = num('multistop_extra_stop_fee') ?? multistopExtraStopFee;
       cancellationFreeCapCount = (num('cancellation_free_cap_count') ?? cancellationFreeCapCount.toDouble()).round();
       cancellationFreeCapDays = (num('cancellation_free_cap_days') ?? cancellationFreeCapDays.toDouble()).round();
       driverDailyGoal = (num('driver_daily_goal') ?? driverDailyGoal.toDouble()).round();

@@ -212,6 +212,13 @@ class _RidesScreenState extends State<RidesScreen> {
   int get _baseFareOnly => _fareForVehicle(findVehicleById(_availableVehicles, _vehicleModelId), _vehicleYear, tierOverride: 'regular');
   int get _servicePrice => _qualityTier == 'regular' ? 0 : (_fare - _baseFareOnly);
 
+  // db/security-252 — same differencing approach, isolating the per-stop
+  // fee instead (tier held at 'regular' in both terms, stop count varied):
+  // the pure fare with zero extra stops vs. with the real stop count.
+  int get _fareNoExtras =>
+      _fareForVehicle(findVehicleById(_availableVehicles, _vehicleModelId), _vehicleYear, tierOverride: 'regular', stopOverride: 0);
+  int get _stopFeeAmount => _extraStopCount == 0 ? 0 : (_baseFareOnly - _fareNoExtras);
+
   /// Label + icon for a tier id, falling back to the fetched tier's own
   /// data for anything beyond the 4 built-in ones (db/security-251).
   String _tierLabelFor(String tierId) {
@@ -255,9 +262,14 @@ class _RidesScreenState extends State<RidesScreen> {
   /// per-model price preview below — both must compute the exact same
   /// number for a given (vehicle, year), or picking a car in the sheet
   /// wouldn't visibly match what the booking screen then shows.
-  int _fareForVehicle(VehicleModel? vehicle, int year, {String? tierOverride}) {
+  // db/security-252 — intermediate stops only (not the final destination),
+  // matching exactly what createRide() submits as rides.stops.
+  int get _extraStopCount => (_filledPoints.length - 2).clamp(0, _maxStops);
+
+  int _fareForVehicle(VehicleModel? vehicle, int year, {String? tierOverride, int? stopOverride}) {
     if (_straightKm <= 0) return 0;
     final tier = tierOverride ?? _qualityTier;
+    final stops = stopOverride ?? _extraStopCount;
     // fareForDistance() re-derives roadKm internally as straightKm ×
     // roadFactor — when a real routed distance came back, feed it that
     // straightKm-equivalent (_roadKm ÷ roadFactor) so its internal
@@ -273,6 +285,7 @@ class _RidesScreenState extends State<RidesScreen> {
             category: vehicle?.category ?? 'sedan',
             year: year,
             kmPerLiter: vehicle?.kmPerLiter,
+            stopCount: stops,
           )
         : fare_calc.fareForDistance(
             fareInputKm,
@@ -282,6 +295,7 @@ class _RidesScreenState extends State<RidesScreen> {
             category: vehicle?.category ?? 'sedan',
             year: year,
             kmPerLiter: vehicle?.kmPerLiter,
+            stopCount: stops,
           );
   }
 
@@ -1009,7 +1023,17 @@ class _RidesScreenState extends State<RidesScreen> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: Text(
-                            '${context.tr('rides_multistop_notice_prefix')} (${_filledPoints.length - 1} ${context.tr('rides_multistop_notice_stop_unit')}) — ${context.tr('rides_multistop_notice_suffix')}',
+                            // db/security-252 — this used to claim no extra
+                            // charge applies for stops ("الأجرة إجمالي كل
+                            // المراحل"/"the fare covers all legs"), which
+                            // became false the moment a per-stop fee was
+                            // added; also fixed the stop count itself,
+                            // which was off by one (leg count, not stop
+                            // count — _filledPoints.length - 1 counts
+                            // origin→...→destination legs, not the
+                            // intermediate stops actually billed).
+                            '${context.tr('rides_multistop_notice_prefix')} ($_extraStopCount ${context.tr('rides_multistop_notice_stop_unit')}) — '
+                                '${context.tr('rides_multistop_notice_suffix')} ${PricingSettings.multistopExtraStopFee.toStringAsFixed(0)} ج.م',
                             style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700),
                             textAlign: TextAlign.center,
                           ),
@@ -1039,17 +1063,22 @@ class _RidesScreenState extends State<RidesScreen> {
                             _statColumn('$_fare ج.م', context.tr('rides_stat_fare'), highlighted: true),
                           ],
                         ),
-                      // db/security-251 — once a non-regular service level
-                      // is picked, decompose the single fare stat above
-                      // into base/service/total, same breakdown
-                      // airport_screen.dart shows.
-                      if (!_routeLoading && _qualityTier != 'regular') ...[
+                      // db/security-251/252 — once a non-regular service
+                      // level is picked and/or extra stops are added,
+                      // decompose the single fare stat above into its
+                      // parts (base / service / stop fee / total), same
+                      // breakdown airport_screen.dart shows. "Base fare"
+                      // here is the pure distance/vehicle fare with
+                      // neither extra applied, so the pieces read clearly
+                      // regardless of which extras are active.
+                      if (!_routeLoading && (_qualityTier != 'regular' || _extraStopCount > 0)) ...[
                         const Divider(height: 18),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
-                            _statColumn('$_baseFareOnly ج.م', context.tr('airport_fare_base_label')),
-                            _statColumn('$_servicePrice ج.م', context.tr('airport_fare_service_label')),
+                            _statColumn('$_fareNoExtras ج.م', context.tr('airport_fare_base_label')),
+                            if (_qualityTier != 'regular') _statColumn('$_servicePrice ج.م', context.tr('airport_fare_service_label')),
+                            if (_extraStopCount > 0) _statColumn('$_stopFeeAmount ج.م', context.tr('rides_multistop_fee_label')),
                             _statColumn('$_fare ج.م', context.tr('airport_fare_total'), highlighted: true),
                           ],
                         ),
