@@ -72,10 +72,19 @@ const Map<String, Map<String, String>> batchDStrings = {
   'support_terms_title': {'ar': 'الشروط والأحكام', 'en': 'Terms & conditions'},
   'support_privacy_title': {'ar': 'سياسة الخصوصية', 'en': 'Privacy policy'},
 
-  'support_faq_cancel_ride_q': {'ar': 'إزاي ألغي مشوار بعد ما أحجزه؟', 'en': 'How do I cancel a ride after booking it?'},
+  // db/security-247/248/249 — rewritten to cover the real current policy
+  // (grace period, fee, monthly cap) instead of just "there's a Cancel
+  // button"; full numbers live on CancellationPolicyScreen, linked from
+  // here rather than duplicated, since they're admin-adjustable.
+  'support_faq_cancel_ride_q': {'ar': 'إزاي ألغي مشوار بعد ما أحجزه، وهل في رسوم؟', 'en': 'How do I cancel a ride after booking it, and are there fees?'},
   'support_faq_cancel_ride_a': {
-    'ar': 'من شاشة تتبّع المشوار فيه زرار "إلغاء" متاح طول ما السائق لسه ما بدأش الرحلة الفعلية.',
-    'en': 'On the ride-tracking screen there is a "Cancel" button, available as long as the driver hasn\'t started the actual trip yet.',
+    'ar': 'قبل ما السائق يقبل الرحلة، الإلغاء مجاني تمامًا. بعد القبول فيه فترة سماح مجانية، وبعدها بتتطبّق رسوم إلغاء ثابتة بتروح للسائق كتعويض عن وقته. وفيه كمان حد أقصى لعدد مرات الإلغاء المجاني في الشهر — بعده الرسوم بتتطبّق حتى لو كان الإلغاء سريع. الأرقام الحالية بالظبط موجودة في "سياسة إلغاء الرحلات" من الإعدادات.',
+    'en': 'Before a driver accepts your ride, cancelling is completely free. After acceptance there\'s a free grace period, after which a flat cancellation fee applies, going to the driver as compensation for their time. There\'s also a monthly cap on free cancellations — past it, the fee applies even for a quick cancellation. The exact current numbers are in "Cancellation Policy" under Settings.',
+  },
+  'support_faq_driver_cancel_q': {'ar': 'السائق لغى عليا بعد ما قبل الرحلة، أعمل إيه؟', 'en': 'The driver cancelled on me after accepting — what happens now?'},
+  'support_faq_driver_cancel_a': {
+    'ar': 'هيوصلك إشعار فورًا، وهنبحث عن سائق تاني تلقائيًا من غير ما تحتاج تحجز الرحلة من جديد. لو السائق لغى بعد فترة السماح، بيتطبّق عليه هو غرامة — مش بتأثر على رسومك إنت.',
+    'en': 'You\'ll get a notification right away, and we automatically look for another driver — no need to rebook. If the driver cancelled past the grace period, they\'re the one charged a fee — it doesn\'t affect what you pay.',
   },
   'support_faq_driver_late_q': {'ar': 'السائق اتأخر، هل هيتحاسب؟', 'en': 'The driver is late — will they be penalized?'},
   'support_faq_driver_late_a': {
@@ -91,6 +100,16 @@ const Map<String, Map<String, String>> batchDStrings = {
   'support_faq_forgot_item_a': {
     'ar': 'تواصل مع السائق مباشرة من شاشة تفاصيل المشوار (اتصال/واتساب)، أو كلّمنا على الدعم وهنساعدك توصله.',
     'en': 'Contact the driver directly from the ride details screen (call/WhatsApp), or reach out to our support and we\'ll help you get it back.',
+  },
+  'support_faq_item_substitution_q': {'ar': 'لو صنف في طلبي مش متوفر، هيحصل إيه؟', 'en': "What happens if an item in my order isn't available?"},
+  'support_faq_item_substitution_a': {
+    'ar': 'التاجر هيعرض عليك بديل مناسب جوه فاتورة الطلب، وتقدر توافق على البديل أو ترفضه وتكمّل الطلب من غيره — القرار ليك دايمًا.',
+    'en': 'The merchant will suggest a suitable alternative right in your order invoice — you can accept the substitute or decline it and have the order proceed without that item. The decision is always yours.',
+  },
+  'support_faq_loyalty_points_q': {'ar': 'إزاي أستخدم نقاط الولاء اللي بكسبها؟', 'en': 'How do I use the loyalty points I earn?'},
+  'support_faq_loyalty_points_a': {
+    'ar': 'بتكسب نقاط ولاء تلقائيًا مع رحلاتك وطلباتك، وتقدر تستبدلها برصيد في محفظتك في أي وقت من شاشة المحفظة.',
+    'en': 'You automatically earn loyalty points with your rides and orders, and you can redeem them for wallet balance any time from the Wallet screen.',
   },
   'support_faq_become_driver_merchant_q': {'ar': 'إزاي أبقى سائق أو تاجر على وصّلها؟', 'en': 'How do I become a driver or merchant on Wslha?'},
   'support_faq_become_driver_merchant_a': {
