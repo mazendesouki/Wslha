@@ -925,7 +925,7 @@ class _RideDriverWalletCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(context.tr('order_invoice_driver_wallet_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF1E40AF))),
+          Text(context.tr('ride_driver_wallet_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF1E40AF))),
           const SizedBox(height: 8),
           ...numbers.entries.map((e) => Padding(
                 padding: const EdgeInsets.only(bottom: 6),
