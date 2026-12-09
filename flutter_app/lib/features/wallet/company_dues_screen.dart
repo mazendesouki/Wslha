@@ -54,7 +54,7 @@ class _CompanyDuesScreenState extends State<CompanyDuesScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            BrandedHeader(title: '💰 دفعات الشركة'),
+            const BrandedHeader(title: '💰 دفعات الشركة'),
             Expanded(
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
