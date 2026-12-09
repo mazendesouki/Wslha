@@ -1845,6 +1845,27 @@
               </div>
               <div style="font-size:.72rem;color:#94A3B8;margin-top:.5rem">بعد ما العميل أو السائق يستخدم عدد الإلغاءات المجانية المسموح بيه خلال المدة دي، هيتحصّل غرامة الإلغاء في كل مرة بعد كده، حتى لو كان الإلغاء سريع.</div>
             </div>
+            <!-- db/security-250 — the clean/ac/modern fare multipliers
+                 were hardcoded in guard_ride_fare()'s trigger; now
+                 app_settings-driven like every other pricing knob here. -->
+            <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
+              <div style="font-weight:800;font-size:.85rem">✨ نسبة زيادة مستوى الخدمة (رحلات المدينة/خارج المحافظة)</div>
+              <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">نسبة الزيادة دي بتتضاف على سعر الرحلة العادي لو العميل طلب مستوى خدمة أعلى من سيارة السائق.</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem">
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">🧼 نظيفة (%)</label>
+                  <input class="search-input" id="tier-pct-clean" type="number" min="0" step="1"/>
+                </div>
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">❄️ مكيّفة (%)</label>
+                  <input class="search-input" id="tier-pct-ac" type="number" min="0" step="1"/>
+                </div>
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">✨ موديل حديث (%)</label>
+                  <input class="search-input" id="tier-pct-modern" type="number" min="0" step="1"/>
+                </div>
+              </div>
+            </div>
             <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
               <div style="font-weight:800;font-size:.85rem">🤝 الحد الأدنى لعروض الرحلات التفاوضية</div>
               <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">أي عرض سعر من سائق على رحلة تفاوضية لازم يكون النسبة دي على الأقل من السعر العادل المحسوب للرحلة (100% = السعر العادل بالظبط، مينفعش السائق يعرض أقل منه).</div>
@@ -6173,6 +6194,8 @@ const PRICING_FIELD_MAP = {
   ride_cancel_grace_minutes: 'cancel-customer-grace', ride_cancel_fee: 'cancel-customer-fee',
   driver_ride_cancel_grace_minutes: 'cancel-driver-grace', driver_ride_cancel_fee: 'cancel-driver-fee',
   cancellation_free_cap_count: 'cancel-cap-count', cancellation_free_cap_days: 'cancel-cap-days',
+  // db/security-250
+  tier_price_pct_clean: 'tier-pct-clean', tier_price_pct_ac: 'tier-pct-ac', tier_price_pct_modern: 'tier-pct-modern',
 };
 
 async function loadTripPricing() {

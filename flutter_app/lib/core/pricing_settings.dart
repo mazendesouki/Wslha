@@ -83,6 +83,15 @@ class PricingSettings {
   static double commissionExternal = 6;
   static double commissionAirport = 7;
 
+  // Vehicle-quality-tier fare multipliers (db/security-250) — the % extra
+  // charged on top of the base fare for clean/ac/modern, mirrored from
+  // guard_ride_fare()'s own _pricing_setting_num reads so the client-side
+  // fare preview (airport_fare.dart's qualityMultiplier) can never drift
+  // from what the server actually charges.
+  static double tierPricePctClean = 15;
+  static double tierPricePctAc = 25;
+  static double tierPricePctModern = 35;
+
   // Minimum % of a negotiable ride's fair fare (rides.fare, already
   // server-computed) a driver is allowed to bid — enforced server-side in
   // submit_ride_price_offer/accept_ride_price_offer (db/security-133).
@@ -122,6 +131,7 @@ class PricingSettings {
         'driver_daily_goal', 'driver_weekly_goal',
         'commission_ride', 'commission_delivery', 'commission_external', 'commission_airport',
         'negotiation_min_price_pct',
+        'tier_price_pct_clean', 'tier_price_pct_ac', 'tier_price_pct_modern',
       ]);
       double? num(String key) {
         final row = (rows as List).cast<Map<String, dynamic>>().where((r) => r['key'] == key).toList();
@@ -171,6 +181,9 @@ class PricingSettings {
       commissionExternal = num('commission_external') ?? commissionExternal;
       commissionAirport = num('commission_airport') ?? commissionAirport;
       negotiationMinPricePct = num('negotiation_min_price_pct') ?? negotiationMinPricePct;
+      tierPricePctClean = num('tier_price_pct_clean') ?? tierPricePctClean;
+      tierPricePctAc = num('tier_price_pct_ac') ?? tierPricePctAc;
+      tierPricePctModern = num('tier_price_pct_modern') ?? tierPricePctModern;
       _loaded = true;
     } catch (_) {
       // Network hiccup — keep the hardcoded defaults.

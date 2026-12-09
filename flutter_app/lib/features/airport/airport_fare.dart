@@ -26,8 +26,7 @@ const Map<String, String> categoryLabels = {
 
 /// App-only preference on top of the base category+year price (not yet
 /// mirrored on the web or enforced server-side — same trust model as the
-/// rest of airport pricing today). Percentages are a starting point, not a
-/// confirmed business number — adjust freely.
+/// rest of airport pricing today).
 const Map<String, String> qualityLabels = {
   'regular': 'عادية',
   'clean': '🧼 نظيفة',
@@ -35,12 +34,19 @@ const Map<String, String> qualityLabels = {
   'modern': '✨ موديل حديث',
 };
 
-const Map<String, double> qualityMultiplier = {
-  'regular': 1.0,
-  'clean': 1.15,
-  'ac': 1.25,
-  'modern': 1.35,
-};
+/// db/security-250 — these percentages are now admin-configurable
+/// (app_settings, same mechanism as every other pricing knob) and read
+/// from PricingSettings instead of being hardcoded here, so this preview
+/// can't drift from what guard_ride_fare() actually charges server-side.
+/// A getter (not a const) so it always reflects the latest fetched
+/// values; every existing `qualityMultiplier[tier]` call site is
+/// unaffected since a getter returning a Map is indexed identically.
+Map<String, double> get qualityMultiplier => {
+      'regular': 1.0,
+      'clean': 1 + PricingSettings.tierPricePctClean / 100,
+      'ac': 1 + PricingSettings.tierPricePctAc / 100,
+      'modern': 1 + PricingSettings.tierPricePctModern / 100,
+    };
 
 /// TRIP_RATES.airport — sedan/SUV/van per-km rate before the year
 /// adjustment. Admin-configurable (PricingSettings) — airport rides have
