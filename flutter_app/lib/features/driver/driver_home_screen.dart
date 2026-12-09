@@ -545,6 +545,100 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
+  /// Driver cancelling an already-accepted ride (db/security-247) — the
+  /// first time a driver has had any way to back out at all (previously
+  /// the only related path was _handleNoShow below, which only fires when
+  /// the CUSTOMER never shows up). driver_cancel_ride re-dispatches the
+  /// ride server-side rather than ending it, so clearing the active job
+  /// here is correct: another driver picks it up, this one is simply free
+  /// again.
+  Future<void> _handleDriverCancelRide(String rideId) async {
+    const reasonKeys = [
+      'driver_cancel_reason_customer_unresponsive',
+      'driver_cancel_reason_unsafe_pickup',
+      'driver_cancel_reason_vehicle_issue',
+      'ride_cancel_reason_other',
+    ];
+    String? selected;
+    final otherController = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setState) {
+          final otherKey = reasonKeys.last;
+          return AlertDialog(
+            title: Text(context.tr('driver_cancel_reason_title')),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${context.tr('ride_cancel_fee_warning_prefix')} '
+                    '(${PricingSettings.driverRideCancelFee.toStringAsFixed(0)} ج.م) — '
+                    '${context.tr('ride_cancel_free_window_note')} '
+                    '${PricingSettings.driverRideCancelGraceMinutes} '
+                    '${context.tr('ride_cancel_minutes_suffix')}',
+                    style: const TextStyle(color: AppColors.error, fontSize: 13),
+                  ),
+                  const SizedBox(height: 10),
+                  ...reasonKeys.map((key) => RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        value: key,
+                        groupValue: selected,
+                        title: Text(dialogContext.tr(key)),
+                        onChanged: (v) => setState(() => selected = v),
+                      )),
+                  if (selected == otherKey)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: TextField(
+                        controller: otherController,
+                        decoration: InputDecoration(hintText: dialogContext.tr('ride_cancel_reason_other_hint')),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: Text(dialogContext.tr('ride_tracking_cancel_back')),
+              ),
+              TextButton(
+                onPressed: selected == null
+                    ? null
+                    : () {
+                        final reasonText = selected == otherKey && otherController.text.trim().isNotEmpty
+                            ? otherController.text.trim()
+                            : dialogContext.tr(selected!);
+                        Navigator.of(dialogContext).pop(reasonText);
+                      },
+                child: Text(dialogContext.tr('ride_cancel_confirm_action'), style: const TextStyle(color: AppColors.error)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    otherController.dispose();
+    if (reason == null || !mounted) return;
+
+    try {
+      final (feeCharged, feeAmount) = await _repo.cancelRide(rideId, widget.session.phone, reason: reason);
+      if (!mounted) return;
+      _jobs.clearActive();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(feeCharged
+            ? '${context.tr('driver_cancel_reassigned_snack')} — '
+                '${context.tr('driver_cancel_fee_charged_snack')} (${feeAmount.toStringAsFixed(0)} ج.م)'
+            : context.tr('driver_cancel_reassigned_snack')),
+      ));
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
   /// "العميل لم يحضر" (db/security-70) — the only way a driver could end a
   /// ride before this was cancel it themselves at all: customer_cancel_ride
   /// (security-40) is customer-only. Frees the driver immediately for
@@ -1003,7 +1097,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               ),
               child: Text(_jobs.pickedUp ? context.tr('driver_home_order_delivered') : context.tr('driver_home_order_picked_up_action')),
             )
-          else
+          else ...[
             _RideStepButtons(
               step: _jobs.rideStep,
               busy: _busy,
@@ -1012,6 +1106,19 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               destinationLat: destination?.$1,
               destinationLng: destination?.$2,
             ),
+            if (_jobs.rideStep == 'accepted' || _jobs.rideStep == 'arrived') ...[
+              const SizedBox(height: 10),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  side: const BorderSide(color: AppColors.error),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onPressed: () => _handleDriverCancelRide(job['id'].toString()),
+                child: Text(context.tr('driver_cancel_button')),
+              ),
+            ],
+          ],
         ],
       ),
     );

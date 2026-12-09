@@ -433,6 +433,31 @@ class DriverRepository {
     return (0, false);
   }
 
+  /// Driver cancels an already-accepted ride (db/security-247,
+  /// driver_cancel_ride) — the first time a driver has had any way to back
+  /// out of an accepted ride at all. Re-dispatches the ride back to
+  /// pending/unassigned server-side instead of cancelling it outright, so
+  /// the customer doesn't have to rebook from scratch. A fee applies only
+  /// past a grace period measured from accepted_at (server-side, tunable
+  /// via app_settings — see the migration). Returns (feeCharged,
+  /// feeAmount); throws on ownership/stage errors ('not_your_ride',
+  /// 'cannot_cancel_now').
+  Future<(bool, double)> cancelRide(String rideId, String driverPhone, {String? reason}) async {
+    var result = await ApiSession.postRaw('/api/rides/driver-cancel', {
+      'ride_id': rideId,
+      if (reason != null) 'reason': reason,
+    });
+    result ??= await sb.rpc('driver_cancel_ride', params: {
+      'p_ride_id': rideId,
+      'p_driver_phone': driverPhone,
+      'p_reason': reason,
+    });
+    if (result is Map) {
+      return (result['fee_charged'] == true, ((result['fee_amount'] as num?) ?? 0).toDouble());
+    }
+    return (false, 0.0);
+  }
+
   /// "العميل لم يحضر" — db/security-70. Server re-validates the ride is
   /// still 'arrived' and that enough time has actually passed since
   /// arrived_at (PricingSettings.noShowGraceMinutes is only used

@@ -526,33 +526,60 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
                           onPressed: () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (_) => AlertDialog(
-                                title: Text(context.tr('ride_tracking_cancel_confirm_title')),
-                                content: Text(context.tr('ride_tracking_cancel_confirm_body')),
-                                actions: [
-                                  TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.tr('ride_tracking_cancel_back'))),
-                                  TextButton(
-                                    onPressed: () => Navigator.of(context).pop(true),
-                                    child: Text(context.tr('ride_tracking_cancel_confirm_action'), style: const TextStyle(color: AppColors.error)),
-                                  ),
+                            String? reason;
+                            if (status == 'accepted' || status == 'arrived') {
+                              reason = await _showCancelReasonDialog(
+                                context,
+                                title: context.tr('ride_cancel_reason_title'),
+                                reasonKeys: const [
+                                  'ride_cancel_reason_changed_mind',
+                                  'ride_cancel_reason_wrong_address',
+                                  'ride_cancel_reason_found_another',
+                                  'ride_cancel_reason_driver_slow',
+                                  'ride_cancel_reason_other',
                                 ],
-                              ),
-                            );
-                            if (confirmed != true || !context.mounted) return;
+                                feeNote: '${context.tr('ride_cancel_fee_warning_prefix')} '
+                                    '(${PricingSettings.rideCancelFee.toStringAsFixed(0)} ج.م) — '
+                                    '${context.tr('ride_cancel_free_window_note')} '
+                                    '${PricingSettings.rideCancelGraceMinutes} '
+                                    '${context.tr('ride_cancel_minutes_suffix')}',
+                              );
+                              if (reason == null || !context.mounted) return;
+                            } else {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (_) => AlertDialog(
+                                  title: Text(context.tr('ride_tracking_cancel_confirm_title')),
+                                  content: Text(context.tr('ride_tracking_cancel_confirm_body')),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.tr('ride_tracking_cancel_back'))),
+                                    TextButton(
+                                      onPressed: () => Navigator.of(context).pop(true),
+                                      child: Text(context.tr('ride_tracking_cancel_confirm_action'), style: const TextStyle(color: AppColors.error)),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed != true || !context.mounted) return;
+                            }
                             final customerPhone = ride['customer_phone'] as String? ?? '';
-                            final error = await _rideRepo.cancelRide(widget.rideId, customerPhone);
+                            final result = await _rideRepo.cancelRide(widget.rideId, customerPhone, reason: reason);
                             if (!context.mounted) return;
-                            if (error != null) {
-                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+                            if (result.error != null) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.error!)));
                               return;
+                            }
+                            if (result.feeCharged) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                content: Text('${context.tr('ride_cancel_fee_charged_snack')} '
+                                    '(${result.feeAmount.toStringAsFixed(0)} ج.م)'),
+                              ));
                             }
                             Navigator.of(context).pop();
                           },
                           child: Text(context.tr('ride_tracking_cancel_button')),
                         ),
-                      if (widget.isDriverView && !isCancelled && status != 'completed' && status != 'pending')
+                      if (widget.isDriverView && !isCancelled && status != 'completed' && status != 'pending') ...[
                         _DriverStepButton(
                           status: status,
                           busy: _advancing,
@@ -561,6 +588,56 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                           destinationLat: (ride['to_lat'] as num?)?.toDouble(),
                           destinationLng: (ride['to_lng'] as num?)?.toDouble(),
                         ),
+                        if (status == 'accepted' || status == 'arrived') ...[
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.error,
+                              side: const BorderSide(color: AppColors.error),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            onPressed: _myPhone == null
+                                ? null
+                                : () async {
+                                    final reason = await _showCancelReasonDialog(
+                                      context,
+                                      title: context.tr('driver_cancel_reason_title'),
+                                      reasonKeys: const [
+                                        'driver_cancel_reason_customer_unresponsive',
+                                        'driver_cancel_reason_unsafe_pickup',
+                                        'driver_cancel_reason_vehicle_issue',
+                                        'ride_cancel_reason_other',
+                                      ],
+                                      feeNote: '${context.tr('ride_cancel_fee_warning_prefix')} '
+                                          '(${PricingSettings.driverRideCancelFee.toStringAsFixed(0)} ج.م) — '
+                                          '${context.tr('ride_cancel_free_window_note')} '
+                                          '${PricingSettings.driverRideCancelGraceMinutes} '
+                                          '${context.tr('ride_cancel_minutes_suffix')}',
+                                    );
+                                    if (reason == null || !context.mounted) return;
+                                    try {
+                                      final (feeCharged, feeAmount) =
+                                          await _driverRepo.cancelRide(widget.rideId, _myPhone!, reason: reason);
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                        content: Text(feeCharged
+                                            ? '${context.tr('driver_cancel_reassigned_snack')} — '
+                                                '${context.tr('driver_cancel_fee_charged_snack')} '
+                                                '(${feeAmount.toStringAsFixed(0)} ج.م)'
+                                            : context.tr('driver_cancel_reassigned_snack')),
+                                      ));
+                                      Navigator.of(context).pop();
+                                    } catch (e) {
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('تعذّر إلغاء الرحلة: $e')),
+                                      );
+                                    }
+                                  },
+                            child: Text(context.tr('driver_cancel_button')),
+                          ),
+                        ],
+                      ],
                     ],
                   ),
                 ),
@@ -590,6 +667,78 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
       ),
     );
   }
+}
+
+/// Cancellation reason picker shared by both the customer and driver cancel
+/// flows (db/security-247) — only shown once a ride has been accepted
+/// (cancelling a still-pending ride stays the plain yes/no confirm, no
+/// reason needed since there's no driver to affect yet). [reasonKeys]'
+/// last entry is always treated as the free-text "other" option. Returns
+/// the chosen reason as localized text (what actually gets stored
+/// server-side), or null if the user backed out.
+Future<String?> _showCancelReasonDialog(
+  BuildContext context, {
+  required String title,
+  required List<String> reasonKeys,
+  required String feeNote,
+}) async {
+  String? selected;
+  final otherController = TextEditingController();
+  final result = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setState) {
+        final otherKey = reasonKeys.last;
+        return AlertDialog(
+          title: Text(title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(feeNote, style: const TextStyle(color: AppColors.error, fontSize: 13)),
+                const SizedBox(height: 10),
+                ...reasonKeys.map((key) => RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      value: key,
+                      groupValue: selected,
+                      title: Text(dialogContext.tr(key)),
+                      onChanged: (v) => setState(() => selected = v),
+                    )),
+                if (selected == otherKey)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: TextField(
+                      controller: otherController,
+                      decoration: InputDecoration(hintText: dialogContext.tr('ride_cancel_reason_other_hint')),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(dialogContext.tr('ride_tracking_cancel_back')),
+            ),
+            TextButton(
+              onPressed: selected == null
+                  ? null
+                  : () {
+                      final reasonText = selected == otherKey && otherController.text.trim().isNotEmpty
+                          ? otherController.text.trim()
+                          : dialogContext.tr(selected!);
+                      Navigator.of(dialogContext).pop(reasonText);
+                    },
+              child: Text(dialogContext.tr('ride_cancel_confirm_action'), style: const TextStyle(color: AppColors.error)),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  otherController.dispose();
+  return result;
 }
 
 /// Same label/color progression as driver_home_screen.dart's

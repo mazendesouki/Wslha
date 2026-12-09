@@ -2,6 +2,10 @@
 // customer_cancel_ride already checks rides.customer_phone against
 // whatever phone the caller sends — converting so that phone is the
 // verified token's, not a client-supplied one.
+//
+// db/security-247 gave this RPC a p_reason param and changed its return
+// type from boolean to jsonb ({fee_charged, fee_amount}) — pass the reason
+// through and let the jsonb body flow back to the client as-is.
 import type { APIRoute } from 'astro';
 import { verifyAccessToken, SB_URL } from '../../../lib/session';
 
@@ -20,7 +24,7 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(JSON.stringify({ error: 'invalid_token' }), { status: 401 });
   }
 
-  let body: { ride_id?: string };
+  let body: { ride_id?: string; reason?: string };
   try {
     body = await request.json();
   } catch {
@@ -33,11 +37,11 @@ export const POST: APIRoute = async ({ request }) => {
   const res = await fetch(`${SB_URL}/rest/v1/rpc/customer_cancel_ride`, {
     method: 'POST',
     headers: { apikey: SB_ANON_KEY, Authorization: `Bearer ${SB_ANON_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ p_ride_id: body.ride_id, p_customer_phone: payload.sub }),
+    body: JSON.stringify({ p_ride_id: body.ride_id, p_customer_phone: payload.sub, p_reason: body.reason ?? null }),
   });
   const text = await res.text().catch(() => '');
   if (!res.ok) {
     return new Response(JSON.stringify({ error: 'cancel_failed', message: text }), { status: 400 });
   }
-  return new Response(text || 'true', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } });
 };

@@ -368,24 +368,48 @@ class RideRepository {
 
   /// Customer cancels their own ride — allowed while it's still pending or
   /// while a driver has accepted/arrived but hasn't started the trip yet
-  /// (customer_cancel_ride, db/security-40). No matching driver-side
-  /// cancel exists anywhere in the app: once a driver accepts, cancelling
-  /// is a customer-only right.
-  /// Returns null on success, or a message to show.
-  Future<String?> cancelRide(String rideId, String customerPhone) async {
+  /// (customer_cancel_ride, db/security-40). Drivers now have their own
+  /// cancel path too (DriverRepository.cancelRide, db/security-247) — it
+  /// re-dispatches rather than cancelling, so it doesn't touch this method.
+  ///
+  /// db/security-247 added a cancellation-fee policy: free within a grace
+  /// period after the driver accepts, a flat fee after that (charged to
+  /// the customer, credited to the driver — server-side only, the RPC
+  /// decides, the client only reports what happened). Returns
+  /// (error: null, feeCharged, feeAmount) on success, or (error: message)
+  /// on failure.
+  Future<({String? error, bool feeCharged, double feeAmount})> cancelRide(
+    String rideId,
+    String customerPhone, {
+    String? reason,
+  }) async {
     try {
-      final data = await ApiSession.postRaw('/api/rides/customer-cancel', {'ride_id': rideId});
-      if (data != null) return null;
-      await sb.rpc('customer_cancel_ride', params: {
+      var result = await ApiSession.postRaw('/api/rides/customer-cancel', {
+        'ride_id': rideId,
+        if (reason != null) 'reason': reason,
+      });
+      result ??= await sb.rpc('customer_cancel_ride', params: {
         'p_ride_id': rideId,
         'p_customer_phone': customerPhone,
+        'p_reason': reason,
       });
-      return null;
+      if (result is Map) {
+        return (
+          error: null,
+          feeCharged: result['fee_charged'] == true,
+          feeAmount: ((result['fee_amount'] as num?) ?? 0).toDouble(),
+        );
+      }
+      return (error: null, feeCharged: false, feeAmount: 0.0);
     } catch (e) {
       final msg = e.toString();
-      if (msg.contains('cannot_cancel_now')) return 'الرحلة بدأت بالفعل، مش ممكن تلغيها دلوقتي.';
-      if (msg.contains('not_your_ride')) return 'حصل خطأ في التحقق من الرحلة.';
-      return 'تعذّر إلغاء الرحلة: $msg';
+      if (msg.contains('cannot_cancel_now')) {
+        return (error: 'الرحلة بدأت بالفعل، مش ممكن تلغيها دلوقتي.', feeCharged: false, feeAmount: 0.0);
+      }
+      if (msg.contains('not_your_ride')) {
+        return (error: 'حصل خطأ في التحقق من الرحلة.', feeCharged: false, feeAmount: 0.0);
+      }
+      return (error: 'تعذّر إلغاء الرحلة: $msg', feeCharged: false, feeAmount: 0.0);
     }
   }
 

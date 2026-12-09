@@ -53,6 +53,15 @@ class PricingSettings {
   static int noShowGraceMinutes = 10;
   static double noShowFee = 15;
 
+  // Cancellation policy (db/security-247) — free within the grace period
+  // after a driver accepts, a flat fee after that. Shown client-side only
+  // as an informational warning before confirming; the RPC is what
+  // actually decides and charges, measuring from the real accepted_at.
+  static int rideCancelGraceMinutes = 2;
+  static double rideCancelFee = 15;
+  static int driverRideCancelGraceMinutes = 2;
+  static double driverRideCancelFee = 15;
+
   // Driver motivation counter (db/security-71) — today/week completed
   // trip+order goals shown on driver_profile_screen.dart.
   static int driverDailyGoal = 8;
@@ -102,6 +111,8 @@ class PricingSettings {
         'driver_late_grace_minutes', 'driver_late_fee', 'driver_late_fee_enabled',
         'customer_late_grace_minutes', 'customer_late_fee_per_minute',
         'no_show_grace_minutes', 'no_show_fee',
+        'ride_cancel_grace_minutes', 'ride_cancel_fee',
+        'driver_ride_cancel_grace_minutes', 'driver_ride_cancel_fee',
         'driver_daily_goal', 'driver_weekly_goal',
         'commission_ride', 'commission_delivery', 'commission_external', 'commission_airport',
         'negotiation_min_price_pct',
@@ -141,6 +152,10 @@ class PricingSettings {
       customerLateFeePerMinute = num('customer_late_fee_per_minute') ?? customerLateFeePerMinute;
       noShowGraceMinutes = (num('no_show_grace_minutes') ?? noShowGraceMinutes.toDouble()).round();
       noShowFee = num('no_show_fee') ?? noShowFee;
+      rideCancelGraceMinutes = (num('ride_cancel_grace_minutes') ?? rideCancelGraceMinutes.toDouble()).round();
+      rideCancelFee = num('ride_cancel_fee') ?? rideCancelFee;
+      driverRideCancelGraceMinutes = (num('driver_ride_cancel_grace_minutes') ?? driverRideCancelGraceMinutes.toDouble()).round();
+      driverRideCancelFee = num('driver_ride_cancel_fee') ?? driverRideCancelFee;
       driverDailyGoal = (num('driver_daily_goal') ?? driverDailyGoal.toDouble()).round();
       driverWeeklyGoal = (num('driver_weekly_goal') ?? driverWeeklyGoal.toDouble()).round();
       commissionRide = num('commission_ride') ?? commissionRide;

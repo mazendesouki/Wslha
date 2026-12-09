@@ -106,6 +106,31 @@ const Map<String, Map<String, String>> batchCStrings = {
   'ride_tracking_cancel_back': {'ar': 'تراجع', 'en': 'Back'},
   'ride_tracking_cancel_confirm_action': {'ar': 'إلغاء الرحلة', 'en': 'Cancel ride'},
   'ride_tracking_cancel_button': {'ar': 'إلغاء الرحلة', 'en': 'Cancel ride'},
+  // Cancellation-reason picker (db/security-247) — shown only once a
+  // driver has accepted; cancelling before that stays the plain confirm
+  // dialog above (no reason needed, always free).
+  'ride_cancel_reason_title': {'ar': 'ليه عايز تلغي الرحلة؟', 'en': 'Why do you want to cancel the ride?'},
+  'ride_cancel_reason_changed_mind': {'ar': 'غيّرت رأيي', 'en': 'Changed my mind'},
+  'ride_cancel_reason_wrong_address': {'ar': 'العنوان غلط', 'en': 'Wrong address'},
+  'ride_cancel_reason_found_another': {'ar': 'لقيت مواصلة تانية', 'en': 'Found another ride'},
+  'ride_cancel_reason_driver_slow': {'ar': 'السائق بياخد وقت طويل', 'en': 'Driver is taking too long'},
+  'ride_cancel_reason_other': {'ar': 'سبب تاني', 'en': 'Other'},
+  'ride_cancel_reason_other_hint': {'ar': 'اكتب السبب...', 'en': 'Type the reason...'},
+  'ride_cancel_fee_warning_prefix': {'ar': 'ممكن يتحصل منك رسوم إلغاء', 'en': 'A cancellation fee may apply'},
+  'ride_cancel_free_window_note': {'ar': 'الإلغاء مجاني لو كان ده خلال', 'en': "It's free if it's within"},
+  'ride_cancel_minutes_suffix': {'ar': 'دقايق من قبول السائق', 'en': 'minutes of the driver accepting'},
+  'ride_cancel_confirm_action': {'ar': 'تأكيد الإلغاء', 'en': 'Confirm cancellation'},
+  'ride_cancel_fee_charged_snack': {'ar': 'تم إلغاء الرحلة — تم خصم رسوم إلغاء', 'en': 'Ride cancelled — a cancellation fee was charged'},
+  'ride_cancel_no_fee_snack': {'ar': 'تم إلغاء الرحلة بدون رسوم', 'en': 'Ride cancelled, no fee'},
+  // Driver-side cancel (new — drivers had no cancel path at all before
+  // db/security-247). Reassigns the ride instead of ending it.
+  'driver_cancel_button': {'ar': 'إلغاء الرحلة', 'en': 'Cancel ride'},
+  'driver_cancel_reason_title': {'ar': 'ليه عايز تلغي الرحلة؟', 'en': 'Why do you want to cancel the ride?'},
+  'driver_cancel_reason_customer_unresponsive': {'ar': 'العميل مش بيرد', 'en': 'Customer not responding'},
+  'driver_cancel_reason_unsafe_pickup': {'ar': 'مكان الاستلام غير آمن', 'en': 'Unsafe pickup location'},
+  'driver_cancel_reason_vehicle_issue': {'ar': 'عطل في العربية', 'en': 'Vehicle issue'},
+  'driver_cancel_reassigned_snack': {'ar': 'تم إلغاء الرحلة — هيتم توزيعها على سائق تاني', 'en': 'Ride cancelled — it will be reassigned to another driver'},
+  'driver_cancel_fee_charged_snack': {'ar': 'تم خصم رسوم إلغاء من محفظتك', 'en': 'A cancellation fee was charged to your wallet'},
   'ride_tracking_driver_step_arrived': {'ar': '📍 وصلت لنقطة الانطلاق', 'en': '📍 I have arrived at the pickup point'},
   'ride_tracking_driver_step_start': {'ar': '✓ الراكب صعد، ابدأ الرحلة', 'en': '✓ Passenger is in, start the ride'},
   'ride_tracking_driver_step_finish': {'ar': '✓ وصلنا للوجهة — إنهاء الرحلة', 'en': '✓ Arrived at destination — finish ride'},
