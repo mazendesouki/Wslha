@@ -1810,6 +1810,41 @@
               </div>
               <div style="font-size:.72rem;color:#94A3B8;margin-top:.5rem">لو السائق اتأخر عن العميل أكتر من المهلة، بيتخصم من رصيده تلقائيًا. ولو العميل اتأخر يركب بعد وصول السائق أكتر من مهلته، بيتخصم منه المبلغ عن كل دقيقة إضافية.</div>
             </div>
+            <!-- db/security-247/248 — every cancellation-policy number
+                 (grace periods, fees, the free-cancellation cap) is
+                 app_settings-driven; this card is what makes the whole
+                 policy admin-controllable with no deploy needed. -->
+            <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
+              <div style="font-weight:800;font-size:.85rem">📋 سياسة إلغاء الرحلات</div>
+              <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">الإلغاء قبل قبول السائق مجاني دايمًا. بعد القبول، فيه فترة سماح مجانية، وبعدها غرامة — على الطرفين.</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem">
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">مهلة إلغاء العميل المجانية (دقايق)</label>
+                  <input class="search-input" id="cancel-customer-grace" type="number" min="0" step="1"/>
+                </div>
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">غرامة إلغاء العميل (ج.م)</label>
+                  <input class="search-input" id="cancel-customer-fee" type="number" min="0" step="1"/>
+                </div>
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">مهلة إلغاء السائق المجانية (دقايق)</label>
+                  <input class="search-input" id="cancel-driver-grace" type="number" min="0" step="1"/>
+                </div>
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">غرامة إلغاء السائق (ج.م)</label>
+                  <input class="search-input" id="cancel-driver-fee" type="number" min="0" step="1"/>
+                </div>
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">عدد مرات الإلغاء المجاني المسموحة</label>
+                  <input class="search-input" id="cancel-cap-count" type="number" min="0" step="1"/>
+                </div>
+                <div>
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">مدة احتساب العدد ده (أيام)</label>
+                  <input class="search-input" id="cancel-cap-days" type="number" min="1" step="1"/>
+                </div>
+              </div>
+              <div style="font-size:.72rem;color:#94A3B8;margin-top:.5rem">بعد ما العميل أو السائق يستخدم عدد الإلغاءات المجانية المسموح بيه خلال المدة دي، هيتحصّل غرامة الإلغاء في كل مرة بعد كده، حتى لو كان الإلغاء سريع.</div>
+            </div>
             <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
               <div style="font-weight:800;font-size:.85rem">🤝 الحد الأدنى لعروض الرحلات التفاوضية</div>
               <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">أي عرض سعر من سائق على رحلة تفاوضية لازم يكون النسبة دي على الأقل من السعر العادل المحسوب للرحلة (100% = السعر العادل بالظبط، مينفعش السائق يعرض أقل منه).</div>
@@ -6134,6 +6169,10 @@ const PRICING_FIELD_MAP = {
   driver_late_grace_minutes: 'wait-driver-grace', driver_late_fee: 'wait-driver-fee',
   customer_late_grace_minutes: 'wait-customer-grace', customer_late_fee_per_minute: 'wait-customer-fee',
   negotiation_min_price_pct: 'price-negotiation-min-pct',
+  // db/security-247/248
+  ride_cancel_grace_minutes: 'cancel-customer-grace', ride_cancel_fee: 'cancel-customer-fee',
+  driver_ride_cancel_grace_minutes: 'cancel-driver-grace', driver_ride_cancel_fee: 'cancel-driver-fee',
+  cancellation_free_cap_count: 'cancel-cap-count', cancellation_free_cap_days: 'cancel-cap-days',
 };
 
 async function loadTripPricing() {
