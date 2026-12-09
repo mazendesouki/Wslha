@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../core/update_checker.dart';
 import '../../shared/widgets/branded_header.dart';
 import '../notifications/notifications_screen.dart';
+import '../rides/cancellation_policy_screen.dart';
 import '../safety/emergency_contacts_screen.dart';
 import '../support/support_screen.dart';
 import 'app_review_repository.dart';
@@ -448,6 +449,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: '🛟',
             title: context.tr('settings_support'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportScreen())),
+          ),
+          _SettingsTile(
+            icon: '📋',
+            title: context.tr('settings_cancellation_policy'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CancellationPolicyScreen())),
           ),
           if (_session != null)
             _SettingsTile(

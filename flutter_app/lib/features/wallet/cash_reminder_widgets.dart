@@ -47,6 +47,11 @@ class CashHistoryTile extends StatelessWidget {
     final createdAt = DateTime.tryParse(entry['created_at'] as String? ?? '')?.toLocal();
     final dueAt = DateTime.tryParse(entry['due_at'] as String? ?? '')?.toLocal();
     final settledAt = DateTime.tryParse(entry['settled_at'] as String? ?? '')?.toLocal();
+    // db/security-248 — a driver's cancellation fines must show as their
+    // own category, never read as if they were cash commission owed (the
+    // money's already been deducted from the wallet by the time this row
+    // exists; this entry is the invoice line, not a new debt).
+    final isCancellationFine = entry['category'] == 'cancellation_fine';
     String fmt(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
     return Container(
@@ -79,6 +84,18 @@ class CashHistoryTile extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text('${amount.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
                   ],
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: (isCancellationFine ? AppColors.textFaint : AppColors.primaryDark).withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    isCancellationFine ? context.tr('wallet_dues_category_cancellation_fine') : context.tr('wallet_dues_category_cash_commission'),
+                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: isCancellationFine ? AppColors.textFaint : AppColors.primaryDark),
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(

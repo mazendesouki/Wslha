@@ -131,6 +131,47 @@ const Map<String, Map<String, String>> batchCStrings = {
   'driver_cancel_reason_vehicle_issue': {'ar': 'عطل في العربية', 'en': 'Vehicle issue'},
   'driver_cancel_reassigned_snack': {'ar': 'تم إلغاء الرحلة — هيتم توزيعها على سائق تاني', 'en': 'Ride cancelled — it will be reassigned to another driver'},
   'driver_cancel_fee_charged_snack': {'ar': 'تم خصم رسوم إلغاء من محفظتك', 'en': 'A cancellation fee was charged to your wallet'},
+  // Full cancellation-policy reference page (db/security-247/248),
+  // reachable from Settings — the short in-dialog warning stays as-is;
+  // this spells out every rule for whoever wants the full picture.
+  'cancellation_policy_title': {'ar': 'سياسة إلغاء الرحلات', 'en': 'Ride Cancellation Policy'},
+  'cancellation_policy_free_title': {'ar': 'الإلغاء مجاني قبل قبول السائق', 'en': 'Free to cancel before a driver accepts'},
+  'cancellation_policy_free_body': {
+    'ar': 'طول ما الرحلة لسه مفيش سائق متعين عليها، تقدر تلغيها في أي وقت من غير أي رسوم.',
+    'en': 'As long as no driver has been assigned to your ride yet, you can cancel it any time with no fee at all.',
+  },
+  'cancellation_policy_grace_title': {'ar': 'فترة سماح بعد قبول السائق', 'en': 'A grace period after the driver accepts'},
+  'cancellation_policy_grace_body_prefix': {'ar': 'لو لغيت خلال', 'en': "If you cancel within"},
+  'cancellation_policy_grace_body_suffix': {'ar': 'دقايق من قبول السائق، الإلغاء برضه مجاني.', 'en': "minutes of the driver accepting, it's still free."},
+  'cancellation_policy_fee_title': {'ar': 'بعد فترة السماح', 'en': 'After the grace period'},
+  'cancellation_policy_fee_body_prefix': {'ar': 'لو لغيت بعد كده، هيتحصّل منك', 'en': "Cancelling after that charges a"},
+  'cancellation_policy_fee_body_suffix': {
+    'ar': 'بيروحوا للسائق كتعويض على وقته — والعكس صحيح لو السائق هو اللي لغى.',
+    'en': 'fee, which goes to the driver as compensation for their time — the same applies in reverse if the driver is the one who cancels.',
+  },
+  'cancellation_policy_cap_title': {'ar': 'حد أقصى للإلغاء المجاني', 'en': 'A cap on free cancellations'},
+  'cancellation_policy_cap_body_prefix': {'ar': 'مسموح بـ', 'en': 'Only'},
+  'cancellation_policy_cap_body_mid': {'ar': 'إلغاءات مجانية (في فترة السماح) كل', 'en': 'free (grace-period) cancellations are allowed every'},
+  'cancellation_policy_cap_body_suffix': {
+    'ar': 'يوم. بعد العدد ده، هيتحصّل رسوم إلغاء حتى لو كان الإلغاء سريع جدًا.',
+    'en': "days. Past that count, a cancellation fee applies even if it's very quick.",
+  },
+  'cancellation_policy_driver_title': {'ar': 'لو السائق هو اللي لغى', 'en': 'If the driver cancels'},
+  'cancellation_policy_driver_body_prefix': {'ar': 'نفس القاعدة بالظبط — فترة سماح', 'en': "The exact same rule applies — a grace period of"},
+  'cancellation_policy_driver_body_mid': {'ar': 'دقايق، وبعدها رسوم', 'en': "minutes, then a fee of"},
+  'cancellation_policy_driver_body_suffix': {
+    'ar': 'على السائق. مهم: رحلتك مش بتتلغي، بتتحول لسائق تاني فورًا وما يلزمش تحجز من جديد.',
+    'en': "charged to the driver. Importantly: your ride isn't cancelled — it's immediately reassigned to another driver, so you don't need to rebook.",
+  },
+  'cancellation_policy_reason_title': {'ar': 'سبب الإلغاء', 'en': 'Cancellation reason'},
+  'cancellation_policy_reason_body': {
+    'ar': 'بعد قبول السائق، هنطلب منك تختار سبب الإلغاء من قائمة قصيرة — ده بيساعدنا نحسّن الخدمة ونتابع أي مشكلة متكررة.',
+    'en': "Once a driver has accepted, you'll be asked to pick a reason from a short list — this helps us improve the service and track any recurring issue.",
+  },
+  'cancellation_policy_footer_note': {
+    'ar': 'كل الأرقام في الصفحة دي بتتحدّث تلقائيًا من إعدادات الشركة، ومعروضة هنا زي ما هي مطبّقة فعليًا دلوقتي.',
+    'en': "Every number on this page comes straight from the company's live settings — it reflects exactly what's enforced right now.",
+  },
   'ride_tracking_driver_step_arrived': {'ar': '📍 وصلت لنقطة الانطلاق', 'en': '📍 I have arrived at the pickup point'},
   'ride_tracking_driver_step_start': {'ar': '✓ الراكب صعد، ابدأ الرحلة', 'en': '✓ Passenger is in, start the ride'},
   'ride_tracking_driver_step_finish': {'ar': '✓ وصلنا للوجهة — إنهاء الرحلة', 'en': '✓ Arrived at destination — finish ride'},

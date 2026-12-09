@@ -2590,10 +2590,16 @@ import PageHero from '../components/PageHero.astro';
       const badge = settled
         ? '<span style="background:#DCFCE7;color:#166534;font-weight:900;padding:2px 8px;border-radius:99px;font-size:.68rem">مسدد</span>'
         : '<span style="background:#FEE2E2;color:#991B1B;font-weight:900;padding:2px 8px;border-radius:99px;font-size:.68rem">مستحق</span>';
+      // db/security-248 — cancellation fines are a separate category from
+      // cash commission owed (already deducted from the wallet by the
+      // time this row exists); keep them visually distinct, never folded
+      // into one combined "فلوس" line.
+      const isCancellationFine = h.category === 'cancellation_fine';
+      const categoryBadge = `<span style="background:${isCancellationFine ? '#F3F4F6' : '#EFF6FF'};color:${isCancellationFine ? '#6B7280' : '#1D4ED8'};font-weight:800;padding:2px 8px;border-radius:99px;font-size:.65rem">${isCancellationFine ? 'رسوم إلغاء' : 'عمولة كاش'}</span>`;
       const payBtn = settled ? '' : `<button class="btn btn--primary" style="padding:6px 14px;font-size:.78rem;width:auto" onclick="openPayNowModalHistory(${i})">سداد الآن</button>`;
       return `
         <div class="stats-row" style="margin-bottom:8px">
-          <span class="stats-row__name">${badge} ${escapeHtml(h.note || 'مبلغ مستحق')}<br/><span style="font-size:.72rem;color:var(--color-text-faint)">${dateLabel}</span></span>
+          <span class="stats-row__name">${badge} ${categoryBadge} ${escapeHtml(h.note || 'مبلغ مستحق')}<br/><span style="font-size:.72rem;color:var(--color-text-faint)">${dateLabel}</span></span>
           <span class="stats-row__amt">${Math.round(h.amount || 0)} ج.م</span>
           ${payBtn}
         </div>`;

@@ -61,6 +61,11 @@ class PricingSettings {
   static double rideCancelFee = 15;
   static int driverRideCancelGraceMinutes = 2;
   static double driverRideCancelFee = 15;
+  // db/security-248 — free (grace-period) cancellations are capped at this
+  // many per rolling window; past the cap every cancellation charges the
+  // fee regardless of timing. Same rule for both customer and driver.
+  static int cancellationFreeCapCount = 3;
+  static int cancellationFreeCapDays = 30;
 
   // Driver motivation counter (db/security-71) — today/week completed
   // trip+order goals shown on driver_profile_screen.dart.
@@ -113,6 +118,7 @@ class PricingSettings {
         'no_show_grace_minutes', 'no_show_fee',
         'ride_cancel_grace_minutes', 'ride_cancel_fee',
         'driver_ride_cancel_grace_minutes', 'driver_ride_cancel_fee',
+        'cancellation_free_cap_count', 'cancellation_free_cap_days',
         'driver_daily_goal', 'driver_weekly_goal',
         'commission_ride', 'commission_delivery', 'commission_external', 'commission_airport',
         'negotiation_min_price_pct',
@@ -156,6 +162,8 @@ class PricingSettings {
       rideCancelFee = num('ride_cancel_fee') ?? rideCancelFee;
       driverRideCancelGraceMinutes = (num('driver_ride_cancel_grace_minutes') ?? driverRideCancelGraceMinutes.toDouble()).round();
       driverRideCancelFee = num('driver_ride_cancel_fee') ?? driverRideCancelFee;
+      cancellationFreeCapCount = (num('cancellation_free_cap_count') ?? cancellationFreeCapCount.toDouble()).round();
+      cancellationFreeCapDays = (num('cancellation_free_cap_days') ?? cancellationFreeCapDays.toDouble()).round();
       driverDailyGoal = (num('driver_daily_goal') ?? driverDailyGoal.toDouble()).round();
       driverWeeklyGoal = (num('driver_weekly_goal') ?? driverWeeklyGoal.toDouble()).round();
       commissionRide = num('commission_ride') ?? commissionRide;

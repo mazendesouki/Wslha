@@ -46,6 +46,11 @@ const Map<String, Map<String, String>> batchAStrings = {
   'wallet_stats_total_spent': {'ar': 'إجمالي الإنفاق', 'en': 'Total spent'},
   'wallet_spending_stats_empty': {'ar': 'لا يوجد إنفاق في هذه الفترة', 'en': 'No spending in this period'},
   'wallet_reminder_title': {'ar': '⚠️ مبلغ مستحق عليك', 'en': '⚠️ Amount due'},
+  // db/security-248 — the dues history distinguishes cash-commission owed
+  // from already-settled cancellation fines, so the two never read as one
+  // combined "fees" line.
+  'wallet_dues_category_cash_commission': {'ar': 'عمولة كاش', 'en': 'Cash commission'},
+  'wallet_dues_category_cancellation_fine': {'ar': 'رسوم إلغاء', 'en': 'Cancellation fine'},
   'wallet_reminder_pay_now': {'ar': 'سداد الآن', 'en': 'Pay now'},
   'wallet_reminder_overdue_prefix': {'ar': 'متأخر', 'en': 'Overdue by'},
   'wallet_reminder_due_today': {'ar': 'موعد السداد اليوم', 'en': 'Due today'},

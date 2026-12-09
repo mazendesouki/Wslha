@@ -3668,18 +3668,27 @@ async function openCashRemindersModal() {
       <div class="modal__body" style="max-height:60vh;overflow:auto">
         ${(rows||[]).length === 0 ? '<p style="text-align:center;color:#94A3B8;padding:1.5rem">مفيش تذكيرات مسجّلة</p>' : `
         <table class="data-table" style="width:100%">
-          <thead><tr><th>السائق</th><th>المبلغ</th><th>الملاحظة</th><th>آخر موعد</th><th>الحالة</th><th></th></tr></thead>
+          <thead><tr><th>السائق</th><th>النوع</th><th>المبلغ</th><th>الملاحظة</th><th>آخر موعد</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
-            ${rows.map(r => `
+            ${rows.map(r => {
+              // db/security-248 — cancellation fines are a separate category
+              // from cash commission owed, never combined into one total.
+              const isCancellationFine = r.category === 'cancellation_fine';
+              const categoryBadge = isCancellationFine
+                ? '<span class="badge" style="background:#F3F4F6;color:#6B7280">رسوم إلغاء</span>'
+                : '<span class="badge" style="background:#EFF6FF;color:#1D4ED8">عمولة كاش</span>';
+              return `
               <tr>
                 <td>${escapeHtml(r.driver_name) || '—'}<br><span class="num" style="font-size:.75rem;color:#94A3B8">${escapeHtml(r.driver_phone)}</span></td>
+                <td>${categoryBadge}</td>
                 <td style="font-weight:800">${r.amount} ج.م</td>
                 <td style="font-size:.8rem;color:#64748B">${escapeHtml(r.note) || '—'}</td>
                 <td style="font-size:.78rem">${fmtDate(r.due_at)}</td>
                 <td>${r.settled ? '<span class="badge badge--green">تم السداد</span>' : '<span class="badge badge--orange">مستحق</span>'}</td>
                 <td>${r.settled ? '' : `<button class="btn btn--outline btn--sm" onclick="settleCashReminder('${r.id}')">✅ تم السداد</button>`}</td>
               </tr>
-            `).join('')}
+            `;
+            }).join('')}
           </tbody>
         </table>
         `}

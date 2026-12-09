@@ -85,6 +85,7 @@ const Map<String, Map<String, String>> _strings = {
   'settings_language_ar': {'ar': 'العربية', 'en': 'Arabic'},
   'settings_language_en': {'ar': 'الإنجليزية', 'en': 'English'},
   'settings_support': {'ar': 'المساعدة والدعم', 'en': 'Help & support'},
+  'settings_cancellation_policy': {'ar': 'سياسة إلغاء الرحلات', 'en': 'Cancellation Policy'},
   'settings_logout': {'ar': 'تسجيل الخروج', 'en': 'Log out'},
   'settings_emergency_contacts': {'ar': 'جهات اتصال الطوارئ', 'en': 'Emergency contacts'},
 
