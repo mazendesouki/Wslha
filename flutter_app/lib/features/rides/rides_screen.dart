@@ -10,12 +10,12 @@ import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/payment_icons.dart';
 import '../../shared/widgets/selectable_pill.dart';
-import '../airport/airport_fare.dart' show qualityMultiplier;
 import '../coupons/coupon_field.dart';
 import 'address_field.dart';
 import 'directions_service.dart';
 import 'fare_calculator.dart' as fare_calc;
 import 'places_service.dart';
+import 'quality_tier.dart';
 import 'recurring_ride_schedules_screen.dart';
 import 'ride_repository.dart';
 import 'ride_tracking_screen.dart';
@@ -32,9 +32,11 @@ const int _maxStops = 3;
 // qualityLabels map (airport_fare.dart) carries emoji + the grammatically
 // full "عادية/نظيفة/مكيّفة" forms that airport_screen.dart's own pickers
 // still use, so it's left untouched; only rides_screen.dart's display text
-// is simplified here. The real percentages (qualityMultiplier) are NOT
-// touched — they drive the actual fare calculation, so the label always
-// shows exactly what the customer is really charged.
+// is simplified here. db/security-251 made the tier list itself dynamic
+// (quality_tiers table, via QualityTiersRepository) — these two maps now
+// serve only as a nicer label/icon for the 4 built-in tiers; any
+// admin-added tier beyond these falls back to its own DB label/icon
+// (_tierLabelFor/_tierIconFor below).
 const Map<String, String> _tierShortLabels = {
   'regular': 'عادي',
   'clean': 'نظيف',
@@ -43,8 +45,7 @@ const Map<String, String> _tierShortLabels = {
 };
 
 // Matches the mockup's named price-card picker (icon + label + price per
-// tier) instead of the old plain percentage pills — same four tiers, same
-// qualityMultiplier-driven numbers, just restyled.
+// tier) instead of the old plain percentage pills.
 const Map<String, IconData> _tierIcons = {
   'regular': Icons.directions_car,
   'clean': Icons.cleaning_services,
@@ -55,9 +56,13 @@ const Map<String, IconData> _tierIcons = {
 /// One tile in the quality-tier picker — icon + label + the real price for
 /// that tier (once a destination is set) or a fallback "+X%" badge before
 /// that, matching the mockup's named price-card style.
+///
+/// db/security-251 — [icon] takes a Widget rather than a fixed IconData so
+/// an admin-added tier (an emoji string from quality_tiers, not a Material
+/// icon) renders the same way as the 4 built-in ones.
 class _TierPriceCard extends StatelessWidget {
   final String label;
-  final IconData icon;
+  final Widget icon;
   final int? price;
   final String? percentBadge;
   final bool selected;
@@ -86,7 +91,7 @@ class _TierPriceCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 20, color: selected ? AppColors.primary : AppColors.textFaint),
+            icon,
             const SizedBox(height: 4),
             Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: selected ? AppColors.primaryDark : null)),
             const SizedBox(height: 2),
@@ -129,6 +134,7 @@ class _RidesScreenState extends State<RidesScreen> {
   // regular/external rides too so a driver whose registered car has no AC
   // can't be matched to a customer who specifically asked for one.
   String _qualityTier = 'regular';
+  List<QualityTier> _tiers = [];
   // Which car the customer wants (db/security-179) — drives the real
   // category + fuel-cost pricing server-side and the driver-category
   // matching at accept time. Defaults to a common, modestly-priced sedan
@@ -197,6 +203,53 @@ class _RidesScreenState extends State<RidesScreen> {
   double get _roadKm => _routedRoute?.km ?? (_straightKm * fare_calc.roadFactor);
   bool get _isExternal => _roadKm > 0 && fare_calc.isExternalTrip(_roadKm);
   int get _fare => _fareForVehicle(findVehicleById(_availableVehicles, _vehicleModelId), _vehicleYear);
+
+  // db/security-251 — base/service breakdown, same decomposition
+  // airport_screen.dart shows: compute the 'regular' price and the
+  // selected-tier price independently (both already-rounded, individually
+  // correct per _fareForVehicle's own floor/round logic) and take their
+  // difference as the service price, so they always sum to exactly _fare.
+  int get _baseFareOnly => _fareForVehicle(findVehicleById(_availableVehicles, _vehicleModelId), _vehicleYear, tierOverride: 'regular');
+  int get _servicePrice => _qualityTier == 'regular' ? 0 : (_fare - _baseFareOnly);
+
+  /// Label + icon for a tier id, falling back to the fetched tier's own
+  /// data for anything beyond the 4 built-in ones (db/security-251).
+  String _tierLabelFor(String tierId) {
+    if (_tierShortLabels.containsKey(tierId)) return _tierShortLabels[tierId]!;
+    for (final t in _tiers) {
+      if (t.id == tierId) {
+        return LocaleController.locale.value.languageCode == 'ar' ? t.labelAr : t.labelEn;
+      }
+    }
+    return tierId;
+  }
+
+  Widget _tierIconFor(String tierId, {required bool selected}) {
+    final color = selected ? AppColors.primary : AppColors.textFaint;
+    if (_tierIcons.containsKey(tierId)) {
+      return Icon(_tierIcons[tierId]!, size: 20, color: color);
+    }
+    for (final t in _tiers) {
+      if (t.id == tierId) {
+        return Text(t.icon.isNotEmpty ? t.icon : '✨', style: TextStyle(fontSize: 18, color: color));
+      }
+    }
+    return Icon(Icons.star, size: 20, color: color);
+  }
+
+  /// Tiers to show in the picker: the implicit 'regular' baseline plus
+  /// every active tier fetched from quality_tiers — built-in (clean/ac/
+  /// modern) and any admin-added one alike, since all of them are rows in
+  /// that table now, not just custom ones.
+  List<String> get _pickerTierIds => ['regular', ..._tiers.map((t) => t.id)];
+
+  String? _tierPercentBadgeFor(String tierId) {
+    if (tierId == 'regular') return null;
+    for (final t in _tiers) {
+      if (t.id == tierId) return '+${t.pricePct.round()}%';
+    }
+    return null;
+  }
 
   /// Shared by the live fare display above and the vehicle picker sheet's
   /// per-model price preview below — both must compute the exact same
@@ -301,6 +354,11 @@ class _RidesScreenState extends State<RidesScreen> {
     // own pricing fields.
     PricingSettings.load().then((_) {
       if (mounted) setState(() {});
+    });
+    // db/security-251 — admin-managed tier list; empty cache degrades to
+    // "just regular", same graceful fallback as airport_screen.dart.
+    QualityTiersRepository.getActiveTiers().then((tiers) {
+      if (mounted) setState(() => _tiers = tiers);
     });
     // db/security-180 — only models an approved driver actually has;
     // pre-select the first one once it's back, if there is one.
@@ -836,17 +894,17 @@ class _RidesScreenState extends State<RidesScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Row(
                         children: [
-                          for (final tier in const ['regular', 'clean', 'ac', 'modern'])
+                          for (final tier in _pickerTierIds)
                             Expanded(
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 3),
                                 child: _TierPriceCard(
-                                  label: _tierShortLabels[tier]!,
-                                  icon: _tierIcons[tier]!,
+                                  label: _tierLabelFor(tier),
+                                  icon: _tierIconFor(tier, selected: _qualityTier == tier),
                                   price: _straightKm > 0
                                       ? _fareForVehicle(findVehicleById(_availableVehicles, _vehicleModelId), _vehicleYear, tierOverride: tier)
                                       : null,
-                                  percentBadge: tier == 'regular' ? null : '+${(((qualityMultiplier[tier] ?? 1) - 1) * 100).round()}%',
+                                  percentBadge: _tierPercentBadgeFor(tier),
                                   selected: _qualityTier == tier,
                                   onTap: () => setState(() => _qualityTier = tier),
                                 ),
@@ -981,6 +1039,21 @@ class _RidesScreenState extends State<RidesScreen> {
                             _statColumn('$_fare ج.م', context.tr('rides_stat_fare'), highlighted: true),
                           ],
                         ),
+                      // db/security-251 — once a non-regular service level
+                      // is picked, decompose the single fare stat above
+                      // into base/service/total, same breakdown
+                      // airport_screen.dart shows.
+                      if (!_routeLoading && _qualityTier != 'regular') ...[
+                        const Divider(height: 18),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _statColumn('$_baseFareOnly ج.م', context.tr('airport_fare_base_label')),
+                            _statColumn('$_servicePrice ج.م', context.tr('airport_fare_service_label')),
+                            _statColumn('$_fare ج.م', context.tr('airport_fare_total'), highlighted: true),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),

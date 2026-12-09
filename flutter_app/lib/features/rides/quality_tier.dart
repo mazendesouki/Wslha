@@ -43,6 +43,13 @@ class QualityTier {
 class QualityTiersRepository {
   static List<QualityTier>? _cache;
 
+  /// Synchronous read of whatever's already cached (empty list if nothing
+  /// has fetched yet) — for callers that can't await, like
+  /// fare_calculator.dart's fare-preview math. Call getActiveTiers() first
+  /// from somewhere with a BuildContext (e.g. a screen's initState) so the
+  /// cache is warm by the time a fare actually needs computing.
+  static List<QualityTier> get cachedTiers => _cache ?? const [];
+
   /// Active tiers only, sorted — what a customer should ever be offered
   /// to pick. Cached for the life of the app session; call refresh() if a
   /// screen needs to force a re-fetch (e.g. right after an admin changes

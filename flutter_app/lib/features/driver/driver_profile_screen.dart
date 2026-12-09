@@ -19,6 +19,7 @@ import '../account/account_repository.dart';
 import '../ratings/ratings_list_screen.dart';
 import '../ratings/ratings_repository.dart';
 import '../referrals/referral_screen.dart';
+import '../rides/quality_tier.dart';
 import 'driver_repository.dart';
 import 'vehicle_service_monthly_report_screen.dart';
 import 'vehicle_service_repository.dart';
@@ -76,6 +77,13 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   int? _performanceScore;
   bool _loading = true;
   bool _uploadingAvatar = false;
+
+  // Quality-tier self-declaration (db/security-251) — dynamic, admin-
+  // managed list (replaces the old fixed has_ac/is_clean/is_modern
+  // toggles). _qualityTiers is every currently active tier; _myQualityTags
+  // is which of them this driver currently holds.
+  List<QualityTier> _qualityTiers = [];
+  Set<String> _myQualityTags = {};
 
   // Maintenance summary (db/security-224/225, Phase 3) — this month's
   // spend/count + the single most urgent due/overdue catalog item, if
@@ -161,6 +169,8 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       _driverRepo.fetchTripStats(phone).catchError((_) => <String, dynamic>{}),
       _driverRepo.fetchProgress(phone).catchError((_) => (0, 0)),
       _driverRepo.fetchPerformanceScore(phone).catchError((_) => null),
+      QualityTiersRepository.getActiveTiers().catchError((_) => <QualityTier>[]),
+      QualityTiersRepository.getDriverTags(phone).catchError((_) => <String>[]),
     ]);
     if (!mounted) return;
     setState(() {
@@ -169,6 +179,8 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       _stats = results[2] as Map<String, dynamic>;
       _progress = results[3] as (int, int);
       _performanceScore = results[4] as int?;
+      _qualityTiers = results[5] as List<QualityTier>;
+      _myQualityTags = (results[6] as List<String>).toSet();
       _loading = false;
     });
     if (!_walletFieldsInitialized && _vehicle != null) {
@@ -924,7 +936,6 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     final year = v['vehicle_year']?.toString();
     final model = v['vehicle_model']?.toString();
     final color = v['vehicle_color']?.toString();
-    final hasAc = v['has_ac'] == true;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
@@ -968,29 +979,10 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             ],
           ),
           const Divider(height: 22),
-          _qualityToggle(
-            v: v,
-            column: 'has_ac',
-            value: hasAc,
-            label: context.tr('driver_profile_ac_label'),
-            hint: context.tr('driver_profile_ac_hint'),
-          ),
-          const SizedBox(height: 14),
-          _qualityToggle(
-            v: v,
-            column: 'is_clean',
-            value: v['is_clean'] == true,
-            label: context.tr('driver_profile_clean_label'),
-            hint: context.tr('driver_profile_clean_hint'),
-          ),
-          const SizedBox(height: 14),
-          _qualityToggle(
-            v: v,
-            column: 'is_modern',
-            value: v['is_modern'] == true,
-            label: context.tr('driver_profile_modern_label'),
-            hint: context.tr('driver_profile_modern_hint'),
-          ),
+          for (int i = 0; i < _qualityTiers.length; i++) ...[
+            if (i > 0) const SizedBox(height: 14),
+            _qualityToggle(_qualityTiers[i]),
+          ],
         ],
       ),
     );
@@ -1068,44 +1060,52 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     }
   }
 
-  /// A single self-declared quality-tier flag (has_ac/is_clean/is_modern) —
-  /// each toggle writes straight to its driver_applications column and
-  /// determines whether this driver is offered that tier's rides at all
-  /// (accept_dispatch_offer() checks the same column server-side). The red
-  /// warning is the only guard against a driver lying about their car —
-  /// there's no way to verify this automatically, so honesty here directly
-  /// determines whether the customer actually gets the service they paid
-  /// extra for.
-  Widget _qualityToggle({
-    required Map<String, dynamic> v,
-    required String column,
-    required bool value,
-    required String label,
-    required String hint,
-  }) {
+  /// A single self-declared quality tier (db/security-251,
+  /// driver_quality_tags) — each toggle adds/removes this driver's tag for
+  /// that tier and determines whether they're offered that tier's rides at
+  /// all (accept_dispatch_offer() checks the same table server-side). The
+  /// tier list itself is admin-managed (quality_tiers) — a new tier added
+  /// from the admin panel shows up here automatically, no app update
+  /// needed. The red warning is the only guard against a driver lying
+  /// about their car — there's no way to verify this automatically, so
+  /// honesty here directly determines whether the customer actually gets
+  /// the service they paid extra for.
+  Widget _qualityToggle(QualityTier tier) {
+    final value = _myQualityTags.contains(tier.id);
+    final label = LocaleController.locale.value.languageCode == 'ar' ? tier.labelAr : tier.labelEn;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            Text('${tier.icon} $label'.trim(), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
             Switch(
               value: value,
               onChanged: (val) async {
-                setState(() => _vehicle = {...v, column: val});
-                try {
-                  await _driverRepo.updateQualityFlag(widget.session.phone, column, val);
-                } catch (_) {
+                setState(() {
+                  if (val) {
+                    _myQualityTags = {..._myQualityTags, tier.id};
+                  } else {
+                    _myQualityTags = {..._myQualityTags}..remove(tier.id);
+                  }
+                });
+                final ok = await QualityTiersRepository.setDriverTag(widget.session.phone, tier.id, val);
+                if (!ok) {
                   if (!mounted) return;
-                  setState(() => _vehicle = {...v, column: value});
+                  setState(() {
+                    if (value) {
+                      _myQualityTags = {..._myQualityTags, tier.id};
+                    } else {
+                      _myQualityTags = {..._myQualityTags}..remove(tier.id);
+                    }
+                  });
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_quality_toggle_save_failed'))));
                 }
               },
             ),
           ],
         ),
-        Text(hint, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
         const SizedBox(height: 4),
         Text(
           context.tr('driver_profile_quality_toggle_warning'),

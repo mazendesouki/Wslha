@@ -1,6 +1,21 @@
 import 'dart:math' as math;
 import '../../core/pricing_settings.dart';
 import '../airport/airport_fare.dart' show qualityMultiplier;
+import 'quality_tier.dart';
+
+// db/security-251 — the admin-managed tier list is the real source of
+// truth now; the old qualityMultiplier map (still fixed to
+// regular/clean/ac/modern) is kept only as a fallback for the brief
+// window before QualityTiersRepository's cache has been populated, so a
+// brand-new admin-added tier prices correctly here too, not just for
+// airport rides/driver matching.
+double _tierMultiplierFor(String tier) {
+  if (tier == 'regular') return 1.0;
+  for (final t in QualityTiersRepository.cachedTiers) {
+    if (t.id == tier) return t.multiplier;
+  }
+  return qualityMultiplier[tier] ?? 1.0;
+}
 
 // Ported 1:1 from rides.astro's fareFor()/tieredKm()/resolveZone(), which is
 // the formula actually enforced server-side by guard_ride_fare() (see
@@ -119,7 +134,7 @@ int fareForDistance(
   final roadKm = straightKm * roadFactor;
   final zone = _resolveZone(toArea);
   final effRate = _localRatePerKm(category) * _yearMultiplier(year); // _yearMultiplier(2022) == _defaultYearMult
-  final mult = (qualityMultiplier[qualityTier] ?? 1.0) * surgeMultiplier;
+  final mult = _tierMultiplierFor(qualityTier) * surgeMultiplier;
   // Fuel cost is added the same place guard_ride_fare() adds it server-side
   // (after the zone multiplication, outside the quality-tier multiplier —
   // that tier bump is a client-only preview today, not yet enforced
@@ -169,7 +184,7 @@ int externalFareForDistance(
   double? kmPerLiter,
 }) {
   final rate = _externalRatePerKmFor(category) * _yearMultiplier(year);
-  final mult = (qualityMultiplier[qualityTier] ?? 1.0) * surgeMultiplier;
+  final mult = _tierMultiplierFor(qualityTier) * surgeMultiplier;
   final fuelCost = _fuelCost(roadKm, kmPerLiter);
   final raw = (PricingSettings.externalBaseFee + roadKm * rate) * mult + fuelCost;
   return (math.max(raw, PricingSettings.externalMinFare * mult) / 5).ceil() * 5;

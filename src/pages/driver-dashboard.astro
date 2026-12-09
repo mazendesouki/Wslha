@@ -703,11 +703,13 @@ import PageHero from '../components/PageHero.astro';
               <div style="font-size:.7rem;color:var(--color-text-faint)">رحلات مكتملة</div>
             </div>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:.85rem;cursor:pointer">
-            <input type="checkbox" id="driver-ac-toggle"/> ❄️ سيارتي مكيفة
-          </label>
+          <!-- db/security-251 — admin-managed quality-tier list (was a
+               single fixed "سيارتي مكيفة" checkbox; is_clean/is_modern had
+               no web UI at all before this). Populated by
+               renderDriverQualityTiers(). -->
+          <div id="driver-quality-tiers-list"></div>
           <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:8px 12px;font-size:.72rem;color:#92400E;line-height:1.6;margin-top:6px">
-            ⚠️ فعّلها بس لو سيارتك فعلاً مكيفة — العميل بيدفع سعر أعلى بناءً على كلامك، ولو مش مطابقة هيحس إنه اتخدع.
+            ⚠️ فعّل أي مستوى بس لو سيارتك فعلاً مطابقة له — العميل بيدفع سعر أعلى بناءً على كلامك، ولو مش مطابقة هيحس إنه اتخدع.
           </div>
         </div>
 
@@ -933,7 +935,7 @@ import PageHero from '../components/PageHero.astro';
 
 <script>
   import { carIcon, bearingBetween, animateMarkerTo } from '../utils/mapMarker';
-  import { computeRatingStats, isTopRated, BADGE_LABELS, AC_BADGE_LABEL, ratingStarsText } from '../utils/reputation';
+  import { computeRatingStats, isTopRated, BADGE_LABELS, ratingStarsText } from '../utils/reputation';
   import { getValidAccessToken } from '../utils/clientSession';
 
   function escapeHtml(s) {
@@ -1082,19 +1084,6 @@ import PageHero from '../components/PageHero.astro';
   function hideReceiptModal() {
     document.getElementById('receipt-overlay').classList.remove('visible');
   }
-  document.getElementById('driver-ac-toggle')?.addEventListener('change', async (e) => {
-    if (!driver) return;
-    const checked = e.target.checked;
-    _driverHasAc = checked;
-    try {
-      await fetch(`${SB_URL}/rest/v1/rpc/update_driver_quality_flag`, {
-        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_phone: driver.phone, p_column: 'has_ac', p_value: checked }),
-      });
-      showToast(checked ? '❄️ تم تفعيل شارة السيارة المكيفة' : 'تم إلغاء شارة السيارة المكيفة');
-    } catch {}
-  });
-
   document.getElementById('plate-photo-input')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2352,7 +2341,42 @@ import PageHero from '../components/PageHero.astro';
   }
 
   /* ── Load wallet, points, ratings ── */
-  let _driverHasAc = false;
+  // db/security-251 — admin-managed tier list + which of them this driver
+  // currently holds (driver_quality_tags), replacing the old fixed
+  // _driverHasAc boolean.
+  let _driverQualityTiers = [];
+  let _driverQualityTags = [];
+
+  function renderDriverQualityTiers() {
+    const container = document.getElementById('driver-quality-tiers-list');
+    if (!container) return;
+    container.innerHTML = _driverQualityTiers.map(t => `
+      <label style="display:flex;align-items:center;gap:8px;font-size:.85rem;cursor:pointer;margin-bottom:6px">
+        <input type="checkbox" class="driver-quality-tier-toggle" data-tier-id="${t.id}" ${_driverQualityTags.includes(t.id) ? 'checked' : ''}/>
+        ${t.icon || ''} ${t.label_ar}
+      </label>
+    `).join('');
+    container.querySelectorAll('.driver-quality-tier-toggle').forEach(el => {
+      el.addEventListener('change', async (e) => {
+        if (!driver) return;
+        const tierId = e.target.dataset.tierId;
+        const checked = e.target.checked;
+        try {
+          await fetch(`${SB_URL}/rest/v1/rpc/set_driver_quality_tag`, {
+            method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ p_phone: driver.phone, p_tier_id: tierId, p_enabled: checked }),
+          });
+          _driverQualityTags = checked
+            ? [..._driverQualityTags, tierId]
+            : _driverQualityTags.filter(id => id !== tierId);
+          showToast(checked ? `✅ تم تفعيل ${e.target.closest('label').textContent.trim()}` : 'تم إلغاء المستوى');
+        } catch {
+          e.target.checked = !checked;
+          showToast('❌ فشل الحفظ');
+        }
+      });
+    });
+  }
 
   // Access-token-first, phone-trust-RPC-fallback — same shape as
   // wallet.astro, reusing the same /api/wallet/* endpoints (security
@@ -2421,7 +2445,7 @@ import PageHero from '../components/PageHero.astro';
     if (!driver) return;
     loadCashReminders();
     // Parallel fetches
-    const [walletBalance, walletTxs, pointsSummary, ratingsRes, tripStatsRes, appRowsRes] = await Promise.allSettled([
+    const [walletBalance, walletTxs, pointsSummary, ratingsRes, tripStatsRes, appRowsRes, qualityTiersRes, myQualityTagsRes] = await Promise.allSettled([
       fetchDriverBalance(driver.phone),
       fetchDriverWalletTx(driver.phone),
       fetchDriverPoints(driver.phone),
@@ -2441,6 +2465,16 @@ import PageHero from '../components/PageHero.astro';
         method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_driver_phone: driver.phone }),
       }),
       fetchDriverApplicationRows(driver.phone),
+      // db/security-251 — quality_tiers replaces the old fixed has_ac-only
+      // toggle (is_clean/is_modern never had any web UI at all) with a
+      // dynamic, admin-managed list; a tier added in the admin panel shows
+      // up here automatically.
+      fetch(`${SB_URL}/rest/v1/rpc/get_active_quality_tiers`, {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: '{}',
+      }),
+      fetch(`${SB_URL}/rest/v1/rpc/get_driver_quality_tags`, {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_driver_phone: driver.phone }),
+      }),
     ]);
 
     // Trip count (rides + orders completed lifetime)
@@ -2451,16 +2485,22 @@ import PageHero from '../components/PageHero.astro';
       document.getElementById('driver-trip-count').textContent = (ridesCount + ordersCount).toLocaleString('ar-EG');
     } catch {}
 
-    // Comfort/AC flag + plate number/photo
+    // Plate number/photo
     try {
       const appRows = appRowsRes.value;
       const app = Array.isArray(appRows) && appRows[0] ? appRows[0] : null;
-      _driverHasAc = !!app?.has_ac;
-      document.getElementById('driver-ac-toggle').checked = _driverHasAc;
       const plateInput = document.getElementById('plate-num-input');
       if (plateInput && app?.vehicle_reg_number) plateInput.value = app.vehicle_reg_number;
       const platePrev = document.getElementById('plate-photo-preview');
       if (platePrev && app?.plate_photo_url) { platePrev.src = app.plate_photo_url; platePrev.style.display = 'block'; }
+    } catch {}
+
+    // Quality tiers (db/security-251) — dynamic, admin-managed list
+    // replacing the old fixed has_ac-only toggle.
+    try {
+      _driverQualityTiers = await qualityTiersRes.value.json();
+      _driverQualityTags = await myQualityTagsRes.value.json();
+      renderDriverQualityTiers();
     } catch {}
 
     // Wallet
@@ -2510,7 +2550,7 @@ import PageHero from '../components/PageHero.astro';
       const badgesEl = document.getElementById('driver-badges');
       const badges = [];
       if (isTopRated(stats)) badges.push(BADGE_LABELS.driver);
-      if (_driverHasAc) badges.push(AC_BADGE_LABEL);
+      _driverQualityTiers.filter(t => _driverQualityTags.includes(t.id)).forEach(t => badges.push(`${t.icon || ''} ${t.label_ar}`.trim()));
       badgesEl.innerHTML = badges.length
         ? badges.map(b => `<span class="badge" style="background:#FEF3C7;color:#92400E;font-weight:800;padding:4px 10px;border-radius:99px;font-size:.78rem">${b}</span>`).join('')
         : '<span style="font-size:.78rem;color:var(--color-text-faint)">لا توجد شارات بعد</span>';

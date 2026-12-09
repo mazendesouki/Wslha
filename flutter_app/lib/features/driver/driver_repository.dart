@@ -567,18 +567,6 @@ class DriverRepository {
     return Map<String, dynamic>.from(rows.first as Map);
   }
 
-  /// Same raw PATCH driver-dashboard.astro's "عربية مكيّفة" toggle does —
-  /// lets a driver self-declare a quality tier (has_ac/is_clean/is_modern).
-  /// Without this, the Flutter driver app had no way at all to set these
-  /// (has_ac was only ever set once at signup, web-only), so
-  /// accept_dispatch_offer()'s tier check would reject every driver who
-  /// never happened to check that box during registration — the tier
-  /// picker on the customer side looked broken because no driver could
-  /// ever actually qualify.
-  Future<void> updateQualityFlag(String phone, String column, bool value) async {
-    await sb.rpc('update_driver_quality_flag', params: {'p_phone': phone, 'p_column': column, 'p_value': value});
-  }
-
   /// db/security-233 — mirrors merchant_set_wallet_numbers
   /// (merchant_repository.dart): a driver's self-declared receiving wallet
   /// numbers, shown to the customer on the order tracking screen once this

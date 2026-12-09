@@ -347,6 +347,12 @@ const Map<String, Map<String, String>> batchCStrings = {
   'airport_fare_companions': {'ar': 'مرافق رايح جاي', 'en': 'Round-trip companion'},
   'airport_fare_wait_pickup': {'ar': 'انتظار عند الاستلام', 'en': 'Waiting at pickup'},
   'airport_fare_wait_airport': {'ar': 'انتظار في ساحة المطار', 'en': 'Waiting at the airport lot'},
+  // db/security-251 — decomposes the tier multiplier into its own two
+  // lines (base fare / service price) whenever a non-regular service
+  // level is picked, instead of folding the surcharge invisibly into the
+  // total.
+  'airport_fare_base_label': {'ar': 'السعر الأساسي', 'en': 'Base fare'},
+  'airport_fare_service_label': {'ar': 'سعر الخدمة', 'en': 'Service price'},
   'airport_fare_total': {'ar': 'الإجمالي', 'en': 'Total'},
   'airport_timeline_at': {'ar': 'في', 'en': 'at'},
   'airport_weekday_mon': {'ar': 'الاثنين', 'en': 'Monday'},

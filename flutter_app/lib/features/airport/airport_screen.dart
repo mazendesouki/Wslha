@@ -18,6 +18,7 @@ import '../rides/address_field.dart';
 import '../rides/directions_service.dart';
 import '../rides/fare_calculator.dart' as fare_calc;
 import '../rides/places_service.dart';
+import '../rides/quality_tier.dart';
 import '../rides/ride_repository.dart';
 import '../rides/ride_tracking_screen.dart';
 import 'airport_booking_confirmation_screen.dart';
@@ -73,6 +74,10 @@ class _AirportScreenState extends State<AirportScreen> {
   fare.RegisteredVehicle? _selectedVehicle;
   int _selectedYear = DateTime.now().year;
   String _quality = 'regular';
+  // db/security-251 — the admin-managed tier list (clean/ac/modern today,
+  // any count tomorrow); fetched once, empty list degrades gracefully to
+  // "just regular" rather than erroring.
+  List<QualityTier> _tiers = [];
   // db/security-233 — 'cash' | 'wallet'. The driver's own wallet number
   // only shows once one actually accepts (ride_tracking_screen.dart).
   String _payment = 'cash';
@@ -135,6 +140,9 @@ class _AirportScreenState extends State<AirportScreen> {
     // at app startup, so a price update takes effect without an app restart.
     PricingSettings.refresh().then((_) {
       if (mounted) setState(() {});
+    });
+    QualityTiersRepository.getActiveTiers().then((tiers) {
+      if (mounted) setState(() => _tiers = tiers);
     });
   }
 
@@ -267,13 +275,40 @@ class _AirportScreenState extends State<AirportScreen> {
     return _straightKm > 0 ? fare_calc.etaMinutes(_straightKm) : 0;
   }
 
+  // db/security-251 — looked up from the fetched tier list instead of the
+  // old fixed qualityMultiplier map, so an admin-added tier prices
+  // correctly here with no app update.
+  double get _tierMultiplier {
+    if (_quality == 'regular') return 1.0;
+    for (final t in _tiers) {
+      if (t.id == _quality) return t.multiplier;
+    }
+    return 1.0;
+  }
+
+  int _roundAndFloorFare(num raw) {
+    final rounded = (raw / 50).ceil() * 50;
+    return rounded < fare.airportMinFare ? fare.airportMinFare.round() : rounded;
+  }
+
+  /// The vehicle/distance fare alone, before any service-tier surcharge —
+  /// what the trip would cost at the "regular" level.
+  int get _baseFareOnly {
+    if (_roadKm <= 0 || _selectedVehicle == null) return 0;
+    final raw = fare.fareForVehicle(_roadKm, _selectedVehicle!.category, _selectedYear);
+    return _roundAndFloorFare(raw);
+  }
+
   int get _baseFare {
     if (_roadKm <= 0 || _selectedVehicle == null) return 0;
     final raw = fare.fareForVehicle(_roadKm, _selectedVehicle!.category, _selectedYear);
-    final withQuality = raw * (fare.qualityMultiplier[_quality] ?? 1.0);
-    final rounded = (withQuality / 50).ceil() * 50;
-    return rounded < fare.airportMinFare ? fare.airportMinFare.round() : rounded;
+    return _roundAndFloorFare(raw * _tierMultiplier);
   }
+
+  /// The tier surcharge alone (computed as a difference of the two already-
+  /// rounded amounts above, not a separately-rounded percentage, so
+  /// base + service always sums to exactly the same total shown below).
+  int get _servicePrice => _quality == 'regular' ? 0 : (_baseFare - _baseFareOnly);
 
   int get _extraBagsFee {
     final info = fare.vehicleCategoryInfo[_category];
@@ -772,14 +807,20 @@ class _AirportScreenState extends State<AirportScreen> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: fare.qualityLabels.keys
-                      .map((q) => SelectablePill(
-                            label: '${fare.qualityLabels[q]}'
-                                '${q == 'regular' ? '' : ' (+${(((fare.qualityMultiplier[q] ?? 1) - 1) * 100).round()}%)'}',
-                            selected: _quality == q,
-                            onTap: () => setState(() => _quality = q),
-                          ))
-                      .toList(),
+                  children: [
+                    SelectablePill(
+                      label: '${fare.qualityLabels['regular']}',
+                      selected: _quality == 'regular',
+                      onTap: () => setState(() => _quality = 'regular'),
+                    ),
+                    for (final t in _tiers)
+                      SelectablePill(
+                        label: '${t.icon} ${LocaleController.locale.value.languageCode == 'ar' ? t.labelAr : t.labelEn}'
+                            ' (+${t.pricePct.round()}%)',
+                        selected: _quality == t.id,
+                        onTap: () => setState(() => _quality = t.id),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 14),
                 Text(context.tr('rides_section_service_payment'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
@@ -1125,6 +1166,11 @@ class _AirportScreenState extends State<AirportScreen> {
                 if (_companionsFee > 0) _fareLine(context.tr('airport_fare_companions'), '$_companionsFee ج.م', isText: true),
                 if (_waitPickupFee > 0) _fareLine(context.tr('airport_fare_wait_pickup'), '$_waitPickupFee ج.م', isText: true),
                 if (_waitAirportFee > 0) _fareLine(context.tr('airport_fare_wait_airport'), '$_waitAirportFee ج.م', isText: true),
+                if (_quality != 'regular') ...[
+                  const Divider(height: 16),
+                  _fareLine(context.tr('airport_fare_base_label'), '$_baseFareOnly ج.م', isText: true),
+                  _fareLine(context.tr('airport_fare_service_label'), '$_servicePrice ج.م', isText: true),
+                ],
                 const Divider(height: 16),
                 _fareLine(context.tr('airport_fare_total'), '$_total ج.م', bold: true),
               ],
