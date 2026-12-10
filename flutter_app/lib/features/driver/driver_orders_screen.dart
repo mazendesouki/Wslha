@@ -3,6 +3,7 @@ import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/order_history_sections.dart' as sections;
 import '../orders/order_invoice_screen.dart';
 import '../orders/orders_repository.dart';
 import '../rides/ride_tracking_screen.dart';
@@ -228,20 +229,6 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
     );
   }
 
-  /// Single-line horizontally-scrolling chip row — see orders_screen.dart's
-  /// identical helper for why Wrap was replaced here.
-  Widget _chipScrollRow(List<Widget> chips) {
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: chips.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (_, i) => chips[i],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final byKind = _items == null
@@ -372,7 +359,7 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: _chipScrollRow([
+            child: sections.chipScrollRow([
               _periodChip(context.tr('orders_year_all'), _selectedYear == null, () => setState(() {
                     _selectedYear = null;
                     _selectedMonth = null;
@@ -387,7 +374,7 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
           if (_selectedYear != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: _chipScrollRow([
+              child: sections.chipScrollRow([
                 _periodChip(context.tr('orders_month_all'), _selectedMonth == null, () => setState(() => _selectedMonth = null)),
                 for (final m in _availableMonths(_selectedYear!))
                   _periodChip(_monthName(m), _selectedMonth == m, () => setState(() => _selectedMonth = m)),
@@ -419,11 +406,11 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
                             Expanded(
                               child: Row(
                                 children: [
-                                  _summaryStat('$periodCount', periodCountLabel),
+                                  sections.summaryStat('$periodCount', periodCountLabel),
                                   const SizedBox(width: 18),
                                   Container(width: 1, height: 26, color: Colors.white24),
                                   const SizedBox(width: 18),
-                                  _summaryStat('${periodTotal.toStringAsFixed(0)} ${context.tr('driver_orders_currency')}', periodCostLabel),
+                                  sections.summaryStat('${periodTotal.toStringAsFixed(0)} ${context.tr('driver_orders_currency')}', periodCostLabel),
                                 ],
                               ),
                             ),
@@ -635,86 +622,39 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen> with SingleTick
     );
   }
 
-  Widget _summaryStat(String value, String label) {
-    return Column(
-      children: [
-        Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
-        const SizedBox(height: 2),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
-      ],
-    );
-  }
-
   Widget _weekRow(String label, int count, num total) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textFaint)),
-          Text('$count ${context.tr('driver_orders_week_row_suffix')} ${total.toStringAsFixed(0)} ${context.tr('driver_orders_currency')}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.black87)),
-        ],
-      ),
+    return sections.weekRow(
+      label,
+      '$count ${context.tr('driver_orders_week_row_suffix')} ${total.toStringAsFixed(0)} ${context.tr('driver_orders_currency')}',
     );
   }
 
   Widget _statusTile(String emoji, String label, int count, num total, Color color,
       {bool selected = false, VoidCallback? onTap}) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-          decoration: BoxDecoration(
-            color: selected ? color.withValues(alpha: 0.12) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: color.withValues(alpha: selected ? 0.9 : 0.25), width: selected ? 1.6 : 1),
-          ),
-          child: Column(
-            children: [
-              Text('$emoji $count', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: color)),
-              const SizedBox(height: 2),
-              Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
-              Text('${total.toStringAsFixed(0)} ${context.tr('driver_orders_currency')}', style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w700)),
-            ],
-          ),
-        ),
-      ),
+    return sections.statusTile(
+      emoji,
+      label,
+      count,
+      color,
+      background: selected ? color.withValues(alpha: 0.12) : Colors.white,
+      borderColor: color.withValues(alpha: selected ? 0.9 : 0.25),
+      totalText: '${total.toStringAsFixed(0)} ${context.tr('driver_orders_currency')}',
+      selected: selected,
+      onTap: onTap,
     );
   }
 
   Widget _typeTile(String emoji, String label, int count, {bool selected = false, VoidCallback? onTap}) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primary.withValues(alpha: 0.1) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: selected ? AppColors.primary : const Color(0xFFE5E7EB), width: selected ? 1.6 : 1),
-          ),
-          child: Column(
-            children: [
-              Text(emoji, style: const TextStyle(fontSize: 15)),
-              const SizedBox(height: 3),
-              Text(
-                '$count',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: selected ? AppColors.primary : Colors.black87),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: selected ? AppColors.primary : AppColors.textFaint),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return sections.typeTile(
+      emoji,
+      label,
+      count,
+      background: selected ? AppColors.primary.withValues(alpha: 0.1) : Colors.white,
+      borderColor: selected ? AppColors.primary : const Color(0xFFE5E7EB),
+      countColor: selected ? AppColors.primary : Colors.black87,
+      labelColor: selected ? AppColors.primary : AppColors.textFaint,
+      selected: selected,
+      onTap: onTap,
     );
   }
 }
