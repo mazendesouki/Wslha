@@ -997,30 +997,39 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 20),
-            InkWell(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => WalletTransactionsScreen(phone: _session!.phone)),
+            // db/security-261 already gave the driver a dedicated "كشف
+            // الحساب" grid button (_FinancialActionGrid.onStatement) that
+            // opens the exact same WalletTransactionsScreen this inline
+            // preview also linked to — keeping both just duplicated the
+            // entry point. The customer view has no equivalent button
+            // elsewhere on this screen, so this stays their only path to
+            // transaction history and is left untouched.
+            if (!widget.isDriver) ...[
+              const SizedBox(height: 20),
+              InkWell(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => WalletTransactionsScreen(phone: _session!.phone)),
+                ),
+                borderRadius: BorderRadius.circular(10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(context.tr('wallet_transactions_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                    ),
+                    if (_transactions.isNotEmpty) Text('عرض الكل', style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w800)),
+                    const Icon(Icons.chevron_left, size: 18, color: AppColors.textFaint),
+                  ],
+                ),
               ),
-              borderRadius: BorderRadius.circular(10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(context.tr('wallet_transactions_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                  ),
-                  if (_transactions.isNotEmpty) Text('عرض الكل', style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w800)),
-                  const Icon(Icons.chevron_left, size: 18, color: AppColors.textFaint),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (_transactions.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Center(child: Text(context.tr('wallet_no_transactions'), style: const TextStyle(color: AppColors.textFaint))),
-              )
-            else
-              ..._transactions.take(5).map((t) => WalletTransactionTile(tx: t)),
+              const SizedBox(height: 8),
+              if (_transactions.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: Text(context.tr('wallet_no_transactions'), style: const TextStyle(color: AppColors.textFaint))),
+                )
+              else
+                ..._transactions.take(5).map((t) => WalletTransactionTile(tx: t)),
+            ],
           ],
         ),
       )
