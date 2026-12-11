@@ -3731,6 +3731,14 @@ async function changeUserPhone(phone) {
   if (ok) { showToast('✅ تم تغيير رقم الهاتف بنجاح', '#16A34A'); loadUsers(); }
   else { clearAdminPass(); showToast('❌ فشل — تأكد إن الرقم الجديد مش مستخدم بالفعل، أو تحقق من كلمة المرور ومفتاح الأمان', '#DC2626'); }
 }
+// نفس أسماء وسائل التحصيل المستخدمة في get_company_payment_numbers
+// (db/security-236) — تُستخدم هنا لعرض اسم الوسيلة اللي قال السائق إنه
+// حوّل بيها (db/security-260) بدل المفتاح الخام.
+const CASH_PROVIDER_LABELS = {
+  vodafone: 'فودافون كاش', orange: 'أورنج كاش', etisalat: 'اتصالات كاش',
+  instapay: 'إنستاباي', bank: 'تحويل بنكي', other: 'وسيلة أخرى',
+};
+
 // أداة تذكير سداد الكاش (db/security-92) — تسجّل مبلغ مستحق على سائق وتبعتله
 // إشعار Push فوري (نافذة منبثقة في تطبيقه قابلة للإغلاق بـX)، ويفضل التذكير
 // شغال في التطبيق كل ما يفتحه لحد ما أدمن يعلّمه "تم السداد" من هنا.
@@ -3809,16 +3817,108 @@ async function openCashRemindersModal() {
                 <td>${escapeHtml(r.driver_name) || '—'}<br><span class="num" style="font-size:.75rem;color:#94A3B8">${escapeHtml(r.driver_phone)}</span></td>
                 <td>${categoryBadge}</td>
                 <td style="font-weight:800">${r.amount} ج.م</td>
-                <td style="font-size:.8rem;color:#64748B">${escapeHtml(r.note) || '—'}${awaitingReview && r.payment_claim_note ? `<br><span style="color:#B45309">السائق: ${escapeHtml(r.payment_claim_note)}</span>` : ''}</td>
+                <td style="font-size:.8rem;color:#64748B">${escapeHtml(r.note) || '—'}${awaitingReview && r.payment_claim_note ? `<br><span style="color:#B45309">السائق: ${escapeHtml(r.payment_claim_note)}</span>` : ''}${awaitingReview && r.payment_claim_provider ? `<br><span style="color:#B45309">عبر ${CASH_PROVIDER_LABELS[r.payment_claim_provider] || escapeHtml(r.payment_claim_provider)}</span>` : ''}</td>
                 <td style="font-size:.78rem">${fmtDate(r.due_at)}${!r.settled && r.paid_amount > 0 ? `<br><span style="color:#16A34A;font-weight:700">دُفع ${r.paid_amount} من ${r.amount}</span>` : ''}</td>
                 <td>${statusBadge}</td>
-                <td>${r.settled ? '' : `<button class="btn btn--outline btn--sm" onclick="openRecordPaymentModal('${r.id}', ${r.amount}, ${r.paid_amount || 0})">💳 تسجيل دفعة</button>`}</td>
+                <td style="display:flex;flex-direction:column;gap:.3rem">
+                  ${r.settled ? '' : `
+                    <button class="btn btn--outline btn--sm" onclick="openRecordPaymentModal('${r.id}', ${r.amount}, ${r.paid_amount || 0})">💳 تسجيل دفعة</button>
+                    <button class="btn btn--primary btn--sm" onclick="confirmFullCashReminderPayment('${r.id}', ${r.amount - (r.paid_amount || 0)}, '${escapeHtml(r.driver_name || r.driver_phone)}')">✅ تم السداد بالكامل</button>
+                  `}
+                  <button class="btn btn--outline btn--sm" onclick="openDriverDuesModal('${r.driver_phone}')">👁 عرض مستحقات السائق</button>
+                </td>
               </tr>
             `;
             }).join('')}
           </tbody>
         </table>
         `}
+      </div>
+    </div>`;
+  document.body.appendChild(bg);
+}
+
+// زرار سريع لتأكيد السداد الكامل من غير فتح المودال وإعادة كتابة المبلغ
+// المتبقي (اللي الإدارة أصلًا شايفاه في الصف) — بيستخدم نفس
+// admin_record_cash_reminder_payment بمبلغ يساوي كل المتبقي.
+async function confirmFullCashReminderPayment(id, remaining, driverLabel) {
+  if (!(await showConfirmGate(`تأكيد إن "${driverLabel}" سدّد المتبقي بالكامل (${remaining} ج.م)؟`))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  try {
+    const result = await sbRpcJson('admin_record_cash_reminder_payment', {
+      p_admin_phone: ADMIN.phone, p_admin_password: pass, p_reminder_id: id, p_amount_paid: remaining,
+    });
+    if (!result || result.ok !== true) {
+      if (result && result.error === 'invalid_credentials') clearAdminPass();
+      showToast(`❌ فشل — ${(result && result.error) || 'تحقق من كلمة المرور'}`, '#DC2626');
+      return;
+    }
+    showToast('✅ اتسجّل السداد بالكامل', '#16A34A');
+    document.querySelectorAll('.modal-bg').forEach(m => m.remove());
+    openCashRemindersModal();
+  } catch (e) {
+    clearAdminPass();
+    showToast('❌ حدث خطأ، حاول مرة أخرى', '#DC2626');
+  }
+}
+
+// نافذة "مستحقات السائق" (db/security-260) — تجميع كل تذكيرات الكاش
+// (المسدّدة والمستحقة) لسائق واحد في مكان واحد، بدل ما تكون متفرقة بين
+// صفوف الجدول الرئيسي، عشان الإدارة تقدر تراجع وتوافق على الدفع من هنا
+// مباشرة.
+async function openDriverDuesModal(driverPhone) {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  let data;
+  try {
+    data = await sbRpcJson('admin_get_driver_dues', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_driver_phone: driverPhone });
+  } catch (e) {
+    clearAdminPass();
+    showToast('❌ فشل تحميل مستحقات السائق', '#DC2626');
+    return;
+  }
+  if (!data || data.ok !== true) {
+    if (data && data.error === 'invalid_credentials') clearAdminPass();
+    showToast(`❌ فشل — ${(data && data.error) || 'تحقق من كلمة المرور'}`, '#DC2626');
+    return;
+  }
+  const dues = data.dues || [];
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `
+    <div class="modal" style="max-width:600px">
+      <div class="modal__head"><span class="modal__title">👁 مستحقات ${escapeHtml(data.driver_name) || escapeHtml(data.driver_phone)}</span>
+        <button class="modal__close" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+      <div class="modal__body" style="max-height:65vh;overflow:auto">
+        <p style="font-size:.85rem;color:#64748B;margin-bottom:1rem">
+          <span class="num">${escapeHtml(data.driver_phone)}</span> — إجمالي المتبقي <b style="color:${data.total_remaining > 0 ? '#DC2626' : '#16A34A'}">${data.total_remaining} ج.م</b>
+        </p>
+        ${dues.length === 0 ? '<p style="text-align:center;color:#94A3B8;padding:1.5rem">مفيش مستحقات مسجّلة</p>' : dues.map(d => {
+          const isCancellationFine = d.category === 'cancellation_fine';
+          const typeLabel = isCancellationFine ? 'رسوم إلغاء' : 'عمولة كاش';
+          const awaitingReview = !d.settled && d.payment_claimed_at;
+          const statusLabel = d.settled ? '✅ تم السداد' : (awaitingReview ? '⏳ السائق أكّد الدفع' : '🔶 مستحق');
+          return `
+          <div style="border:1px solid #E5E7EB;border-radius:10px;padding:.75rem 1rem;margin-bottom:.6rem">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span style="font-weight:800">${typeLabel} — ${d.amount} ج.م</span>
+              <span style="font-size:.78rem">${statusLabel}</span>
+            </div>
+            <div style="font-size:.78rem;color:#64748B;margin-top:.25rem">
+              موعد السداد: ${fmtDate(d.due_at)}
+              ${!d.settled && d.paid_amount > 0 ? ` — دُفع ${d.paid_amount} من ${d.amount} (متبقي ${d.remaining})` : ''}
+            </div>
+            ${d.note ? `<div style="font-size:.78rem;color:#64748B;margin-top:.15rem">${escapeHtml(d.note)}</div>` : ''}
+            ${awaitingReview ? `<div style="font-size:.78rem;color:#B45309;margin-top:.15rem">السائق: ${escapeHtml(d.payment_claim_note) || 'أكّد الدفع'}${d.payment_claim_provider ? ` — عبر ${CASH_PROVIDER_LABELS[d.payment_claim_provider] || escapeHtml(d.payment_claim_provider)}` : ''}</div>` : ''}
+            ${d.settled ? '' : `
+              <div style="display:flex;gap:.4rem;margin-top:.5rem">
+                <button class="btn btn--outline btn--sm" onclick="this.closest('.modal-bg').remove();openRecordPaymentModal('${d.id}', ${d.amount}, ${d.paid_amount || 0})">💳 تسجيل دفعة</button>
+                <button class="btn btn--primary btn--sm" onclick="this.closest('.modal-bg').remove();confirmFullCashReminderPayment('${d.id}', ${d.remaining}, '${escapeHtml(data.driver_name) || escapeHtml(data.driver_phone)}')">✅ تأكيد الدفع بالكامل</button>
+              </div>
+            `}
+          </div>`;
+        }).join('')}
       </div>
     </div>`;
   document.body.appendChild(bg);

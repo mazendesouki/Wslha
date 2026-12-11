@@ -74,11 +74,12 @@ class WalletRepository {
   /// confirm the money really arrived (admin_settle_cash_reminder).
   /// Returns null on success, or an error code string
   /// ('not_found'/'already_settled'/other) to show the driver.
-  Future<String?> claimCashReminderPaid(String driverPhone, String reminderId, {String? note}) async {
+  Future<String?> claimCashReminderPaid(String driverPhone, String reminderId, {String? note, String? provider}) async {
     final result = await sb.rpc('driver_claim_cash_reminder_paid', params: {
       'p_driver_phone': driverPhone,
       'p_reminder_id': reminderId,
       if (note != null && note.trim().isNotEmpty) 'p_note': note.trim(),
+      if (provider != null && provider.trim().isNotEmpty) 'p_provider': provider.trim(),
     });
     if (result is Map && result['ok'] == true) return null;
     return (result is Map ? result['error'] as String? : null) ?? 'unknown_error';

@@ -259,6 +259,11 @@ class _PayNowSheetBody extends StatefulWidget {
 class _PayNowSheetBodyState extends State<_PayNowSheetBody> {
   bool _submitting = false;
   String? _error;
+  // db/security-260 — admin's new "عرض مستحقات السائق" overview shows which
+  // company wallet/service the driver says they sent to, so it can be
+  // matched against the actual incoming transfer; previously nothing
+  // recorded which of the numbers shown above was actually used.
+  String? _selectedProvider;
 
   Future<void> _confirmPaid() async {
     setState(() {
@@ -273,7 +278,7 @@ class _PayNowSheetBodyState extends State<_PayNowSheetBody> {
       });
       return;
     }
-    final err = await widget.walletRepo.claimCashReminderPaid(widget.driverPhone, id);
+    final err = await widget.walletRepo.claimCashReminderPaid(widget.driverPhone, id, provider: _selectedProvider);
     if (!mounted) return;
     if (err == null) {
       Navigator.of(context).pop(true);
@@ -311,13 +316,22 @@ class _PayNowSheetBodyState extends State<_PayNowSheetBody> {
             if (widget.numbers.isEmpty)
               Text(context.tr('wallet_pay_now_no_numbers'), style: const TextStyle(fontSize: 12, color: AppColors.textFaint))
             else
-              ...widget.numbers.entries.map((e) => Container(
+              ...widget.numbers.entries.map((e) {
+                final selected = _selectedProvider == e.key;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => setState(() => _selectedProvider = selected ? null : e.key),
+                  child: Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(color: context.mutedSurface, borderRadius: BorderRadius.circular(12)),
+                    decoration: BoxDecoration(
+                      color: selected ? walletProviderColor(e.key).withValues(alpha: 0.08) : context.mutedSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: selected ? walletProviderColor(e.key) : Colors.transparent, width: 1.5),
+                    ),
                     child: Row(
                       children: [
-                        Icon(walletProviderIcon(e.key), size: 18, color: walletProviderColor(e.key)),
+                        Icon(selected ? Icons.check_circle : walletProviderIcon(e.key), size: 18, color: walletProviderColor(e.key)),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Column(
@@ -340,7 +354,13 @@ class _PayNowSheetBodyState extends State<_PayNowSheetBody> {
                         ),
                       ],
                     ),
-                  )),
+                  ),
+                );
+              }),
+            if (widget.numbers.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(context.tr('wallet_pay_now_provider_hint'), style: const TextStyle(fontSize: 10.5, color: AppColors.textFaint)),
+            ],
             const SizedBox(height: 6),
             Text(context.tr('wallet_pay_now_note'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
             const SizedBox(height: 16),

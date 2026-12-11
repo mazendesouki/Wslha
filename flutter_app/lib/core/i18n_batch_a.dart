@@ -59,6 +59,7 @@ const Map<String, Map<String, String>> batchAStrings = {
   'wallet_pay_now_title': {'ar': 'سداد المبلغ المستحق', 'en': 'Pay the amount due'},
   'wallet_pay_now_amount_prefix': {'ar': 'المبلغ:', 'en': 'Amount:'},
   'wallet_pay_now_no_numbers': {'ar': 'لم يتم تحديد أرقام تحصيل بعد — تواصل مع الدعم.', 'en': "No collection numbers set up yet — please contact support."},
+  'wallet_pay_now_provider_hint': {'ar': 'اضغط على الرقم اللي حوّلت عليه (اختياري) عشان يسهل على الإدارة المراجعة.', 'en': 'Tap the number you transferred to (optional) to make review easier for the team.'},
   'wallet_pay_now_note': {'ar': 'بعد التحويل، هيراجع فريقنا السداد ويقفل التذكير من عندنا.', 'en': "After transferring, our team will confirm the payment and close out the reminder."},
   'wallet_pay_now_confirm_button': {'ar': '✅ أكّد إنك حوّلت المبلغ', 'en': "✅ Confirm you've sent the amount"},
   'wallet_pay_now_confirm_error': {'ar': 'تعذّر تسجيل التأكيد، حاول مرة أخرى', 'en': 'Could not record the confirmation — try again'},
