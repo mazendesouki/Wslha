@@ -797,22 +797,13 @@ class _WalletScreenState extends State<WalletScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            BrandedHeader(title: context.tr('wallet_title')),
+            BrandedHeader(title: context.tr(widget.isDriver ? 'wallet_financial_title' : 'wallet_title')),
             Expanded(
               child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (widget.isDriver) ...[
-              _CompanyDuesSummaryRow(
-                reminders: _cashReminders,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => CompanyDuesScreen(phone: _session!.phone)),
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
             Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
@@ -827,12 +818,49 @@ class _WalletScreenState extends State<WalletScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(context.tr('wallet_balance_now'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          context.tr(widget.isDriver ? 'wallet_total_balance' : 'wallet_balance_now'),
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ),
+                      if (widget.isDriver)
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(10)),
+                          child: const Icon(Icons.account_balance_wallet, color: Colors.white, size: 18),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     '${_balance.toStringAsFixed(0)} ج.م',
                     style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900),
                   ),
+                  if (widget.isDriver) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _BalanceMiniStat(
+                            icon: Icons.schedule,
+                            label: context.tr('wallet_pending_dues_stat'),
+                            value: _cashReminders.fold<double>(0, (sum, r) => sum + ((r['amount'] as num?)?.toDouble() ?? 0)),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _BalanceMiniStat(
+                            icon: Icons.payments_outlined,
+                            label: context.tr('wallet_available_withdraw_stat'),
+                            value: _balance,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -846,6 +874,23 @@ class _WalletScreenState extends State<WalletScreen> {
                 ],
               ),
             ),
+            if (widget.isDriver) ...[
+              const SizedBox(height: 16),
+              _FinancialActionGrid(
+                onStatement: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => WalletTransactionsScreen(phone: _session!.phone)),
+                ),
+                onWithdraw: _openWithdrawSheet,
+                onMyDues: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => CompanyDuesScreen(phone: _session!.phone)),
+                ),
+                onDeductions: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => CompanyDuesScreen(phone: _session!.phone, scrollToHistory: true)),
+                ),
+                onBankAccounts: () => _showToast(context.tr('wallet_grid_coming_soon')),
+                onReports: () => _showToast(context.tr('wallet_grid_coming_soon')),
+              ),
+            ],
             const SizedBox(height: 20),
             Text(
               context.tr(widget.isDriver ? 'wallet_stats_title' : 'wallet_spending_stats_title'),
@@ -1292,50 +1337,108 @@ class _EarningsBarChart extends StatelessWidget {
   }
 }
 
-/// Compact "💰 دفعات الشركة" entry on the main wallet screen — the full
-/// history (settled + unsettled, with dates, and the pay-now button) now
-/// lives on the dedicated CompanyDuesScreen this navigates to; this row
-/// just surfaces whether anything is currently due so it's never
-/// something the driver has to go looking for.
-class _CompanyDuesSummaryRow extends StatelessWidget {
-  final List<Map<String, dynamic>> reminders;
-  final VoidCallback onTap;
-  const _CompanyDuesSummaryRow({required this.reminders, required this.onTap});
+/// One "إجمالي الرصيد" mini-stat box inside the balance card (db/
+/// security-261) — "مستحقات معلقة" uses the same active cash-reminders
+/// total the old _CompanyDuesSummaryRow banner showed; "المتاح للسحب" is
+/// just _balance (the same figure _openWithdrawSheet already labels
+/// wallet_available_balance_label), surfaced here instead of only inside
+/// the withdraw sheet.
+class _BalanceMiniStat extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final double value;
+  const _BalanceMiniStat({required this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
-    final hasDue = reminders.isNotEmpty;
-    final total = reminders.fold<double>(0, (sum, r) => sum + ((r['amount'] as num?)?.toDouble() ?? 0));
-    final accent = hasDue ? AppColors.error : AppColors.primaryDark;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: hasDue ? const Color(0xFFFEF2F2) : context.surfaceColor,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: hasDue ? const Color(0xFFFECACA) : context.borderColor, width: hasDue ? 1.5 : 1),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('💰 دفعات الشركة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: hasDue ? accent : null)),
-                  const SizedBox(height: 2),
-                  Text(
-                    hasDue ? '${total.toStringAsFixed(0)} ج.م مستحقة الآن' : 'لا توجد مستحقات حالية',
-                    style: TextStyle(fontSize: 12, color: hasDue ? accent : AppColors.textFaint, fontWeight: hasDue ? FontWeight.w800 : FontWeight.w500),
-                  ),
-                ],
-              ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.white70, size: 16),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w700)),
+                Text('${value.toStringAsFixed(0)} ج.م', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900)),
+              ],
             ),
-            const Icon(Icons.chevron_left, size: 20, color: AppColors.textFaint),
-          ],
-        ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+/// The 2x3 "الإدارة المالية" action grid (db/security-261) — every button
+/// wires to a flow that already existed except onBankAccounts/onReports,
+/// which are new (no payout-bank-account management or report export
+/// built yet) and just surface a "coming soon" toast for now.
+class _FinancialActionGrid extends StatelessWidget {
+  final VoidCallback onStatement;
+  final VoidCallback onWithdraw;
+  final VoidCallback onMyDues;
+  final VoidCallback onDeductions;
+  final VoidCallback onBankAccounts;
+  final VoidCallback onReports;
+  const _FinancialActionGrid({
+    required this.onStatement,
+    required this.onWithdraw,
+    required this.onMyDues,
+    required this.onDeductions,
+    required this.onBankAccounts,
+    required this.onReports,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      (Icons.receipt_long, context.tr('wallet_grid_statement'), onStatement),
+      (Icons.payments, context.tr('wallet_grid_withdraw'), onWithdraw),
+      (Icons.trending_up, context.tr('wallet_grid_my_dues'), onMyDues),
+      (Icons.compare_arrows, context.tr('wallet_grid_deductions'), onDeductions),
+      (Icons.account_balance, context.tr('wallet_grid_bank_accounts'), onBankAccounts),
+      (Icons.pie_chart_outline, context.tr('wallet_grid_reports'), onReports),
+    ];
+    return GridView.count(
+      crossAxisCount: 3,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 0.95,
+      children: items.map((item) {
+        final (icon, label, onTap) = item;
+        return InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            decoration: BoxDecoration(
+              color: context.surfaceColor,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: context.borderColor),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: AppColors.primary, size: 24),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 }

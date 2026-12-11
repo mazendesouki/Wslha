@@ -69,6 +69,23 @@ const Map<String, Map<String, String>> batchAStrings = {
   'wallet_transactions_title': {'ar': 'المعاملات', 'en': 'Transactions'},
   'wallet_no_transactions': {'ar': 'لا توجد معاملات بعد', 'en': 'No transactions yet'},
 
+  // Driver "الإدارة المالية" grid (db/security-261) — restyles the top of
+  // the driver wallet screen into a balance card with pending-dues/
+  // available-for-withdrawal stats plus a 2x3 action grid; every button
+  // wires to a screen/flow that already existed (wallet transactions,
+  // withdrawal sheet, company dues), except the two marked "قريبًا" below.
+  'wallet_financial_title': {'ar': 'الإدارة المالية', 'en': 'Financial Management'},
+  'wallet_total_balance': {'ar': 'إجمالي الرصيد', 'en': 'Total balance'},
+  'wallet_pending_dues_stat': {'ar': 'مستحقات معلقة', 'en': 'Pending dues'},
+  'wallet_available_withdraw_stat': {'ar': 'المتاح للسحب', 'en': 'Available for withdrawal'},
+  'wallet_grid_statement': {'ar': 'كشف الحساب', 'en': 'Account statement'},
+  'wallet_grid_withdraw': {'ar': 'طلب سحب', 'en': 'Withdrawal request'},
+  'wallet_grid_my_dues': {'ar': 'مستحقاتي', 'en': 'My dues'},
+  'wallet_grid_deductions': {'ar': 'الخصومات والمدفوعات', 'en': 'Deductions & payments'},
+  'wallet_grid_bank_accounts': {'ar': 'الحسابات البنكية ووسائل الدفع', 'en': 'Bank accounts & payment methods'},
+  'wallet_grid_reports': {'ar': 'التقارير المالية', 'en': 'Financial reports'},
+  'wallet_grid_coming_soon': {'ar': 'قريبًا 🚧', 'en': 'Coming soon 🚧'},
+
   // account_screen.dart
   'account_camera_capture': {'ar': 'التقاط صورة بالكاميرا', 'en': 'Take a photo with camera'},
   'account_choose_gallery': {'ar': 'اختيار من معرض الصور', 'en': 'Choose from gallery'},

@@ -11,7 +11,13 @@ import 'wallet_repository.dart';
 /// a pay-now button on anything still pending.
 class CompanyDuesScreen extends StatefulWidget {
   final String phone;
-  const CompanyDuesScreen({super.key, required this.phone});
+  // db/security-261 — the new financial-management grid's "الخصومات
+  // والمدفوعات" button opens this same screen (there's no separate
+  // deductions backend — the full history already holds settled dues/
+  // fines) but jumps straight to the "السجل الكامل" section instead of
+  // the top, since that's the part it's asking to see.
+  final bool scrollToHistory;
+  const CompanyDuesScreen({super.key, required this.phone, this.scrollToHistory = false});
 
   @override
   State<CompanyDuesScreen> createState() => _CompanyDuesScreenState();
@@ -19,6 +25,7 @@ class CompanyDuesScreen extends StatefulWidget {
 
 class _CompanyDuesScreenState extends State<CompanyDuesScreen> {
   final _walletRepo = WalletRepository();
+  final _historyKey = GlobalKey();
   bool _loading = true;
   List<Map<String, dynamic>> _active = [];
   List<Map<String, dynamic>> _history = [];
@@ -42,6 +49,12 @@ class _CompanyDuesScreenState extends State<CompanyDuesScreen> {
         _history = results[1];
         _loading = false;
       });
+      if (widget.scrollToHistory) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final ctx = _historyKey.currentContext;
+          if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 300));
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -75,7 +88,7 @@ class _CompanyDuesScreenState extends State<CompanyDuesScreen> {
                                 )),
                             const SizedBox(height: 16),
                           ],
-                          Text('السجل الكامل', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                          Text('السجل الكامل', key: _historyKey, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
                           const SizedBox(height: 8),
                           if (_history.isEmpty)
                             Padding(
