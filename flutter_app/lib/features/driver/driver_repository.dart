@@ -112,6 +112,35 @@ class DriverRepository {
     await sb.rpc('set_driver_offline', params: {'p_driver_phone': phone});
   }
 
+  /// "Today's working hours" tracking (db/security-256) — purely additive
+  /// to the online/offline toggle above, so a failure here must never
+  /// block or roll back going online/offline itself; callers fire these
+  /// without awaiting the result into the toggle's own error handling.
+  Future<void> startOnlineSession(String phone) async {
+    try {
+      await sb.rpc('driver_start_online_session', params: {'p_driver_phone': phone});
+    } catch (_) {}
+  }
+
+  Future<void> endOnlineSession(String phone) async {
+    try {
+      await sb.rpc('driver_end_online_session', params: {'p_driver_phone': phone});
+    } catch (_) {}
+  }
+
+  /// Minutes online today, clipped to the part of any session that falls
+  /// within today — null on failure so the stat card can hide itself
+  /// instead of showing a wrong number (same "null means not ready"
+  /// contract as fetchPerformanceScore above).
+  Future<int?> fetchTodayOnlineMinutes(String phone) async {
+    try {
+      final result = await sb.rpc('get_driver_today_online_minutes', params: {'p_driver_phone': phone});
+      return (result as num?)?.toInt();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Driver Intelligence module 1 (db/security-199/201): a 0-100 score
   /// from this driver's own customer ratings over the last ~6 months.
   /// Returns null — not a fabricated 0 — when Postgres says there aren't

@@ -28,6 +28,7 @@ import '../rides/fare_calculator.dart' show haversineKm, roadFactor;
 import '../rides/places_service.dart' show PlaceResult;
 import '../rides/ride_chat_screen.dart';
 import '../rides/ride_repository.dart';
+import '../safety/emergency_contacts_screen.dart';
 import 'active_job_store.dart';
 import 'airport_ride_requests_screen.dart';
 import 'cash_reminder_dialog.dart';
@@ -50,7 +51,12 @@ import 'vehicle_service_screen.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   final UserSession session;
-  const DriverHomeScreen({super.key, required this.session});
+  // Lets a services-bar card (e.g. "Delivery Services") switch the shell's
+  // bottom-nav tab (DriverHomeShell's _goToTab) instead of pushing a second
+  // copy of a screen that's already one of the 5 tabs — same pattern
+  // DriverOrdersScreen/SettingsScreen already use.
+  final void Function(int)? onNavigateTab;
+  const DriverHomeScreen({super.key, required this.session, this.onNavigateTab});
 
   @override
   State<DriverHomeScreen> createState() => _DriverHomeScreenState();
@@ -79,6 +85,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   static const _broadcastFallbackAge = Duration(seconds: 90);
   final _jobs = ActiveJobStore.instance;
   String? _vehicleCategory;
+
+  // Profile card + stats row (home-screen redesign) — each independently
+  // defensive (same pattern as driver_profile_screen.dart's _load): a slow
+  // or failed fetch just leaves that one piece hidden/default instead of
+  // blocking the rest of the screen.
+  String? _photoUrl;
+  String? _approvalStatus;
+  int? _tripsTotal;
+  double? _rating;
+  int? _todayOnlineMinutes;
 
   String get _onlinePrefKey => 'driver_online_${widget.session.phone}';
 
@@ -117,6 +133,44 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _cashReminderSub = PushRegistrar.onMessageData.listen((data) {
       if (data['type'] == 'cash_reminder') _checkCashReminders();
     });
+
+    _loadStats();
+  }
+
+  /// Profile photo, verification status, and the three stat-card numbers
+  /// (trips/rating/today's hours) — fetched once on open and again after
+  /// each online/offline toggle (trips/rating rarely change mid-session,
+  /// but today's online minutes obviously does).
+  Future<void> _loadStats() async {
+    final phone = widget.session.phone;
+    final results = await Future.wait([
+      _rideRepo.fetchDriverProfile(phone).catchError((_) => null),
+      _repo.fetchApprovalStatus(phone).catchError((_) => null),
+      _repo.fetchTripStats(phone).catchError((_) => <String, dynamic>{}),
+      _fetchRatingSafe(phone),
+      _repo.fetchTodayOnlineMinutes(phone).catchError((_) => null),
+    ]);
+    if (!mounted) return;
+    final profile = results[0] as Map<String, dynamic>?;
+    final stats = results[2] as Map<String, dynamic>;
+    final badge = results[3];
+    final overallTrips = (stats['overall'] as Map?)?['trips'] as num? ?? 0;
+    final orderTrips = (stats['store_orders'] as Map?)?['trips'] as num? ?? 0;
+    setState(() {
+      _photoUrl = profile?['driver_photo_url'] as String?;
+      _approvalStatus = results[1] as String?;
+      _tripsTotal = (overallTrips + orderTrips).toInt();
+      _rating = badge is RatingSummary && badge.count > 0 ? badge.avg : null;
+      _todayOnlineMinutes = results[4] as int?;
+    });
+  }
+
+  Future<RatingSummary?> _fetchRatingSafe(String phone) async {
+    try {
+      return await RatingsRepository().driverTrustBadge(phone);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _checkCashReminders() async {
@@ -339,6 +393,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           _startPushWatch();
           _startOffersRealtime();
           _startLocationPings();
+          _repo.startOnlineSession(widget.session.phone);
+          _loadStats();
         }
         if (mounted) setState(() => _online = ok);
       } else {
@@ -349,9 +405,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         _locationTimer?.cancel();
         _countdownTimer?.cancel();
         _countdownTimer = null;
+        _repo.endOnlineSession(widget.session.phone);
         (await SharedPreferences.getInstance()).setBool(_onlinePrefKey, false);
         if (mounted) setState(() => _offers = []);
         if (mounted) setState(() => _online = false);
+        _loadStats();
       }
     } catch (e) {
       _showError(e);
@@ -809,49 +867,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 );
               },
             ),
-          if (_vehicleCategory != 'motorcycle' && _vehicleCategory != 'cargo')
-            // Same live-badge pattern as the negotiation icon above, for
-            // the parallel no-countdown airport-ride request list (see
-            // db/security-65-airport-ride-requests.sql) — a driver
-            // otherwise only ever sees an airport ride via the single
-            // timed dispatch_offers card, with no way to browse or
-            // inspect full trip details before deciding.
-            StreamBuilder<List<Map<String, dynamic>>>(
-              stream: _repo.watchOpenAirportRides(),
-              builder: (context, snap) {
-                final count = (snap.data ?? [])
-                    .where((r) => r['status'] == 'pending' && (r['driver_phone'] == null || (r['driver_phone'] as String).isEmpty))
-                    .length;
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    IconButton(
-                      tooltip: context.tr('driver_home_airport_requests_tooltip'),
-                      icon: const Text('✈️', style: TextStyle(fontSize: 20)),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => AirportRideRequestsScreen(session: widget.session)),
-                      ),
-                    ),
-                    if (count > 0)
-                      Positioned(
-                        right: 4,
-                        top: 4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(color: AppColors.error, borderRadius: BorderRadius.circular(999)),
-                          child: Text('$count', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
           // "سجل الرحلات" (db/security-92/93) — plain icon, no live badge:
-          // unlike the negotiation/airport lists above (open offers a
-          // driver can still act on live), these are already-expired
-          // offers; a driver can still manually accept one that's still
-          // unassigned (no countdown), so a truthy pop result means one was
-          // accepted and this screen needs to pick it up as the active job.
+          // unlike the negotiation list above (open offers a driver can
+          // still act on live), these are already-expired offers; a driver
+          // can still manually accept one that's still unassigned (no
+          // countdown), so a truthy pop result means one was accepted and
+          // this screen needs to pick it up as the active job.
           IconButton(
             tooltip: context.tr('trip_log_appbar_title'),
             icon: const Text('📋', style: TextStyle(fontSize: 20)),
@@ -869,14 +890,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               MaterialPageRoute(builder: (_) => const DemandHotspotsScreen()),
             ),
           ),
-          // "خدمات المركبة" (db/security-134) — صيانة/وقود/كاوتش/زيت/فحص.
-          IconButton(
-            tooltip: '🔧 خدمات المركبة',
-            icon: const Text('🔧', style: TextStyle(fontSize: 20)),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => VehicleServiceScreen(driverPhone: widget.session.phone)),
-            ),
-          ),
           const LogoutButton(),
         ],
       ),
@@ -886,14 +899,43 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Redesigned "top services bar": Vehicle Maintenance
+              // (VehicleServiceScreen, unchanged), Emergency Assistance
+              // (SosButton.trigger, now reachable while idle — previously
+              // only shown inside an active-job card), Airport Services
+              // (AirportRideRequestsScreen, same live-badge data as the old
+              // AppBar icon it replaces), Safety Services
+              // (EmergencyContactsScreen — trusted-contacts management for
+              // the SOS flow above), Delivery Services (switches to the
+              // existing Orders tab instead of a duplicate screen).
+              _ServicesBar(
+                showAirport: _vehicleCategory != 'motorcycle' && _vehicleCategory != 'cargo',
+                airportBadgeStream: _repo.watchOpenAirportRides(),
+                onMaintenance: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => VehicleServiceScreen(driverPhone: widget.session.phone)),
+                ),
+                onEmergency: () => SosButton.trigger(context, role: 'driver'),
+                onAirport: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => AirportRideRequestsScreen(session: widget.session)),
+                ),
+                onSafety: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const EmergencyContactsScreen()),
+                ),
+                onDelivery: () => widget.onNavigateTab?.call(3),
+              ),
+              const SizedBox(height: 16),
               _StatusCard(
                 driverName: widget.session.name,
                 driverPhone: widget.session.phone,
+                photoUrl: _photoUrl,
+                verified: _approvalStatus == 'approved',
                 online: _online,
                 busy: _busy || _jobs.job != null,
                 onChanged: _toggleOnline,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
+              _StatsRow(trips: _tripsTotal, todayMinutes: _todayOnlineMinutes, rating: _rating),
+              const SizedBox(height: 16),
               Expanded(
                 // Fresh offers take priority even mid-job — each is a 30s
                 // decision, shown over (not instead of losing) the active
@@ -1128,12 +1170,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 class _StatusCard extends StatelessWidget {
   final String driverName;
   final String driverPhone;
+  final String? photoUrl;
+  final bool verified;
   final bool online;
   final bool busy;
   final ValueChanged<bool> onChanged;
   const _StatusCard({
     required this.driverName,
     required this.driverPhone,
+    required this.photoUrl,
+    required this.verified,
     required this.online,
     required this.busy,
     required this.onChanged,
@@ -1150,12 +1196,29 @@ class _StatusCard extends StatelessWidget {
       ),
       child: Row(
         children: [
+          CircleAvatar(
+            radius: 26,
+            backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+            backgroundImage: (photoUrl != null && photoUrl!.isNotEmpty) ? NetworkImage(photoUrl!) : null,
+            child: (photoUrl == null || photoUrl!.isEmpty) ? const Text('🚗', style: TextStyle(fontSize: 22)) : null,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(driverName, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                Row(
+                  children: [
+                    Flexible(child: Text(driverName, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15), overflow: TextOverflow.ellipsis)),
+                    if (verified) ...[
+                      const SizedBox(width: 4),
+                      const Icon(Icons.verified, size: 15, color: AppColors.primary),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: 2),
+                // Phone number doubles as the driver's ID throughout the
+                // app (no separate driver-ID field exists in the schema).
                 Text(driverPhone, style: const TextStyle(fontSize: 11, color: AppColors.textFaint), textDirection: TextDirection.ltr),
               ],
             ),
@@ -1173,6 +1236,177 @@ class _StatusCard extends StatelessWidget {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The redesigned top services bar — 5 interactive cards in a horizontal
+/// scroll (so it never overflows sideways on a narrow screen), replacing
+/// the old bare AppBar icon buttons for Maintenance/Airport.
+class _ServicesBar extends StatelessWidget {
+  final bool showAirport;
+  final Stream<List<Map<String, dynamic>>> airportBadgeStream;
+  final VoidCallback onMaintenance;
+  final VoidCallback onEmergency;
+  final VoidCallback onAirport;
+  final VoidCallback onSafety;
+  final VoidCallback onDelivery;
+  const _ServicesBar({
+    required this.showAirport,
+    required this.airportBadgeStream,
+    required this.onMaintenance,
+    required this.onEmergency,
+    required this.onAirport,
+    required this.onSafety,
+    required this.onDelivery,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 84,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          _ServiceCard(emoji: '🔧', label: context.tr('driver_home_service_maintenance'), onTap: onMaintenance),
+          _ServiceCard(emoji: '🆘', label: context.tr('driver_home_service_emergency'), color: AppColors.error, onTap: onEmergency),
+          if (showAirport)
+            StreamBuilder<List<Map<String, dynamic>>>(
+              stream: airportBadgeStream,
+              builder: (context, snap) {
+                final count = (snap.data ?? [])
+                    .where((r) => r['status'] == 'pending' && (r['driver_phone'] == null || (r['driver_phone'] as String).isEmpty))
+                    .length;
+                return _ServiceCard(emoji: '✈️', label: context.tr('driver_home_service_airport'), badge: count, onTap: onAirport);
+              },
+            ),
+          _ServiceCard(emoji: '🛡️', label: context.tr('driver_home_service_safety'), onTap: onSafety),
+          _ServiceCard(emoji: '🛵', label: context.tr('driver_home_service_delivery'), onTap: onDelivery),
+        ],
+      ),
+    );
+  }
+}
+
+class _ServiceCard extends StatelessWidget {
+  final String emoji;
+  final String label;
+  final Color? color;
+  final int badge;
+  final VoidCallback onTap;
+  const _ServiceCard({required this.emoji, required this.label, this.color, this.badge = 0, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            width: 76,
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            decoration: BoxDecoration(
+              color: context.surfaceColor,
+              border: Border.all(color: context.borderColor),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Text(emoji, style: TextStyle(fontSize: 22, color: color)),
+                    if (badge > 0)
+                      Positioned(
+                        right: -8,
+                        top: -4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(color: AppColors.error, borderRadius: BorderRadius.circular(999)),
+                          child: Text('$badge', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(label, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Driver statistics row: total completed trips (rides + delivery orders,
+/// get_driver_trip_stats), today's online minutes (db/security-256,
+/// get_driver_today_online_minutes), and the customer-rating average
+/// (get_driver_trust_badge) — real values only, each independently
+/// null-able so a slow/failed fetch just shows "..." instead of a
+/// fabricated number.
+class _StatsRow extends StatelessWidget {
+  final int? trips;
+  final int? todayMinutes;
+  final double? rating;
+  const _StatsRow({required this.trips, required this.todayMinutes, required this.rating});
+
+  @override
+  Widget build(BuildContext context) {
+    final hours = todayMinutes == null ? null : todayMinutes! ~/ 60;
+    final mins = todayMinutes == null ? null : todayMinutes! % 60;
+    return Row(
+      children: [
+        Expanded(child: _StatTile(emoji: '🏁', value: trips?.toString() ?? '…', label: context.tr('driver_home_stat_trips'))),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _StatTile(
+            emoji: '⏱️',
+            value: hours == null ? '…' : '$hoursس $minsد',
+            label: context.tr('driver_home_stat_hours_today'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _StatTile(
+            emoji: '⭐',
+            value: rating == null ? '—' : rating!.toStringAsFixed(1),
+            label: context.tr('driver_home_stat_rating'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  final String emoji;
+  final String value;
+  final String label;
+  const _StatTile({required this.emoji, required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        border: Border.all(color: context.borderColor),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Text(emoji, style: const TextStyle(fontSize: 16)),
+          const SizedBox(height: 4),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textFaint, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
         ],
       ),
     );

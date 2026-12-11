@@ -17,7 +17,11 @@ class SosButton extends StatelessWidget {
   final String? rideId;
   const SosButton({super.key, required this.role, this.rideId});
 
-  Future<void> _openConfirm(BuildContext context) async {
+  /// The hold-to-confirm → trigger → feedback flow, extracted as a static
+  /// so other entry points (e.g. a standalone "Emergency Assistance"
+  /// services-bar card, usable even with no active ride) can reuse the
+  /// exact same behavior instead of duplicating it.
+  static Future<void> trigger(BuildContext context, {required String role, String? rideId}) async {
     final confirmed = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
@@ -53,7 +57,7 @@ class SosButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
-        onTap: () => _openConfirm(context),
+        onTap: () => trigger(context, role: role, rideId: rideId),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(color: AppColors.error, borderRadius: BorderRadius.circular(999)),
