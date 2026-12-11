@@ -10,6 +10,7 @@ import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/selectable_pill.dart';
 import '../../core/i18n.dart';
 import 'company_dues_screen.dart';
+import 'driver_financial_report_screen.dart';
 import 'wallet_repository.dart';
 import 'wallet_transaction_tile.dart';
 import 'wallet_transactions_screen.dart';
@@ -888,7 +889,9 @@ class _WalletScreenState extends State<WalletScreen> {
                   MaterialPageRoute(builder: (_) => CompanyDuesScreen(phone: _session!.phone, scrollToHistory: true)),
                 ),
                 onBankAccounts: () => _showToast(context.tr('wallet_grid_coming_soon')),
-                onReports: () => _showToast(context.tr('wallet_grid_coming_soon')),
+                onReports: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => DriverFinancialReportScreen(phone: _session!.phone, driverName: _session!.name)),
+                ),
               ),
             ],
             const SizedBox(height: 20),

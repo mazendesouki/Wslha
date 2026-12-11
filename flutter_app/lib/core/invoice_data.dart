@@ -17,7 +17,7 @@ class InvoiceRow {
 }
 
 class InvoiceData {
-  final String kind; // order | ride | airport
+  final String kind; // order | ride | airport | driver_report
   final String title;
   final String invoiceNumber;
   final String statusLabel;

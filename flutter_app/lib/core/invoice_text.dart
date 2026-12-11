@@ -196,3 +196,72 @@ InvoiceData buildOrderInvoiceData(Map<String, dynamic> o) {
     total: total,
   );
 }
+
+/// Plain-text version of the driver's "التقارير المالية" financial report
+/// (db/security-261's grid, wallet_screen.dart) — [categoryLines] is
+/// already-formatted "label: trips رحلة/طلب — total ج.م" strings (the
+/// screen resolves each service_category key to its Arabic label itself,
+/// same as wallet_screen.dart's own _categoryLabels, so this stays generic
+/// about what a "category" even is).
+String buildDriverReportText({
+  required String driverName,
+  required String driverPhone,
+  required String periodLabel,
+  required List<String> categoryLines,
+  required num totalTrips,
+  required num totalEarned,
+  required num balance,
+  required num pendingDues,
+}) {
+  final lines = <String>[
+    appInvoiceHeader,
+    '',
+    '📊 تقرير مالي — $periodLabel',
+    if (driverName.isNotEmpty) 'السائق: $driverName',
+    'الهاتف: $driverPhone',
+    '',
+    if (categoryLines.isNotEmpty) ...['التفاصيل:', ...categoryLines.map((l) => '  • $l'), ''],
+    'إجمالي عدد الرحلات/الطلبات: $totalTrips',
+    'إجمالي الأرباح: ${totalEarned.toStringAsFixed(0)} ج.م',
+    'إجمالي الرصيد الحالي: ${balance.toStringAsFixed(0)} ج.م',
+    'مستحقات معلقة للشركة: ${pendingDues.toStringAsFixed(0)} ج.م',
+  ];
+  return lines.join('\n');
+}
+
+/// Structured version of buildDriverReportText — feeds the colorful PDF
+/// layout (invoice_pdf.dart). [categoryItems] map each category to an
+/// InvoiceLineItem (name=label, qty=trips, price=total_earnings) so they
+/// render as the same items table order/ride invoices already use.
+InvoiceData buildDriverReportInvoiceData({
+  required String driverName,
+  required String driverPhone,
+  required String periodLabel,
+  required List<InvoiceLineItem> categoryItems,
+  required num totalTrips,
+  required num totalEarned,
+  required num balance,
+  required num pendingDues,
+}) {
+  final now = DateTime.now();
+  return InvoiceData(
+    kind: 'driver_report',
+    title: 'تقرير مالي',
+    invoiceNumber: '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}',
+    statusLabel: periodLabel,
+    statusColor: _colorPrimary,
+    dateLabel: arDateTime(now),
+    customerName: driverName.isNotEmpty ? driverName : null,
+    customerPhone: driverPhone,
+    details: [
+      InvoiceRow('الفترة', periodLabel),
+      InvoiceRow('إجمالي عدد الرحلات/الطلبات', '$totalTrips'),
+      InvoiceRow('إجمالي الرصيد الحالي', '${balance.toStringAsFixed(0)} ج.م'),
+    ],
+    items: categoryItems,
+    totals: [
+      InvoiceRow('مستحقات معلقة للشركة', '${pendingDues.toStringAsFixed(0)} ج.م'),
+    ],
+    total: totalEarned,
+  );
+}
