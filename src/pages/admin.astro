@@ -1774,6 +1774,8 @@
                 <input class="search-input" id="price-airport-van" type="number" min="0" step="0.1"/>
               </div>
             </div>
+            <button class="btn btn--primary btn--sm" onclick="saveLocalExternalAirportPricing()" id="save-trip-pricing-btn" style="margin-top:1rem">💾 حفظ بيانات التسعيرة</button>
+            <div id="trip-pricing-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
             <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
               <div>
                 <div style="font-weight:800;font-size:.85rem">🧠 التسعير الذكي الديناميكي (Surge)</div>
@@ -1782,6 +1784,8 @@
               <label style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;font-weight:700;white-space:nowrap">
                 <input type="checkbox" id="dynamic-pricing-toggle"/> تفعيل
               </label>
+              <button class="btn btn--primary btn--sm" onclick="saveDynamicPricing()" id="save-dynamic-pricing-btn">💾 حفظ بيانات</button>
+              <div id="dynamic-pricing-msg" style="display:none;width:100%;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px"></div>
             </div>
             <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:.6rem">
@@ -1809,6 +1813,8 @@
                 </div>
               </div>
               <div style="font-size:.72rem;color:#94A3B8;margin-top:.5rem">لو السائق اتأخر عن العميل أكتر من المهلة، بيتخصم من رصيده تلقائيًا. ولو العميل اتأخر يركب بعد وصول السائق أكتر من مهلته، بيتخصم منه المبلغ عن كل دقيقة إضافية.</div>
+              <button class="btn btn--primary btn--sm" onclick="saveWaitTimePenalties()" id="save-wait-time-btn" style="margin-top:.75rem">💾 حفظ بيانات</button>
+              <div id="wait-time-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
             </div>
             <!-- db/security-247/248 — every cancellation-policy number
                  (grace periods, fees, the free-cancellation cap) is
@@ -1844,6 +1850,8 @@
                 </div>
               </div>
               <div style="font-size:.72rem;color:#94A3B8;margin-top:.5rem">بعد ما العميل أو السائق يستخدم عدد الإلغاءات المجانية المسموح بيه خلال المدة دي، هيتحصّل غرامة الإلغاء في كل مرة بعد كده، حتى لو كان الإلغاء سريع.</div>
+              <button class="btn btn--primary btn--sm" onclick="saveCancellationPolicy()" id="save-cancel-policy-btn" style="margin-top:.75rem">💾 حفظ بيانات</button>
+              <div id="cancel-policy-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
             </div>
             <!-- db/security-251 — quality_tiers replaces the 3 hardcoded
                  clean/ac/modern names with a real, admin-managed list.
@@ -1902,6 +1910,8 @@
               <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">أي عرض سعر من سائق على رحلة تفاوضية لازم يكون النسبة دي على الأقل من السعر العادل المحسوب للرحلة (100% = السعر العادل بالظبط، مينفعش السائق يعرض أقل منه).</div>
               <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">النسبة المسموحة (%)</label>
               <input class="search-input" id="price-negotiation-min-pct" type="number" min="1" max="500" step="1" style="max-width:160px"/>
+              <button class="btn btn--primary btn--sm" onclick="saveNegotiationMinPct()" id="save-negotiation-btn" style="margin-top:.75rem;display:block">💾 حفظ بيانات</button>
+              <div id="negotiation-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
             </div>
             <!-- db/security-252 — a multi-stop ride previously cost
                  exactly what a direct ride of the same total distance
@@ -1914,9 +1924,9 @@
               <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">تتضاف على الأجرة عن كل محطة إضافية قبل الوجهة النهائية (لا تتأثر بمستوى الخدمة المختار).</div>
               <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">الرسوم لكل محطة إضافية (ج.م)</label>
               <input class="search-input" id="multistop-stop-fee" type="number" min="0" step="1" style="max-width:160px"/>
+              <button class="btn btn--primary btn--sm" onclick="saveMultistopFee()" id="save-multistop-btn" style="margin-top:.75rem;display:block">💾 حفظ بيانات</button>
+              <div id="multistop-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
             </div>
-            <button class="btn btn--primary" onclick="saveTripPricing()" id="save-pricing-btn" style="margin-top:1rem">💾 حفظ تسعيرة المشاوير</button>
-            <div id="pricing-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
           </div>
         </div>
         <!-- Feature flags — every optional feature the apps ship gets an
@@ -6371,25 +6381,38 @@ async function loadTripPricing() {
   } catch {}
 }
 
-async function saveTripPricing() {
-  const btn = document.getElementById('save-pricing-btn');
-  const msg = document.getElementById('pricing-msg');
+// Each pricing sub-card below now saves only its own fields, not the
+// whole PRICING_FIELD_MAP at once. The previous single shared button
+// resubmitted every field on the page on every click — including
+// whatever was in a field you hadn't touched — so e.g. saving the
+// cancellation-policy card could silently overwrite the local/external/
+// airport pricing fields with whatever was in those inputs at that
+// moment (stale, or blank if they hadn't finished loading yet). Reported
+// live as "numbers not showing as entered." loadTripPricing() above still
+// loads everything in one batch (reading is harmless either way); only
+// the writes are now scoped per-card.
+//
+// fields: array of {key, elId, isCheckbox?}. Each el's current value (or
+// 'true'/'false' for a checkbox) is written to app_settings[key].
+async function saveSettingsGroup(fields, btnId, msgId, successText) {
+  const btn = document.getElementById(btnId);
+  const msg = document.getElementById(msgId);
   const pass = await getAdminPass();
   if (!pass) { msg.textContent='مطلوب كلمة مرور المشرف'; msg.style.cssText='display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px'; return; }
+  const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'جاري الحفظ...';
-  const pairs = Object.entries(PRICING_FIELD_MAP).map(([key, elId]) => ({ key, value: document.getElementById(elId).value }));
-  const dynToggle = document.getElementById('dynamic-pricing-toggle');
-  if (dynToggle) pairs.push({ key: 'dynamic_pricing_enabled', value: dynToggle.checked ? 'true' : 'false' });
-  const driverLateToggle = document.getElementById('wait-driver-fee-enabled');
-  if (driverLateToggle) pairs.push({ key: 'driver_late_fee_enabled', value: driverLateToggle.checked ? 'true' : 'false' });
+  const pairs = fields.map(f => {
+    const el = document.getElementById(f.elId);
+    return { key: f.key, value: f.isCheckbox ? (el.checked ? 'true' : 'false') : el.value };
+  });
   try {
     const results = await Promise.all(pairs.map(p =>
       sbRpc('admin_set_setting', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_key: p.key, p_value: p.value })
     ));
     if (results.every(Boolean)) {
-      msg.textContent = '✅ تم حفظ تسعيرة المشاوير بنجاح — ستطبق على الرحلات الجديدة';
+      msg.textContent = successText || '✅ تم الحفظ بنجاح';
       msg.style.cssText = 'display:block;background:#DCFCE7;color:#14532D;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
-      showToast('✅ تم حفظ تسعيرة المشاوير', '#16A34A');
+      showToast('✅ تم الحفظ', '#16A34A');
     } else {
       clearAdminPass();
       msg.textContent = '❌ فشل — تحقق من كلمة مرور المشرف';
@@ -6399,8 +6422,48 @@ async function saveTripPricing() {
     msg.textContent = 'حدث خطأ، حاول مرة أخرى';
     msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
   }
-  btn.disabled = false; btn.textContent = '💾 حفظ تسعيرة المشاوير';
+  btn.disabled = false; btn.textContent = label;
   setTimeout(() => { msg.style.display = 'none'; }, 4000);
+}
+
+function saveLocalExternalAirportPricing() {
+  return saveSettingsGroup([
+    { key: 'local_base_fee', elId: 'price-local-base' }, { key: 'local_min_fare', elId: 'price-local-min' },
+    { key: 'local_rate_sedan', elId: 'price-local-sedan' }, { key: 'local_rate_suv', elId: 'price-local-suv' }, { key: 'local_rate_van', elId: 'price-local-van' },
+    { key: 'external_base_fee', elId: 'price-external-base' }, { key: 'external_min_fare', elId: 'price-external-min' },
+    { key: 'external_rate_sedan', elId: 'price-external-sedan' }, { key: 'external_rate_suv', elId: 'price-external-suv' }, { key: 'external_rate_van', elId: 'price-external-van' },
+    { key: 'airport_base_fee', elId: 'price-airport-base' }, { key: 'airport_min_fare', elId: 'price-airport-min' },
+    { key: 'airport_rate_sedan', elId: 'price-airport-sedan' }, { key: 'airport_rate_suv', elId: 'price-airport-suv' }, { key: 'airport_rate_van', elId: 'price-airport-van' },
+  ], 'save-trip-pricing-btn', 'trip-pricing-msg', '✅ تم حفظ تسعيرة المشاوير — ستطبق على الرحلات الجديدة');
+}
+function saveDynamicPricing() {
+  return saveSettingsGroup([
+    { key: 'dynamic_pricing_enabled', elId: 'dynamic-pricing-toggle', isCheckbox: true },
+  ], 'save-dynamic-pricing-btn', 'dynamic-pricing-msg');
+}
+function saveWaitTimePenalties() {
+  return saveSettingsGroup([
+    { key: 'driver_late_grace_minutes', elId: 'wait-driver-grace' }, { key: 'driver_late_fee', elId: 'wait-driver-fee' },
+    { key: 'customer_late_grace_minutes', elId: 'wait-customer-grace' }, { key: 'customer_late_fee_per_minute', elId: 'wait-customer-fee' },
+    { key: 'driver_late_fee_enabled', elId: 'wait-driver-fee-enabled', isCheckbox: true },
+  ], 'save-wait-time-btn', 'wait-time-msg');
+}
+function saveCancellationPolicy() {
+  return saveSettingsGroup([
+    { key: 'ride_cancel_grace_minutes', elId: 'cancel-customer-grace' }, { key: 'ride_cancel_fee', elId: 'cancel-customer-fee' },
+    { key: 'driver_ride_cancel_grace_minutes', elId: 'cancel-driver-grace' }, { key: 'driver_ride_cancel_fee', elId: 'cancel-driver-fee' },
+    { key: 'cancellation_free_cap_count', elId: 'cancel-cap-count' }, { key: 'cancellation_free_cap_days', elId: 'cancel-cap-days' },
+  ], 'save-cancel-policy-btn', 'cancel-policy-msg');
+}
+function saveNegotiationMinPct() {
+  return saveSettingsGroup([
+    { key: 'negotiation_min_price_pct', elId: 'price-negotiation-min-pct' },
+  ], 'save-negotiation-btn', 'negotiation-msg');
+}
+function saveMultistopFee() {
+  return saveSettingsGroup([
+    { key: 'multistop_extra_stop_fee', elId: 'multistop-stop-fee' },
+  ], 'save-multistop-btn', 'multistop-msg');
 }
 
 const FEATURE_FLAG_MAP = {
