@@ -166,12 +166,20 @@ ThemeData buildAppTheme({bool modern = false, bool dark = false}) {
       labelStyle: modern ? const TextStyle(color: AppColors.primaryDark) : null,
       floatingLabelStyle: modern ? const TextStyle(color: AppColors.primaryDark) : null,
     ),
-    bottomNavigationBarTheme: BottomNavigationBarThemeData(
-      backgroundColor: dark ? _darkSurface : Colors.white,
-      selectedItemColor: AppColors.primary,
-      unselectedItemColor: AppColors.textFaint,
+    // Bottom bars now carry the brand's teal/dark-green gradient (same
+    // colors as BrandedHeader, home_shell.dart/driver_home_shell.dart wrap
+    // the actual NavigationBar/BottomNavigationBar widget in a Container
+    // painting that gradient) instead of a plain white bar — backgroundColor
+    // stays transparent here so the wrapper's gradient shows through, and
+    // item colors switch to white/translucent-white for contrast against
+    // the now-dark background. Unlike BrandedHeader this ignores the `dark`
+    // flag on purpose — brand color should read the same in light/dark mode.
+    bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      backgroundColor: Colors.transparent,
+      selectedItemColor: Colors.white,
+      unselectedItemColor: Colors.white60,
       type: BottomNavigationBarType.fixed,
-      elevation: modern ? 8 : null,
+      elevation: 0,
     ),
     // Only consumed where a screen opts into the Material 3 NavigationBar
     // widget instead of the classic BottomNavigationBar (currently just the
@@ -179,22 +187,28 @@ ThemeData buildAppTheme({bool modern = false, bool dark = false}) {
     // a much more recognizable "modern" cue than a themed classic bar.
     navigationBarTheme: modern
         ? NavigationBarThemeData(
-            backgroundColor: dark ? _darkSurface : Colors.white,
-            elevation: 8,
-            indicatorColor: dark ? AppColors.primary.withValues(alpha: 0.35) : AppColors.primaryLight,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            indicatorColor: Colors.white.withValues(alpha: 0.18),
             indicatorShape: const StadiumBorder(),
             labelTextStyle: WidgetStateProperty.resolveWith((states) {
               final selected = states.contains(WidgetState.selected);
-              return TextStyle(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
-                color: selected ? (dark ? Colors.white : AppColors.primaryDark) : AppColors.textFaint,
-              );
+              return TextStyle(fontSize: 11, fontWeight: selected ? FontWeight.w900 : FontWeight.w700, color: selected ? Colors.white : Colors.white60);
             }),
           )
         : null,
   );
 }
+
+/// The gradient every bottom tab bar is painted with — same colors/
+/// direction as BrandedHeader's top ribbon, just applied to the Container
+/// each shell wraps its NavigationBar/BottomNavigationBar in (ThemeData has
+/// no gradient-background slot for those widgets).
+const kBottomNavGradient = LinearGradient(
+  colors: [AppColors.primary, AppColors.primaryDark],
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+);
 
 /// Screens across this app mostly paint their own cards/borders with
 /// hardcoded `Colors.white`/hex literals instead of reading Theme.of —

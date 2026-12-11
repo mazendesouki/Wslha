@@ -136,20 +136,33 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
     }
     return Scaffold(
       body: IndexedStack(index: _index, children: _tabs),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
-        onTap: _goToTab,
-        type: BottomNavigationBarType.fixed,
-        items: [
-          BottomNavigationBarItem(icon: const Text('🚗', style: TextStyle(fontSize: 20)), label: context.tr('nav_home')),
-          BottomNavigationBarItem(icon: const Text('💳', style: TextStyle(fontSize: 20)), label: context.tr('nav_wallet')),
-          BottomNavigationBarItem(icon: const Text('👤', style: TextStyle(fontSize: 20)), label: context.tr('nav_account')),
-          BottomNavigationBarItem(icon: const Text('📦', style: TextStyle(fontSize: 20)), label: context.tr('nav_orders')),
-          BottomNavigationBarItem(
-            icon: const Text('⚙️', style: TextStyle(fontSize: 20)),
-            label: context.tr('nav_settings'),
+      // Wrapped in the same brand gradient as BrandedHeader's top ribbon
+      // (core/theme.dart's kBottomNavGradient), rounded on the top corners
+      // so it reads as the bottom half of the same bracket the header forms
+      // at the top — matches home_shell.dart's customer-app bottom bar.
+      bottomNavigationBar: ClipRRect(
+        borderRadius: const BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: kBottomNavGradient,
+            boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, -2))],
           ),
-        ],
+          child: BottomNavigationBar(
+            currentIndex: _index,
+            onTap: _goToTab,
+            type: BottomNavigationBarType.fixed,
+            items: [
+              BottomNavigationBarItem(icon: const Text('🚗', style: TextStyle(fontSize: 20)), label: context.tr('nav_home')),
+              BottomNavigationBarItem(icon: const Text('💳', style: TextStyle(fontSize: 20)), label: context.tr('nav_wallet')),
+              BottomNavigationBarItem(icon: const Text('👤', style: TextStyle(fontSize: 20)), label: context.tr('nav_account')),
+              BottomNavigationBarItem(icon: const Text('📦', style: TextStyle(fontSize: 20)), label: context.tr('nav_orders')),
+              BottomNavigationBarItem(
+                icon: const Text('⚙️', style: TextStyle(fontSize: 20)),
+                label: context.tr('nav_settings'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
