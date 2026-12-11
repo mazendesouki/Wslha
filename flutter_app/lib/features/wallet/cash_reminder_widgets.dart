@@ -49,6 +49,12 @@ class CashHistoryTile extends StatelessWidget {
     final settledAt = DateTime.tryParse(entry['settled_at'] as String? ?? '')?.toLocal();
     final claimedAt = DateTime.tryParse(entry['payment_claimed_at'] as String? ?? '')?.toLocal();
     final awaitingReview = !settled && claimedAt != null;
+    // db/security-259 — admin can now record a partial payment instead
+    // of only all-or-nothing; a reminder can be "due" with some already
+    // paid (not awaiting review — the admin already reviewed it, that's
+    // what recorded the partial payment).
+    final paidAmount = (entry['paid_amount'] as num?)?.toDouble() ?? 0;
+    final partiallyPaid = !settled && !awaitingReview && paidAmount > 0;
     // db/security-248 — a driver's cancellation fines must show as their
     // own category, never read as if they were cash commission owed (the
     // money's already been deducted from the wallet by the time this row
@@ -75,15 +81,18 @@ class CashHistoryTile extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: (settled ? AppColors.success : (awaitingReview ? const Color(0xFFB45309) : AppColors.error)).withValues(alpha: 0.12),
+                        color: (settled
+                                ? AppColors.success
+                                : (awaitingReview || partiallyPaid ? const Color(0xFFB45309) : AppColors.error))
+                            .withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        settled ? 'مسدد' : (awaitingReview ? 'بانتظار المراجعة' : 'مستحق'),
+                        settled ? 'مسدد' : (awaitingReview ? 'بانتظار المراجعة' : (partiallyPaid ? 'مسدد جزئيًا' : 'مستحق')),
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w900,
-                          color: settled ? AppColors.success : (awaitingReview ? const Color(0xFFB45309) : AppColors.error),
+                          color: settled ? AppColors.success : (awaitingReview || partiallyPaid ? const Color(0xFFB45309) : AppColors.error),
                         ),
                       ),
                     ),
@@ -112,6 +121,11 @@ class CashHistoryTile extends StatelessWidget {
                           : (dueAt != null ? 'موعد السداد: ${fmt(dueAt)}' : (createdAt != null ? 'بتاريخ ${fmt(createdAt)}' : '')),
                   style: const TextStyle(fontSize: 11, color: AppColors.textFaint),
                 ),
+                if (partiallyPaid)
+                  Text(
+                    'دُفع ${paidAmount.toStringAsFixed(0)} من ${amount.toStringAsFixed(0)} ج.م — المتبقي ${(amount - paidAmount).toStringAsFixed(0)} ج.م',
+                    style: const TextStyle(fontSize: 11, color: Color(0xFFB45309), fontWeight: FontWeight.w700),
+                  ),
                 if (note != null && note.isNotEmpty) Text(note, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
               ],
             ),
@@ -138,6 +152,11 @@ class CashReminderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final amount = (reminder['amount'] as num?)?.toDouble() ?? 0;
+    // db/security-259 — once a partial payment's been recorded, what's
+    // actually owed (and what the pay-now sheet should ask for) is the
+    // remainder, not the original total.
+    final paidAmount = (reminder['paid_amount'] as num?)?.toDouble() ?? 0;
+    final remaining = amount - paidAmount;
     final note = (reminder['note'] as String?)?.trim();
     final dueAt = DateTime.tryParse(reminder['due_at'] as String? ?? '')?.toLocal();
     final daysLeft = dueAt == null ? null : dueAt.difference(DateTime.now()).inDays;
@@ -175,7 +194,12 @@ class CashReminderCard extends StatelessWidget {
               children: [
                 Text(context.tr('wallet_reminder_title'), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: accent)),
                 const SizedBox(height: 2),
-                Text('${amount.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                Text('${remaining.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                if (paidAmount > 0)
+                  Text(
+                    'من إجمالي ${amount.toStringAsFixed(0)} ج.م — دُفع ${paidAmount.toStringAsFixed(0)} ج.م',
+                    style: TextStyle(fontSize: 10.5, color: accent, fontWeight: FontWeight.w700),
+                  ),
                 if (dueLabel.isNotEmpty) Text(dueLabel, style: TextStyle(fontSize: 11, color: accent, fontWeight: FontWeight.w700)),
                 if (note != null && note.isNotEmpty) Text(note, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
               ],
@@ -263,7 +287,12 @@ class _PayNowSheetBodyState extends State<_PayNowSheetBody> {
 
   @override
   Widget build(BuildContext context) {
+    // db/security-259 — once a partial payment's been recorded, the
+    // amount still owed (and shown here) is the remainder, not the
+    // original total.
     final amount = (widget.reminder['amount'] as num?)?.toDouble() ?? 0;
+    final paidAmount = (widget.reminder['paid_amount'] as num?)?.toDouble() ?? 0;
+    final remaining = amount - paidAmount;
     return SafeArea(
       top: false,
       child: Padding(
@@ -275,7 +304,7 @@ class _PayNowSheetBodyState extends State<_PayNowSheetBody> {
             Text(context.tr('wallet_pay_now_title'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
             const SizedBox(height: 4),
             Text(
-              '${context.tr('wallet_pay_now_amount_prefix')} ${amount.toStringAsFixed(0)} ج.م',
+              '${context.tr('wallet_pay_now_amount_prefix')} ${remaining.toStringAsFixed(0)} ج.م',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.error),
             ),
             const SizedBox(height: 14),

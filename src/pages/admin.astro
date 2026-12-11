@@ -3810,9 +3810,9 @@ async function openCashRemindersModal() {
                 <td>${categoryBadge}</td>
                 <td style="font-weight:800">${r.amount} ج.م</td>
                 <td style="font-size:.8rem;color:#64748B">${escapeHtml(r.note) || '—'}${awaitingReview && r.payment_claim_note ? `<br><span style="color:#B45309">السائق: ${escapeHtml(r.payment_claim_note)}</span>` : ''}</td>
-                <td style="font-size:.78rem">${fmtDate(r.due_at)}</td>
+                <td style="font-size:.78rem">${fmtDate(r.due_at)}${!r.settled && r.paid_amount > 0 ? `<br><span style="color:#16A34A;font-weight:700">دُفع ${r.paid_amount} من ${r.amount}</span>` : ''}</td>
                 <td>${statusBadge}</td>
-                <td>${r.settled ? '' : `<button class="btn btn--outline btn--sm" onclick="settleCashReminder('${r.id}')">✅ تم السداد</button>`}</td>
+                <td>${r.settled ? '' : `<button class="btn btn--outline btn--sm" onclick="openRecordPaymentModal('${r.id}', ${r.amount}, ${r.paid_amount || 0})">💳 تسجيل دفعة</button>`}</td>
               </tr>
             `;
             }).join('')}
@@ -3824,18 +3824,74 @@ async function openCashRemindersModal() {
   document.body.appendChild(bg);
 }
 
-async function settleCashReminder(id) {
-  if (!(await showConfirmGate('تأكيد إن السائق سدّد المبلغ ده بالكامل؟'))) return;
+// Replaces the old all-or-nothing settleCashReminder: admin can now
+// record a partial payment (not just confirm the full amount), note the
+// remaining balance, and optionally reschedule when the rest is due —
+// requested after the binary "تأكيد/إلغاء" dialog gave no way to handle
+// a driver who only paid part of what's owed. Full payment (the common
+// case) still works in one step: the amount field defaults to the full
+// remaining balance, so confirming as-is settles it exactly like before.
+function openRecordPaymentModal(id, amount, paidAmount) {
+  const remaining = amount - paidAmount;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `
+    <div class="modal" style="max-width:420px">
+      <div class="modal__head"><span class="modal__title">💳 تسجيل دفعة</span>
+        <button class="modal__close" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+      <div class="modal__body">
+        <p style="font-size:.85rem;color:#64748B;margin-bottom:1rem">
+          الإجمالي <b>${amount} ج.م</b>${paidAmount > 0 ? ` — مدفوع سابقًا <b>${paidAmount} ج.م</b> — المتبقي <b>${remaining} ج.م</b>` : ''}
+        </p>
+        <label style="font-size:.78rem;color:#64748B;display:block;margin-bottom:.3rem">المبلغ المدفوع الآن (ج.م)</label>
+        <input class="search-input" id="rp-amount" type="number" min="0.01" max="${remaining}" step="1" value="${remaining}" style="margin-bottom:.85rem"/>
+        <label style="font-size:.78rem;color:#64748B;display:block;margin-bottom:.3rem">موعد سداد جديد للمتبقي (لو الدفعة جزئية — اختياري)</label>
+        <input class="search-input" id="rp-due" type="date" style="margin-bottom:.85rem"/>
+        <label style="font-size:.78rem;color:#64748B;display:block;margin-bottom:.3rem">ملاحظة (اختياري)</label>
+        <textarea class="search-input" id="rp-note" rows="2" style="margin-bottom:.85rem;resize:vertical"></textarea>
+        <button class="btn btn--primary" id="rp-submit-btn" onclick="recordCashReminderPayment('${id}', ${remaining})" style="width:100%">✅ تسجيل الدفعة</button>
+        <div id="rp-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
+      </div>
+    </div>`;
+  document.body.appendChild(bg);
+}
+
+async function recordCashReminderPayment(id, maxRemaining) {
+  const btn = document.getElementById('rp-submit-btn');
+  const msg = document.getElementById('rp-msg');
+  const amountPaid = Number(document.getElementById('rp-amount').value);
+  if (!Number.isFinite(amountPaid) || amountPaid <= 0) { showToast('❌ مبلغ غير صالح', '#DC2626'); return; }
+  if (amountPaid > maxRemaining) { showToast(`❌ المبلغ أكبر من المتبقي (${maxRemaining} ج.م)`, '#DC2626'); return; }
+  const dueVal = document.getElementById('rp-due').value;
+  const note = document.getElementById('rp-note').value.trim();
   const pass = await getAdminPass();
   if (!pass) return;
-  const ok = await sbRpc('admin_settle_cash_reminder', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_reminder_id: id });
-  if (ok) {
-    showToast('✅ اتسجّل السداد', '#16A34A');
+  btn.disabled = true; btn.textContent = 'جاري التسجيل...';
+  try {
+    const result = await sbRpcJson('admin_record_cash_reminder_payment', {
+      p_admin_phone: ADMIN.phone, p_admin_password: pass, p_reminder_id: id,
+      p_amount_paid: amountPaid,
+      p_new_due_at: dueVal ? new Date(dueVal + 'T23:59:59').toISOString() : null,
+      p_note: note || null,
+    });
+    if (!result || result.ok !== true) {
+      if (result && result.error === 'invalid_credentials') clearAdminPass();
+      const errMsg = result && result.error === 'amount_exceeds_due'
+        ? `المبلغ أكبر من المتبقي (${result.remaining} ج.م)`
+        : (result && result.error) || 'فشل تسجيل الدفعة';
+      msg.textContent = `❌ ${errMsg}`;
+      msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
+      btn.disabled = false; btn.textContent = '✅ تسجيل الدفعة';
+      return;
+    }
+    showToast(result.settled ? '✅ اتسجّل السداد بالكامل' : `✅ اتسجّلت الدفعة — متبقي ${result.remaining} ج.م`, '#16A34A');
     document.querySelectorAll('.modal-bg').forEach(m => m.remove());
     openCashRemindersModal();
-  } else {
+  } catch (e) {
     clearAdminPass();
-    showToast('❌ فشل تسجيل السداد', '#DC2626');
+    msg.textContent = '❌ حدث خطأ، حاول مرة أخرى';
+    msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
+    btn.disabled = false; btn.textContent = '✅ تسجيل الدفعة';
   }
 }
 // طريقة منفصلة عن changeUserPhone — دي لتغيير رقم المشرف نفسه (اللي داخل
