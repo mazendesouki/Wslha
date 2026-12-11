@@ -40,6 +40,7 @@ dependencies:
 
   supabase_flutter: ^2.8.0
   shared_preferences: ^2.3.3
+  uuid: ^4.6.0
   http: ^1.2.2
   google_fonts: ^6.2.1
   intl: ^0.20.2

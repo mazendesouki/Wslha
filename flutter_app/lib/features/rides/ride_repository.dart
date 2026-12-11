@@ -1,10 +1,23 @@
+import 'dart:async';
 import 'package:flutter/material.dart' show TimeOfDay;
+import 'package:uuid/uuid.dart';
 import '../../core/api_session.dart';
+import '../../core/error_messages.dart';
 import '../../core/phone_utils.dart';
 import '../../core/supabase_client.dart';
 import 'vehicle_catalog.dart';
 
 const _kRideTerminalStatuses = {'completed', 'cancelled'};
+
+/// Emitted by [RideRepository.watchRide]. `stale` means this is a repeat of
+/// the last successfully-fetched [rows] because recent polls have been
+/// failing (likely a dropped/flaky connection) — the UI should show a
+/// reconnecting indicator instead of treating this as a fresh update.
+class RideUpdate {
+  final List<Map<String, dynamic>> rows;
+  final bool stale;
+  const RideUpdate(this.rows, {this.stale = false});
+}
 
 /// Same `rides` table the web app writes to (rides.astro's sbCreateRide()) —
 /// only the core columns needed for a working booking (vehicle-model
@@ -176,31 +189,36 @@ class RideRepository {
     String? vehicleModel,
     int? vehicleYear,
   }) async {
-    final row = await sb.from('rides').insert({
-      'customer_phone': customerPhone,
-      'customer_name': customerName,
-      'from_area': fromArea,
-      'from_lat': fromLat,
-      'from_lng': fromLng,
-      'to_area': toArea,
-      'to_lat': toLat,
-      'to_lng': toLng,
-      'distance_km': distanceKm,
-      'fare': fare,
-      'eta_minutes': etaMinutes,
-      'passengers': passengers,
-      'payment': payment,
-      'status': scheduledAt != null ? 'scheduled' : 'pending',
-      'ride_type': rideType,
-      'is_negotiable': isNegotiable,
-      if (stops != null && stops.isNotEmpty) 'stops': stops,
-      if (qualityTier != null && qualityTier != 'regular') 'airport_quality_tier': qualityTier,
-      if (couponCode != null) 'coupon_code': couponCode,
-      if (scheduledAt != null) 'scheduled_at': scheduledAt.toUtc().toIso8601String(),
-      if (vehicleModel != null) 'vehicle_model': vehicleModel,
-      if (vehicleYear != null) 'vehicle_year': vehicleYear,
-    }).select().single();
-    return row;
+    // Safe to retry on a connectivity error (db/security-254): the RPC is
+    // idempotent on clientRequestId, generated once here before the retry
+    // wrapper so a retry resends the same id and returns the original row
+    // instead of ever inserting a second, real duplicate ride.
+    final clientRequestId = const Uuid().v4();
+    final row = await withConnectivityRetry(() => sb.rpc('create_ride_idempotent', params: {
+          'p_client_request_id': clientRequestId,
+          'p_customer_phone': customerPhone,
+          'p_customer_name': customerName,
+          'p_from_area': fromArea,
+          'p_from_lat': fromLat,
+          'p_from_lng': fromLng,
+          'p_to_area': toArea,
+          'p_to_lat': toLat,
+          'p_to_lng': toLng,
+          'p_distance_km': distanceKm,
+          'p_fare': fare,
+          'p_eta_minutes': etaMinutes,
+          'p_passengers': passengers,
+          'p_payment': payment,
+          'p_ride_type': rideType,
+          'p_is_negotiable': isNegotiable,
+          if (stops != null && stops.isNotEmpty) 'p_stops': stops,
+          if (qualityTier != null && qualityTier != 'regular') 'p_quality_tier': qualityTier,
+          if (couponCode != null) 'p_coupon_code': couponCode,
+          if (scheduledAt != null) 'p_scheduled_at': scheduledAt.toUtc().toIso8601String(),
+          if (vehicleModel != null) 'p_vehicle_model': vehicleModel,
+          if (vehicleYear != null) 'p_vehicle_year': vehicleYear,
+        }));
+    return (row as Map).cast<String, dynamic>();
   }
 
   /// Upcoming scheduled rides this customer hasn't cancelled yet — shown on
@@ -349,14 +367,42 @@ class RideRepository {
   /// — rides lost its open SELECT grant, so a raw .stream() subscription
   /// no longer works; short-interval polling via get_ride_by_id instead,
   /// same pattern as MerchantRepository.watchOrders.
-  Stream<List<Map<String, dynamic>>> watchRide(String rideId) async* {
-    while (true) {
+  ///
+  /// Every poll failure (dropped/flaky connection) used to be swallowed
+  /// silently, so ride_tracking_screen.dart kept showing the last known
+  /// status with zero indication a customer could be looking at stale
+  /// data for minutes. After 2 consecutive failures (~8s+ with no fresh
+  /// read) this re-emits the same last-known rows tagged `stale: true`
+  /// instead, so the screen can show a "reconnecting" indicator; the next
+  /// successful poll clears it the same way any other update does.
+  Stream<RideUpdate> watchRide(String rideId) {
+    late StreamController<RideUpdate> controller;
+    Timer? timer;
+    List<Map<String, dynamic>> lastRows = const [];
+    var consecutiveFailures = 0;
+
+    Future<void> poll() async {
       try {
         final rows = await sb.rpc('get_ride_by_id', params: {'p_ride_id': rideId});
-        yield List<Map<String, dynamic>>.from(rows as List);
-      } catch (_) {}
-      await Future.delayed(const Duration(seconds: 4));
+        lastRows = List<Map<String, dynamic>>.from(rows as List);
+        consecutiveFailures = 0;
+        if (!controller.isClosed) controller.add(RideUpdate(lastRows));
+      } catch (_) {
+        consecutiveFailures++;
+        if (consecutiveFailures >= 2 && !controller.isClosed) {
+          controller.add(RideUpdate(lastRows, stale: true));
+        }
+      }
     }
+
+    controller = StreamController<RideUpdate>(
+      onListen: () {
+        poll();
+        timer = Timer.periodic(const Duration(seconds: 4), (_) => poll());
+      },
+      onCancel: () => timer?.cancel(),
+    );
+    return controller.stream;
   }
 
   /// Same table track.astro's live map polls/subscribes to — the driver

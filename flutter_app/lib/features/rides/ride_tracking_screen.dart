@@ -246,13 +246,14 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      body: StreamBuilder<List<Map<String, dynamic>>>(
+      body: StreamBuilder<RideUpdate>(
         stream: _rideRepo.watchRide(widget.rideId),
         builder: (context, snapshot) {
-          if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          if (!snapshot.hasData || snapshot.data!.rows.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
-          final ride = snapshot.data!.first;
+          final isStale = snapshot.data!.stale;
+          final ride = snapshot.data!.rows.first;
           final status = ride['status'] as String? ?? 'pending';
           final isCancelled = status == 'cancelled';
           final driverName = ride['driver_name'] as String?;
@@ -341,6 +342,26 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                     ),
                 ],
               ),
+              if (isStale)
+                SliverToBoxAdapter(
+                  child: Container(
+                    width: double.infinity,
+                    color: AppColors.textFaint.withValues(alpha: 0.15),
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(context.tr('ride_tracking_reconnecting'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

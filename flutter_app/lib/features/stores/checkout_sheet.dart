@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:uuid/uuid.dart';
+import '../../core/error_messages.dart';
 import '../../core/i18n.dart';
 import '../../core/phone_utils.dart';
 import '../../core/service_controls.dart';
@@ -159,10 +161,11 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       return;
     }
 
-    // Same duplicate-request guard as rides_screen.dart's _submit() — this
-    // insert has no idempotency key beyond its own id either, so a
-    // connectivity drop that makes an actually-successful order look like
-    // it failed could otherwise lead to a genuine duplicate on resubmit.
+    // Same duplicate-request guard as rides_screen.dart's _submit(). The
+    // insert itself is now idempotent (db/security-254, see below) and
+    // safe to auto-retry on a dropped connection; this check is the
+    // separate, remaining case of a customer manually resubmitting well
+    // after any retry window to find an earlier order still active.
     final existingOrder = await _ordersRepo.findActiveOrder(normalizeEgyptianPhone(phone));
     if (existingOrder != null) {
       if (!mounted) return;
@@ -180,46 +183,42 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       final normPhone = normalizeEgyptianPhone(phone);
       final itemsSummary = _cart.lines.map((l) => '${l.qty}× ${l.product.name}').join('، ');
 
-      // Deliberately NOT wrapped in withConnectivityRetry: 'orders' has no
-      // unique constraint beyond its server-generated id (confirmed live —
-      // only orders_pkey on id), so if the insert actually reached and
-      // committed on the server but the success response itself was lost
-      // to the same connection drop, a blind retry here would silently
-      // create a second, real duplicate order — unlike the idempotent
-      // upsert_driver_location / status-gated merchant_accept_order calls
-      // this mechanism is otherwise used for. A manual resubmit (the
-      // existing behavior) at least keeps the retry decision visible to
-      // the customer instead of risking an invisible double order.
-      await sb.from('orders').insert({
-        'code': code,
-        'store_id': _cart.storeId,
-        'store_name': _cart.storeName,
-        'store_lat': _cart.storeLat,
-        'store_lng': _cart.storeLng,
-        'customer_name': name,
-        'customer_phone': normPhone,
-        'area': area,
-        'address': address,
-        'items': _cart.lines.map((l) => {
-              'id': l.product.id,
-              'qty': l.qty,
-              'name': l.product.name,
-              'emoji': l.product.emoji,
-              'price': l.product.price,
-            }).toList(),
-        'items_summary': itemsSummary,
-        'subtotal': _cart.subtotal,
-        'delivery_fee': _cart.deliveryFee,
-        'total': _cart.total,
-        'payment': _payment,
-        'status': 'pending',
-        // Snapshotted (db/security-232) so order history stays accurate
-        // even if the merchant changes their number later.
-        if (_payment == 'محفظة' && _selectedWalletProvider != null) ...{
-          'payment_wallet_provider': _selectedWalletProvider,
-          'payment_wallet_number': _walletNumbers?[_selectedWalletProvider],
-        },
-      });
+      // Safe to retry on a connectivity error (db/security-254): the RPC is
+      // idempotent on clientRequestId, generated once here before the
+      // retry wrapper so a retry resends the same id and returns the
+      // original row instead of ever inserting a second, real duplicate
+      // order.
+      final clientRequestId = const Uuid().v4();
+      await withConnectivityRetry(() => sb.rpc('create_order_idempotent', params: {
+            'p_client_request_id': clientRequestId,
+            'p_code': code,
+            'p_store_id': _cart.storeId,
+            'p_store_name': _cart.storeName,
+            'p_store_lat': _cart.storeLat,
+            'p_store_lng': _cart.storeLng,
+            'p_customer_name': name,
+            'p_customer_phone': normPhone,
+            'p_area': area,
+            'p_address': address,
+            'p_items': _cart.lines.map((l) => {
+                  'id': l.product.id,
+                  'qty': l.qty,
+                  'name': l.product.name,
+                  'emoji': l.product.emoji,
+                  'price': l.product.price,
+                }).toList(),
+            'p_items_summary': itemsSummary,
+            'p_subtotal': _cart.subtotal,
+            'p_delivery_fee': _cart.deliveryFee,
+            'p_total': _cart.total,
+            'p_payment': _payment,
+            // Snapshotted (db/security-232) so order history stays accurate
+            // even if the merchant changes their number later.
+            if (_payment == 'محفظة' && _selectedWalletProvider != null) ...{
+              'p_payment_wallet_provider': _selectedWalletProvider,
+              'p_payment_wallet_number': _walletNumbers?[_selectedWalletProvider],
+            },
+          }));
 
       _cart.clear();
       if (!mounted) return;

@@ -94,6 +94,7 @@ const Map<String, Map<String, String>> batchCStrings = {
   'ride_tracking_title_driver': {'ar': 'تفاصيل الرحلة', 'en': 'Ride details'},
   'ride_tracking_title_customer': {'ar': 'تتبّع الرحلة', 'en': 'Track ride'},
   'ride_tracking_chat_tooltip': {'ar': 'محادثة', 'en': 'Chat'},
+  'ride_tracking_reconnecting': {'ar': 'جارٍ إعادة الاتصال… آخر تحديث معروض', 'en': 'Reconnecting… showing last known update'},
   'ride_tracking_default_customer_name': {'ar': 'العميل', 'en': 'Customer'},
   'ride_tracking_default_driver_name': {'ar': 'السائق', 'en': 'Driver'},
   'ride_tracking_cancelled_title': {'ar': 'الرحلة ملغاة', 'en': 'Ride cancelled'},

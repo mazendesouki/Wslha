@@ -445,16 +445,16 @@ class _RidesScreenState extends State<RidesScreen> {
       return;
     }
 
-    // Guard against creating a duplicate ride: createRide() is deliberately
-    // never auto-retried on a connectivity error (core/error_messages.dart's
-    // withConnectivityRetry doc comment — 'rides' has no idempotency key
-    // beyond its own generated id, so a blind retry risks a silent
-    // duplicate if the original request actually succeeded server-side but
-    // its response was what got lost). That means a customer who saw a
-    // failure after a connection drop and simply taps submit again could
-    // otherwise end up with two real rides. findActiveRide() already
-    // exists for app-resume; reused here as the user-facing check before
-    // that can happen, with the choice always left to the customer.
+    // Guard against creating a duplicate ride: createRide() now goes
+    // through create_ride_idempotent (db/security-254), which is safe to
+    // auto-retry once on a dropped connection — a retry resends the same
+    // client-generated request id and gets the original row back instead
+    // of inserting a second one. This check is the remaining, separate
+    // case: the customer manually leaving and coming back (or tapping
+    // submit again well after any retry window) to find an earlier ride
+    // still active. findActiveRide() already exists for app-resume; reused
+    // here as the user-facing check before that can happen, with the
+    // choice always left to the customer.
     final existingRide = await _rideRepo.findActiveRide(_session!.phone, asDriver: false);
     if (existingRide != null) {
       if (!mounted) return;
