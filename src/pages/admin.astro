@@ -3793,14 +3793,25 @@ async function openCashRemindersModal() {
               const categoryBadge = isCancellationFine
                 ? '<span class="badge" style="background:#F3F4F6;color:#6B7280">رسوم إلغاء</span>'
                 : '<span class="badge" style="background:#EFF6FF;color:#1D4ED8">عمولة كاش</span>';
+              // db/security-258 — the driver's "pay now" sheet now records
+              // an actual claim (payment_claimed_at) instead of vanishing
+              // with no trace once they leave the sheet; surface it here so
+              // "needs review" rows are visibly distinct from ones nobody's
+              // touched yet, not just a flat "مستحق" for both.
+              const awaitingReview = !r.settled && r.payment_claimed_at;
+              const statusBadge = r.settled
+                ? '<span class="badge badge--green">تم السداد</span>'
+                : awaitingReview
+                    ? `<span class="badge" style="background:#FFFBEB;color:#B45309" title="${escapeHtml(fmtDate(r.payment_claimed_at))}">⏳ السائق أكّد الدفع</span>`
+                    : '<span class="badge badge--orange">مستحق</span>';
               return `
               <tr>
                 <td>${escapeHtml(r.driver_name) || '—'}<br><span class="num" style="font-size:.75rem;color:#94A3B8">${escapeHtml(r.driver_phone)}</span></td>
                 <td>${categoryBadge}</td>
                 <td style="font-weight:800">${r.amount} ج.م</td>
-                <td style="font-size:.8rem;color:#64748B">${escapeHtml(r.note) || '—'}</td>
+                <td style="font-size:.8rem;color:#64748B">${escapeHtml(r.note) || '—'}${awaitingReview && r.payment_claim_note ? `<br><span style="color:#B45309">السائق: ${escapeHtml(r.payment_claim_note)}</span>` : ''}</td>
                 <td style="font-size:.78rem">${fmtDate(r.due_at)}</td>
-                <td>${r.settled ? '<span class="badge badge--green">تم السداد</span>' : '<span class="badge badge--orange">مستحق</span>'}</td>
+                <td>${statusBadge}</td>
                 <td>${r.settled ? '' : `<button class="btn btn--outline btn--sm" onclick="settleCashReminder('${r.id}')">✅ تم السداد</button>`}</td>
               </tr>
             `;

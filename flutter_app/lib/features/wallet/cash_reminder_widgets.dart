@@ -47,6 +47,8 @@ class CashHistoryTile extends StatelessWidget {
     final createdAt = DateTime.tryParse(entry['created_at'] as String? ?? '')?.toLocal();
     final dueAt = DateTime.tryParse(entry['due_at'] as String? ?? '')?.toLocal();
     final settledAt = DateTime.tryParse(entry['settled_at'] as String? ?? '')?.toLocal();
+    final claimedAt = DateTime.tryParse(entry['payment_claimed_at'] as String? ?? '')?.toLocal();
+    final awaitingReview = !settled && claimedAt != null;
     // db/security-248 — a driver's cancellation fines must show as their
     // own category, never read as if they were cash commission owed (the
     // money's already been deducted from the wallet by the time this row
@@ -73,12 +75,16 @@ class CashHistoryTile extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: (settled ? AppColors.success : AppColors.error).withValues(alpha: 0.12),
+                        color: (settled ? AppColors.success : (awaitingReview ? const Color(0xFFB45309) : AppColors.error)).withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        settled ? 'مسدد' : 'مستحق',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: settled ? AppColors.success : AppColors.error),
+                        settled ? 'مسدد' : (awaitingReview ? 'بانتظار المراجعة' : 'مستحق'),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          color: settled ? AppColors.success : (awaitingReview ? const Color(0xFFB45309) : AppColors.error),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -101,14 +107,16 @@ class CashHistoryTile extends StatelessWidget {
                 Text(
                   settled && settledAt != null
                       ? 'تم السداد في ${fmt(settledAt)}'
-                      : (dueAt != null ? 'موعد السداد: ${fmt(dueAt)}' : (createdAt != null ? 'بتاريخ ${fmt(createdAt)}' : '')),
+                      : awaitingReview
+                          ? 'بلّغت إنك سددت في ${fmt(claimedAt)} — في انتظار تأكيد الإدارة'
+                          : (dueAt != null ? 'موعد السداد: ${fmt(dueAt)}' : (createdAt != null ? 'بتاريخ ${fmt(createdAt)}' : '')),
                   style: const TextStyle(fontSize: 11, color: AppColors.textFaint),
                 ),
                 if (note != null && note.isNotEmpty) Text(note, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
               ],
             ),
           ),
-          if (onPayNow != null)
+          if (onPayNow != null && !awaitingReview)
             ElevatedButton(
               onPressed: onPayNow,
               child: Text(context.tr('wallet_reminder_pay_now')),
@@ -133,15 +141,19 @@ class CashReminderCard extends StatelessWidget {
     final note = (reminder['note'] as String?)?.trim();
     final dueAt = DateTime.tryParse(reminder['due_at'] as String? ?? '')?.toLocal();
     final daysLeft = dueAt == null ? null : dueAt.difference(DateTime.now()).inDays;
+    final claimedAt = DateTime.tryParse(reminder['payment_claimed_at'] as String? ?? '')?.toLocal();
+    final awaitingReview = claimedAt != null;
 
     final bool overdue = daysLeft != null && daysLeft < 0;
     final bool soon = daysLeft != null && daysLeft >= 0 && daysLeft <= 2;
-    final Color accent = overdue ? AppColors.error : (soon ? const Color(0xFFB45309) : AppColors.primaryDark);
-    final Color bg = overdue ? const Color(0xFFFEF2F2) : (soon ? const Color(0xFFFFFBEB) : const Color(0xFFEFF6FF));
-    final Color border = overdue ? const Color(0xFFFECACA) : (soon ? const Color(0xFFFDE68A) : const Color(0xFFBFDBFE));
+    final Color accent = awaitingReview ? const Color(0xFFB45309) : (overdue ? AppColors.error : (soon ? const Color(0xFFB45309) : AppColors.primaryDark));
+    final Color bg = awaitingReview ? const Color(0xFFFFFBEB) : (overdue ? const Color(0xFFFEF2F2) : (soon ? const Color(0xFFFFFBEB) : const Color(0xFFEFF6FF)));
+    final Color border = awaitingReview ? const Color(0xFFFDE68A) : (overdue ? const Color(0xFFFECACA) : (soon ? const Color(0xFFFDE68A) : const Color(0xFFBFDBFE)));
 
     String dueLabel;
-    if (dueAt == null) {
+    if (awaitingReview) {
+      dueLabel = 'بلّغت إنك سددت — في انتظار تأكيد الإدارة';
+    } else if (dueAt == null) {
       dueLabel = '';
     } else if (overdue) {
       dueLabel = '${context.tr('wallet_reminder_overdue_prefix')} ${daysLeft!.abs()} ${context.tr('wallet_reminder_days_unit')}';
@@ -169,11 +181,12 @@ class CashReminderCard extends StatelessWidget {
               ],
             ),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: accent),
-            onPressed: onPayNow,
-            child: Text(context.tr('wallet_reminder_pay_now')),
-          ),
+          if (!awaitingReview)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: accent),
+              onPressed: onPayNow,
+              child: Text(context.tr('wallet_reminder_pay_now')),
+            ),
         ],
       ),
     );
@@ -181,25 +194,77 @@ class CashReminderCard extends StatelessWidget {
 }
 
 /// Shows the company's admin-configured collection numbers (db/security-
-/// 236) so the driver knows where to send this specific amount.
-/// Settlement itself stays admin-confirmed once the payment is actually
-/// seen (admin_settle_cash_reminder) — this is purely "where do I pay",
-/// the same manual-transfer pattern already used for merchant/driver
-/// wallet numbers.
-Future<void> showPayNowSheet(BuildContext context, WalletRepository walletRepo, Map<String, dynamic> reminder) async {
+/// 236) so the driver knows where to send this specific amount, PLUS
+/// (db/security-258) an actual "I've sent it" confirmation button — this
+/// used to be where the flow ended, with nothing recorded and nothing
+/// for an admin to ever see (reported live as "no confirmation appeared
+/// for review"). Settlement itself still requires an admin to confirm
+/// the money really arrived (admin_settle_cash_reminder); this only
+/// raises that for review instead of leaving it entirely undiscoverable.
+///
+/// Returns true if a claim was successfully submitted (so the caller can
+/// refresh its list to show the new "awaiting review" state), false/null
+/// otherwise.
+Future<bool?> showPayNowSheet(BuildContext context, WalletRepository walletRepo, Map<String, dynamic> reminder, String driverPhone) async {
   Map<String, String> numbers;
   try {
     numbers = await walletRepo.getCompanyPaymentNumbers();
   } catch (_) {
     numbers = {};
   }
-  if (!context.mounted) return;
-  final amount = (reminder['amount'] as num?)?.toDouble() ?? 0;
-  await showModalBottomSheet(
+  if (!context.mounted) return null;
+  return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (sheetContext) => SafeArea(
+    builder: (sheetContext) => _PayNowSheetBody(walletRepo: walletRepo, reminder: reminder, driverPhone: driverPhone, numbers: numbers),
+  );
+}
+
+class _PayNowSheetBody extends StatefulWidget {
+  final WalletRepository walletRepo;
+  final Map<String, dynamic> reminder;
+  final String driverPhone;
+  final Map<String, String> numbers;
+  const _PayNowSheetBody({required this.walletRepo, required this.reminder, required this.driverPhone, required this.numbers});
+
+  @override
+  State<_PayNowSheetBody> createState() => _PayNowSheetBodyState();
+}
+
+class _PayNowSheetBodyState extends State<_PayNowSheetBody> {
+  bool _submitting = false;
+  String? _error;
+
+  Future<void> _confirmPaid() async {
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    final id = widget.reminder['id'] as String?;
+    if (id == null) {
+      setState(() {
+        _submitting = false;
+        _error = context.tr('wallet_pay_now_confirm_error');
+      });
+      return;
+    }
+    final err = await widget.walletRepo.claimCashReminderPaid(widget.driverPhone, id);
+    if (!mounted) return;
+    if (err == null) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _submitting = false;
+      _error = context.tr('wallet_pay_now_confirm_error');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final amount = (widget.reminder['amount'] as num?)?.toDouble() ?? 0;
+    return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
@@ -214,10 +279,10 @@ Future<void> showPayNowSheet(BuildContext context, WalletRepository walletRepo, 
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.error),
             ),
             const SizedBox(height: 14),
-            if (numbers.isEmpty)
+            if (widget.numbers.isEmpty)
               Text(context.tr('wallet_pay_now_no_numbers'), style: const TextStyle(fontSize: 12, color: AppColors.textFaint))
             else
-              ...numbers.entries.map((e) => Container(
+              ...widget.numbers.entries.map((e) => Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(color: context.mutedSurface, borderRadius: BorderRadius.circular(12)),
@@ -239,7 +304,7 @@ Future<void> showPayNowSheet(BuildContext context, WalletRepository walletRepo, 
                           icon: const Icon(Icons.copy, size: 18),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: e.value));
-                            ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text(context.tr('checkout_wallet_number_copied')), duration: const Duration(seconds: 2)),
                             );
                           },
@@ -249,9 +314,21 @@ Future<void> showPayNowSheet(BuildContext context, WalletRepository walletRepo, 
                   )),
             const SizedBox(height: 6),
             Text(context.tr('wallet_pay_now_note'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+            const SizedBox(height: 16),
+            if (_error != null) ...[
+              Text(_error!, style: const TextStyle(fontSize: 12, color: AppColors.error, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+            ],
+            ElevatedButton(
+              onPressed: _submitting ? null : _confirmPaid,
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
+              child: _submitting
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text(context.tr('wallet_pay_now_confirm_button')),
+            ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }

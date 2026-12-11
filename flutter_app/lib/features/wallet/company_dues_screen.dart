@@ -68,7 +68,10 @@ class _CompanyDuesScreenState extends State<CompanyDuesScreen> {
                             const SizedBox(height: 8),
                             ..._active.map((r) => CashReminderCard(
                                   reminder: r,
-                                  onPayNow: () => showPayNowSheet(context, _walletRepo, r),
+                                  onPayNow: () async {
+                                    final claimed = await showPayNowSheet(context, _walletRepo, r, widget.phone);
+                                    if (claimed == true) _load();
+                                  },
                                 )),
                             const SizedBox(height: 16),
                           ],
@@ -82,7 +85,12 @@ class _CompanyDuesScreenState extends State<CompanyDuesScreen> {
                           else
                             ..._history.map((h) => CashHistoryTile(
                                   entry: h,
-                                  onPayNow: h['settled'] == true ? null : () => showPayNowSheet(context, _walletRepo, h),
+                                  onPayNow: h['settled'] == true
+                                      ? null
+                                      : () async {
+                                          final claimed = await showPayNowSheet(context, _walletRepo, h, widget.phone);
+                                          if (claimed == true) _load();
+                                        },
                                 )),
                         ],
                       ),

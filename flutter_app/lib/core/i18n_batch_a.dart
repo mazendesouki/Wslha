@@ -60,6 +60,8 @@ const Map<String, Map<String, String>> batchAStrings = {
   'wallet_pay_now_amount_prefix': {'ar': 'المبلغ:', 'en': 'Amount:'},
   'wallet_pay_now_no_numbers': {'ar': 'لم يتم تحديد أرقام تحصيل بعد — تواصل مع الدعم.', 'en': "No collection numbers set up yet — please contact support."},
   'wallet_pay_now_note': {'ar': 'بعد التحويل، هيراجع فريقنا السداد ويقفل التذكير من عندنا.', 'en': "After transferring, our team will confirm the payment and close out the reminder."},
+  'wallet_pay_now_confirm_button': {'ar': '✅ أكّد إنك حوّلت المبلغ', 'en': "✅ Confirm you've sent the amount"},
+  'wallet_pay_now_confirm_error': {'ar': 'تعذّر تسجيل التأكيد، حاول مرة أخرى', 'en': 'Could not record the confirmation — try again'},
   'wallet_deposit_pill': {'ar': 'إيداع', 'en': 'Deposit'},
   'wallet_withdraw_pill': {'ar': 'سحب', 'en': 'Withdraw'},
   'wallet_transfer_pill': {'ar': 'تحويل', 'en': 'Transfer'},

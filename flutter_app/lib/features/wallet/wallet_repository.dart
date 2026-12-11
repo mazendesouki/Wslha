@@ -64,6 +64,26 @@ class WalletRepository {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  /// db/security-258 — the pay-now sheet used to only ever show the
+  /// company's wallet numbers with no way to tell the system a transfer
+  /// was actually sent; a driver could press through the whole flow and
+  /// nothing was ever recorded, so admins had no idea to go check for it
+  /// (reported live as "no confirmation appeared for review"). This marks
+  /// the reminder as claimed and raises an admin_alerts row so it's
+  /// actually visible — settlement itself still requires an admin to
+  /// confirm the money really arrived (admin_settle_cash_reminder).
+  /// Returns null on success, or an error code string
+  /// ('not_found'/'already_settled'/other) to show the driver.
+  Future<String?> claimCashReminderPaid(String driverPhone, String reminderId, {String? note}) async {
+    final result = await sb.rpc('driver_claim_cash_reminder_paid', params: {
+      'p_driver_phone': driverPhone,
+      'p_reminder_id': reminderId,
+      if (note != null && note.trim().isNotEmpty) 'p_note': note.trim(),
+    });
+    if (result is Map && result['ok'] == true) return null;
+    return (result is Map ? result['error'] as String? : null) ?? 'unknown_error';
+  }
+
   /// db/security-237 — customer-side counterpart to
   /// getEarningsByCategory, but reads rides/orders directly (not
   /// wallet_transactions — most rides/orders are paid cash or a wallet
