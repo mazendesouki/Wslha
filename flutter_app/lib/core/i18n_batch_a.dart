@@ -85,6 +85,9 @@ const Map<String, Map<String, String>> batchAStrings = {
   'wallet_grid_bank_accounts': {'ar': 'الحسابات البنكية ووسائل الدفع', 'en': 'Bank accounts & payment methods'},
   'wallet_grid_reports': {'ar': 'التقارير المالية', 'en': 'Financial reports'},
   'wallet_grid_coming_soon': {'ar': 'قريبًا 🚧', 'en': 'Coming soon 🚧'},
+  // Customer wallet screen's own menu (replaces the inline transactions
+  // list + spending stats that used to clutter the main page).
+  'wallet_customer_reports_title': {'ar': '📊 التقارير والإحصائيات', 'en': '📊 Reports & statistics'},
 
   // account_screen.dart
   'account_camera_capture': {'ar': 'التقاط صورة بالكاميرا', 'en': 'Take a photo with camera'},
