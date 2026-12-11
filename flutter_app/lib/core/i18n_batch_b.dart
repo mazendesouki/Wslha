@@ -278,6 +278,14 @@ const Map<String, Map<String, String>> batchBStrings = {
     'ar': '⚠️ تفعيل الخدمة دي من غير ما تكون العربية فعلًا مطابقة يُعد مخالفة أخلاقية وعدم مصداقية في تقديم الخدمة — من فضلك التزم بالمصداقية حفاظًا على مستوى الخدمة.',
     'en': "⚠️ Turning this on without your car actually matching is a breach of honesty in providing the service — please stay truthful to keep up the service quality.",
   },
+  // db/security-264 — 'modern' stopped being self-declared; it's now
+  // derived automatically from the driver's registered vehicle_year.
+  'driver_profile_modern_eligible_badge': {'ar': '✅ مؤهل', 'en': '✅ Eligible'},
+  'driver_profile_modern_not_eligible_badge': {'ar': '⏳ غير مؤهل', 'en': '⏳ Not eligible'},
+  'driver_profile_modern_auto_note': {
+    'ar': 'بيتحدد تلقائيًا حسب موديل عربيتك المسجّل — لو عربيتك اتغيرت لموديل أحدث، حدّث بيانات السيارة وهيتفعّل لوحده.',
+    'en': "Determined automatically from your registered vehicle's model year — update your vehicle info if it changes and this updates on its own.",
+  },
   'driver_profile_info_city': {'ar': 'المدينة', 'en': 'City'},
   'driver_profile_info_email': {'ar': 'البريد الإلكتروني', 'en': 'Email'},
   'driver_profile_info_empty': {'ar': '—', 'en': '—'},

@@ -1537,21 +1537,63 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     }
   }
 
-  /// A single self-declared quality tier (db/security-251,
-  /// driver_quality_tags) — each toggle adds/removes this driver's tag for
-  /// that tier and determines whether they're offered that tier's rides at
-  /// all (accept_dispatch_offer() checks the same table server-side). The
-  /// tier list itself is admin-managed (quality_tiers) — a new tier added
-  /// from the admin panel shows up here automatically, no app update
-  /// needed. The red warning is the only guard against a driver lying
-  /// about their car — there's no way to verify this automatically, so
-  /// honesty here directly determines whether the customer actually gets
-  /// the service they paid extra for.
+  /// A single quality tier (db/security-251, driver_quality_tags). Every
+  /// tier except 'modern' is still self-declared — each toggle adds/
+  /// removes this driver's tag and determines whether they're offered
+  /// that tier's rides (accept_dispatch_offer() checks the same table
+  /// server-side); the red warning is the only guard against a driver
+  /// lying, since AC/cleanliness genuinely can't be verified automatically.
+  ///
+  /// 'modern' (db/security-264) is different: it's derived automatically
+  /// from the driver's actual registered vehicle_year (>=
+  /// get_min_vehicle_year(), synced server-side whenever their vehicle
+  /// info changes) since that's real stored data, not something that
+  /// needs an honor system — so it renders as a read-only status instead
+  /// of an editable Switch, and set_driver_quality_tag rejects trying to
+  /// toggle it directly anyway.
   Widget _qualityToggle(QualityTier tier) {
     final value = _myQualityTags.contains(tier.id);
     final label = LocaleController.locale.value.languageCode == 'ar'
         ? tier.labelAr
         : tier.labelEn;
+    if (tier.id == 'modern') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${tier.icon} $label'.trim(),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: (value ? AppColors.success : AppColors.textFaint).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  value
+                      ? context.tr('driver_profile_modern_eligible_badge')
+                      : context.tr('driver_profile_modern_not_eligible_badge'),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: value ? AppColors.success : AppColors.textFaint,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            context.tr('driver_profile_modern_auto_note'),
+            style: const TextStyle(fontSize: 10.5, color: AppColors.textFaint, fontWeight: FontWeight.w700),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
