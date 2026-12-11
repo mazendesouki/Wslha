@@ -943,6 +943,25 @@ fetch(SB_URL + '/rest/v1/rpc/is_service_active', {
   }
 }).catch(function() { /* fail open */ });
 
+// db/security-263 — "خدمة سيارات حديثة فقط": shows the admin's real
+// current threshold instead of the old hardcoded 2000 sanity check, which
+// never actually enforced "modern" at all. Server-side enforcement
+// (guard_driver_vehicle_integrity) is the real gate regardless of what
+// this fetch returns — min 2020 used as a fail-safe default if it's slow
+// or errors, matching app_settings' own default.
+var MIN_VEHICLE_YEAR = 2020;
+fetch(SB_URL + '/rest/v1/rpc/get_min_vehicle_year', {
+  method: 'POST',
+  headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+  body: '{}',
+}).then(function(r) { return r.ok ? r.json() : null; }).then(function(year) {
+  if (typeof year === 'number' && year > 1990) {
+    MIN_VEHICLE_YEAR = year;
+    var el = $('v-year');
+    if (el) { el.min = String(year); el.placeholder = 'مثال: ' + year; }
+  }
+}).catch(function() { /* fail open — keeps the 2020 default */ });
+
 var USER       = null;
 var currentPanel = 0;
 var uploads    = {};
@@ -1921,9 +1940,14 @@ function validateVehicle() {
     else clearFieldErr(c[1]);
   });
 
-  // Year sanity
+  // Year sanity — db/security-263: below MIN_VEHICLE_YEAR is a hard
+  // rejection ("خدمة سيارات حديثة فقط") for car categories only, same
+  // exemption as guard_driver_vehicle_integrity() server-side (motorcycle/
+  // cargo/box_truck/flatbed are delivery vehicles, not "modern car
+  // service"); above current year+1 stays a plain sanity check for all.
   var yr = parseInt(($('v-year').value || '').trim(), 10);
-  if (yr && (yr < 2000 || yr > 2030)) { fieldErr('err-v-year', 'سنة صنع غير صحيحة'); ok = false; }
+  if (yr && isCarCategory($('v-cat').value) && yr < MIN_VEHICLE_YEAR) { fieldErr('err-v-year', 'لازم تكون السيارة موديل ' + MIN_VEHICLE_YEAR + ' أو أحدث — خدمتنا للسيارات الحديثة فقط'); ok = false; }
+  else if (yr && yr > new Date().getFullYear() + 1) { fieldErr('err-v-year', 'سنة صنع غير صحيحة'); ok = false; }
 
   // Vehicle condition (new/used) — distinct from ownership, no default selected.
   if (!document.querySelector('input[name="condition"]:checked')) {

@@ -1927,6 +1927,19 @@
               <button class="btn btn--primary btn--sm" onclick="saveMultistopFee()" id="save-multistop-btn" style="margin-top:.75rem;display:block">💾 حفظ بيانات</button>
               <div id="multistop-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
             </div>
+            <!-- db/security-263 — "خدمة سيارات حديثة فقط": أي سيارة موديلها
+                 أقدم من السنة دي تترفض من التسجيل نفسه (مش مجرد تصنيف
+                 اختياري)، مُطبّقة في قاعدة البيانات عبر
+                 guard_driver_vehicle_integrity()، ومعروضة لحظيًا في نموذج
+                 تسجيل السائق (driver.astro) بدل رقم ثابت. -->
+            <div style="margin-top:1.25rem;padding:.85rem 1rem;background:#F1F5F9;border-radius:10px">
+              <div style="font-weight:800;font-size:.85rem">🚗 الحد الأدنى لموديل السيارة (خدمة سيارات حديثة)</div>
+              <div style="font-size:.75rem;color:#64748B;margin-top:.2rem;margin-bottom:.6rem">أي سيارة موديلها أقدم من السنة دي تترفض من التسجيل تلقائيًا (لا ينطبق على الموتوسيكلات وعربيات التوصيل).</div>
+              <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.3rem">أقل موديل مقبول (سنة)</label>
+              <input class="search-input" id="min-vehicle-year" type="number" min="1990" max="2100" step="1" style="max-width:160px"/>
+              <button class="btn btn--primary btn--sm" onclick="saveMinVehicleYear()" id="save-min-vehicle-year-btn" style="margin-top:.75rem;display:block">💾 حفظ بيانات</button>
+              <div id="min-vehicle-year-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
+            </div>
           </div>
         </div>
         <!-- Feature flags — every optional feature the apps ship gets an
@@ -6528,6 +6541,8 @@ const PRICING_FIELD_MAP = {
   ride_cancel_grace_minutes: 'cancel-customer-grace', ride_cancel_fee: 'cancel-customer-fee',
   driver_ride_cancel_grace_minutes: 'cancel-driver-grace', driver_ride_cancel_fee: 'cancel-driver-fee',
   cancellation_free_cap_count: 'cancel-cap-count', cancellation_free_cap_days: 'cancel-cap-days',
+  // db/security-263
+  min_vehicle_year: 'min-vehicle-year',
 };
 
 async function loadTripPricing() {
@@ -6631,6 +6646,13 @@ function saveMultistopFee() {
   return saveSettingsGroup([
     { key: 'multistop_extra_stop_fee', elId: 'multistop-stop-fee' },
   ], 'save-multistop-btn', 'multistop-msg');
+}
+function saveMinVehicleYear() {
+  const val = Number(document.getElementById('min-vehicle-year').value);
+  if (!Number.isInteger(val) || val < 1990 || val > 2100) { showToast('❌ سنة غير صالحة', '#DC2626'); return; }
+  return saveSettingsGroup([
+    { key: 'min_vehicle_year', elId: 'min-vehicle-year' },
+  ], 'save-min-vehicle-year-btn', 'min-vehicle-year-msg', '✅ تم الحفظ — سيُطبّق فورًا على أي تسجيل سائق جديد');
 }
 
 const FEATURE_FLAG_MAP = {
