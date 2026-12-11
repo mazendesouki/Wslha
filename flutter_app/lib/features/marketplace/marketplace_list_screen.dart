@@ -4,6 +4,7 @@ import '../../core/i18n.dart';
 import '../../core/service_controls.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_network_image.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'marketplace_item_screen.dart';
 import 'marketplace_models.dart';
@@ -72,78 +73,112 @@ class _MarketplaceListScreenState extends State<MarketplaceListScreen> {
       if (_category != 'all' && i.category != _category) return false;
       if (_query.trim().isEmpty) return true;
       final q = _query.trim().toLowerCase();
-      return i.title.toLowerCase().contains(q) || (i.description ?? '').toLowerCase().contains(q);
+      return i.title.toLowerCase().contains(q) ||
+          (i.description ?? '').toLowerCase().contains(q);
     }).toList();
 
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(
-        title: Text(context.tr('marketplace_list_title')),
-        actions: [
-          IconButton(
-            tooltip: context.tr('marketplace_list_add_listing'),
-            onPressed: () => launchUrl(Uri.parse(_marketplacePostUrl), mode: LaunchMode.externalApplication),
-            icon: const Icon(Icons.add_circle_outline),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                hintText: context.tr('marketplace_list_search_hint'),
-                prefixIcon: const Icon(Icons.search),
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(
+              title: context.tr('marketplace_list_title'),
+              trailing: IconButton(
+                tooltip: context.tr('marketplace_list_add_listing'),
+                onPressed: () => launchUrl(
+                  Uri.parse(_marketplacePostUrl),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.add_circle_outline, color: Colors.white),
               ),
             ),
-          ),
-          SizedBox(
-            height: 38,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _categoryChip('all', context.tr('marketplace_category_all'), '🛍️'),
-                const SizedBox(width: 8),
-                for (final c in marketplaceCategories) ...[
-                  _categoryChip(c.id, c.label, c.emoji),
-                  const SizedBox(width: 8),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: _loading
-                ? const SkeletonImageTextGrid()
-                : _error != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text('⚠️', style: TextStyle(fontSize: 40)),
-                              const SizedBox(height: 12),
-                              Text(_error!, style: const TextStyle(fontSize: 11, color: AppColors.error), textAlign: TextAlign.center),
-                              const SizedBox(height: 16),
-                              OutlinedButton(onPressed: _load, child: Text(context.tr('marketplace_list_retry'))),
-                            ],
-                          ),
+            Expanded(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v),
+                      decoration: InputDecoration(
+                        hintText: context.tr('marketplace_list_search_hint'),
+                        prefixIcon: const Icon(Icons.search),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 38,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      children: [
+                        _categoryChip(
+                          'all',
+                          context.tr('marketplace_category_all'),
+                          '🛍️',
                         ),
-                      )
-                    : (filtered == null || filtered.isEmpty)
+                        const SizedBox(width: 8),
+                        for (final c in marketplaceCategories) ...[
+                          _categoryChip(c.id, c.label, c.emoji),
+                          const SizedBox(width: 8),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: _loading
+                        ? const SkeletonImageTextGrid()
+                        : _error != null
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    '⚠️',
+                                    style: TextStyle(fontSize: 40),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _error!,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.error,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  OutlinedButton(
+                                    onPressed: _load,
+                                    child: Text(
+                                      context.tr('marketplace_list_retry'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : (filtered == null || filtered.isEmpty)
                         ? Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Text('🛍️', style: TextStyle(fontSize: 48)),
+                                const Text(
+                                  '🛍️',
+                                  style: TextStyle(fontSize: 48),
+                                ),
                                 const SizedBox(height: 12),
                                 Text(
-                                  _query.isEmpty ? context.tr('marketplace_list_empty') : context.tr('marketplace_list_no_results'),
-                                  style: const TextStyle(color: AppColors.textFaint),
+                                  _query.isEmpty
+                                      ? context.tr('marketplace_list_empty')
+                                      : context.tr(
+                                          'marketplace_list_no_results',
+                                        ),
+                                  style: const TextStyle(
+                                    color: AppColors.textFaint,
+                                  ),
                                 ),
                               ],
                             ),
@@ -152,18 +187,24 @@ class _MarketplaceListScreenState extends State<MarketplaceListScreen> {
                             onRefresh: _load,
                             child: GridView.builder(
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 12,
-                                childAspectRatio: 0.72,
-                              ),
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    mainAxisSpacing: 12,
+                                    crossAxisSpacing: 12,
+                                    childAspectRatio: 0.72,
+                                  ),
                               itemCount: filtered.length,
-                              itemBuilder: (context, i) => _ItemCard(item: filtered[i]),
+                              itemBuilder: (context, i) =>
+                                  _ItemCard(item: filtered[i]),
                             ),
                           ),
-          ),
-        ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -171,11 +212,20 @@ class _MarketplaceListScreenState extends State<MarketplaceListScreen> {
   Widget _categoryChip(String id, String label, String emoji) {
     final selected = _category == id;
     return ChoiceChip(
-      label: Text('$emoji $label', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: selected ? Colors.white : context.bodyText)),
+      label: Text(
+        '$emoji $label',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: selected ? Colors.white : context.bodyText,
+        ),
+      ),
       selected: selected,
       selectedColor: AppColors.primary,
       backgroundColor: context.surfaceColor,
-      side: BorderSide(color: selected ? AppColors.primary : context.borderColor),
+      side: BorderSide(
+        color: selected ? AppColors.primary : context.borderColor,
+      ),
       onSelected: (_) => setState(() => _category = id),
     );
   }
@@ -193,17 +243,24 @@ class _ItemCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => MarketplaceItemScreen(itemId: item.id)),
+          MaterialPageRoute(
+            builder: (_) => MarketplaceItemScreen(itemId: item.id),
+          ),
         ),
         child: Container(
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: context.borderColor)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: context.borderColor),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AspectRatio(
                 aspectRatio: 1.1,
                 child: ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(16),
+                  ),
                   child: item.images.isNotEmpty
                       ? LayoutBuilder(
                           builder: (context, constraints) => AppNetworkImage(
@@ -211,10 +268,23 @@ class _ItemCard extends StatelessWidget {
                             width: constraints.maxWidth,
                             height: constraints.maxHeight,
                             heroTag: 'marketplace-item-${item.id}',
-                            errorBuilder: (_) => Container(color: context.mutedSurface, child: const Center(child: Text('📦', style: TextStyle(fontSize: 32)))),
+                            errorBuilder: (_) => Container(
+                              color: context.mutedSurface,
+                              child: const Center(
+                                child: Text(
+                                  '📦',
+                                  style: TextStyle(fontSize: 32),
+                                ),
+                              ),
+                            ),
                           ),
                         )
-                      : Container(color: context.mutedSurface, child: const Center(child: Text('📦', style: TextStyle(fontSize: 32)))),
+                      : Container(
+                          color: context.mutedSurface,
+                          child: const Center(
+                            child: Text('📦', style: TextStyle(fontSize: 32)),
+                          ),
+                        ),
                 ),
               ),
               Padding(
@@ -222,13 +292,32 @@ class _ItemCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 4),
-                    Text('${item.price.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: AppColors.primary)),
+                    Text(
+                      '${item.price.toStringAsFixed(0)} ج.م',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                        color: AppColors.primary,
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       marketplaceConditions[item.condition] ?? item.condition,
-                      style: const TextStyle(fontSize: 10, color: AppColors.textFaint, fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppColors.textFaint,
+                        fontWeight: FontWeight.w700,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

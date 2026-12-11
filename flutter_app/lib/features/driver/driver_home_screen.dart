@@ -13,6 +13,7 @@ import '../../core/pricing_settings.dart';
 import '../../core/push.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/finish_ride_button.dart';
 import '../../shared/widgets/key_value_row.dart';
 import '../../shared/widgets/logout_button.dart';
@@ -56,7 +57,11 @@ class DriverHomeScreen extends StatefulWidget {
   // copy of a screen that's already one of the 5 tabs — same pattern
   // DriverOrdersScreen/SettingsScreen already use.
   final void Function(int)? onNavigateTab;
-  const DriverHomeScreen({super.key, required this.session, this.onNavigateTab});
+  const DriverHomeScreen({
+    super.key,
+    required this.session,
+    this.onNavigateTab,
+  });
 
   @override
   State<DriverHomeScreen> createState() => _DriverHomeScreenState();
@@ -106,7 +111,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     // point (ride requests) is hidden for them; the actual enforcement
     // (never seeing/accepting a ride offer at all) lives server-side.
     _repo.fetchVehicleInfo(widget.session.phone).then((info) {
-      if (mounted && info != null) setState(() => _vehicleCategory = info['vehicle_category'] as String?);
+      if (mounted && info != null)
+        setState(() => _vehicleCategory = info['vehicle_category'] as String?);
     });
 
     // Restores state that used to be lost every time Android killed the
@@ -186,18 +192,29 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     // first, and dismissing it just closes this popup (still "settled" in
     // the backend sense only once an admin marks it paid), so the next one
     // shows again the next time the driver opens the app.
-    showDialog(context: context, builder: (_) => CashReminderDialog(reminder: reminders.first));
+    showDialog(
+      context: context,
+      builder: (_) => CashReminderDialog(reminder: reminders.first),
+    );
   }
 
   Future<void> _restoreActiveJob() async {
     if (_jobs.job != null) return;
-    final ride = await _rideRepo.findActiveRide(widget.session.phone, asDriver: true).catchError((_) => null);
+    final ride = await _rideRepo
+        .findActiveRide(widget.session.phone, asDriver: true)
+        .catchError((_) => null);
     if (ride != null) {
       if (!mounted || _jobs.job != null) return;
-      _jobs.activate('ride', ride, rideStep: ride['status'] as String? ?? 'accepted');
+      _jobs.activate(
+        'ride',
+        ride,
+        rideStep: ride['status'] as String? ?? 'accepted',
+      );
       return;
     }
-    final order = await _ordersRepo.findActiveOrderForDriver(widget.session.phone).catchError((_) => null);
+    final order = await _ordersRepo
+        .findActiveOrderForDriver(widget.session.phone)
+        .catchError((_) => null);
     if (order == null || !mounted || _jobs.job != null) return;
     _jobs.activate('order', order);
     if (order['status'] == 'on_the_way') _jobs.setPickedUp(true);
@@ -304,13 +321,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     final ride = await _repo.fetchOldestPendingRide();
     if (ride != null && !_dismissedBroadcast.contains('ride:${ride['id']}')) {
       final createdAt = DateTime.tryParse(ride['created_at'] as String? ?? '');
-      if (createdAt != null && now.difference(createdAt) >= _broadcastFallbackAge) {
+      if (createdAt != null &&
+          now.difference(createdAt) >= _broadcastFallbackAge) {
         return PendingOffer('broadcast:ride:${ride['id']}', 'ride', ride);
       }
     }
     final order = await _repo.fetchOldestPendingOrder();
-    if (order != null && !_dismissedBroadcast.contains('order:${order['id']}')) {
-      final agedAt = DateTime.tryParse((order['accepted_at'] ?? order['created_at']) as String? ?? '');
+    if (order != null &&
+        !_dismissedBroadcast.contains('order:${order['id']}')) {
+      final agedAt = DateTime.tryParse(
+        (order['accepted_at'] ?? order['created_at']) as String? ?? '',
+      );
       if (agedAt != null && now.difference(agedAt) >= _broadcastFallbackAge) {
         return PendingOffer('broadcast:order:${order['id']}', 'order', order);
       }
@@ -326,7 +347,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   // an offer outright, just see it a bit later.
   void _startPolling() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) => _refreshOffers());
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _refreshOffers(),
+    );
   }
 
   // Realtime nudge (db/security-187) — fires within ~1s of a dispatch_offers
@@ -337,10 +361,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   // acting on stale realtime payload data directly.
   void _startOffersRealtime() {
     _offersRealtimeSub?.cancel();
-    _offersRealtimeSub = _repo.watchMyOffers(widget.session.phone).listen(
-      (_) => _refreshOffers(),
-      onError: (_) {}, // poll keeps working if the realtime channel drops
-    );
+    _offersRealtimeSub = _repo
+        .watchMyOffers(widget.session.phone)
+        .listen(
+          (_) => _refreshOffers(),
+          onError: (_) {}, // poll keeps working if the realtime channel drops
+        );
   }
 
   // Just a UI heartbeat — each card computes its own remaining time from
@@ -377,10 +403,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     // → _toggleOnline(true) again, re-locking it online every time.
     try {
       if (value) {
-        final ok = await _repo.goOnline(widget.session.phone, widget.session.name);
+        final ok = await _repo.goOnline(
+          widget.session.phone,
+          widget.session.name,
+        );
         if (!ok && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.tr('driver_home_location_permission_needed'))),
+            SnackBar(
+              content: Text(
+                context.tr('driver_home_location_permission_needed'),
+              ),
+            ),
           );
         }
         // Persisted so a real app relaunch (not just backgrounding) restores
@@ -420,9 +453,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   void _showError(Object e) {
     if (!mounted) return;
-    final msg = isConnectivityError(e) ? context.tr('network_error_friendly') : '${context.tr('driver_home_error_prefix')} $e';
+    final msg = isConnectivityError(e)
+        ? context.tr('network_error_friendly')
+        : '${context.tr('driver_home_error_prefix')} $e';
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: AppColors.error,
+        duration: const Duration(seconds: 6),
+      ),
     );
   }
 
@@ -430,7 +469,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (!mounted) return;
     showDialog(
       context: context,
-      builder: (_) => _ReceiptDialog(settlement: s, rideId: rideId, driverPhone: widget.session.phone),
+      builder: (_) => _ReceiptDialog(
+        settlement: s,
+        rideId: rideId,
+        driverPhone: widget.session.phone,
+      ),
     );
   }
 
@@ -444,26 +487,39 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       if (isBroadcast) {
         final id = offer.data['id'].toString();
         final r = offer.targetType == 'ride'
-            ? await _repo.acceptRideBroadcast(id, widget.session.phone, widget.session.name)
-            : await _repo.claimOrderBroadcast(id, widget.session.phone, widget.session.name);
+            ? await _repo.acceptRideBroadcast(
+                id,
+                widget.session.phone,
+                widget.session.name,
+              )
+            : await _repo.claimOrderBroadcast(
+                id,
+                widget.session.phone,
+                widget.session.name,
+              );
         result = r.$1;
         freshRow = r.$2;
       } else {
-        result = await _repo.acceptOffer(offer.offerId, widget.session.phone, widget.session.name);
+        result = await _repo.acceptOffer(
+          offer.offerId,
+          widget.session.phone,
+          widget.session.name,
+        );
       }
       final ok = result == 'ok';
       if (!mounted) return;
       if (!ok) {
         _showError(
-          result == 'vehicle_category_mismatch' || result == 'delivery_only_vehicle'
+          result == 'vehicle_category_mismatch' ||
+                  result == 'delivery_only_vehicle'
               ? context.tr('driver_home_accept_error_vehicle_mismatch')
               : result == 'quality_tier_mismatch'
-                  ? context.tr('driver_home_accept_error_quality_mismatch')
-                  : result == 'driver_not_approved'
-                      ? context.tr('driver_home_accept_error_not_approved')
-                      : result == 'already_taken'
-                          ? context.tr('driver_home_accept_error_already_taken')
-                          : context.tr('driver_home_accept_error_generic'),
+              ? context.tr('driver_home_accept_error_quality_mismatch')
+              : result == 'driver_not_approved'
+              ? context.tr('driver_home_accept_error_not_approved')
+              : result == 'already_taken'
+              ? context.tr('driver_home_accept_error_already_taken')
+              : context.tr('driver_home_accept_error_generic'),
         );
       }
       setState(() {
@@ -481,7 +537,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           // carrying the real accepted_at the server just set). Stamping it
           // here with "now" is accurate enough — accept_dispatch_offer()
           // just set it server-side a moment ago.
-          final data = freshRow ??
+          final data =
+              freshRow ??
               {
                 ...offer.data,
                 'status': 'accepted',
@@ -555,7 +612,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     try {
       switch (_jobs.rideStep) {
         case 'accepted':
-          final (lateMinutes, feeApplied) = await _repo.markRideArrived(rideId, widget.session.phone);
+          final (lateMinutes, feeApplied) = await _repo.markRideArrived(
+            rideId,
+            widget.session.phone,
+          );
           if (!mounted) return;
           // Same stale-snapshot issue the accepted_at fix addressed
           // earlier — job's map has no live arrived_at until this is
@@ -568,7 +628,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           if (feeApplied && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('${context.tr('driver_home_late_fee_warning_prefix')} $lateMinutes ${context.tr('driver_home_late_fee_warning_mid')} ${PricingSettings.driverLateFee.toStringAsFixed(0)} ${context.tr('driver_home_late_fee_warning_suffix')}'),
+                content: Text(
+                  '${context.tr('driver_home_late_fee_warning_prefix')} $lateMinutes ${context.tr('driver_home_late_fee_warning_mid')} ${PricingSettings.driverLateFee.toStringAsFixed(0)} ${context.tr('driver_home_late_fee_warning_suffix')}',
+                ),
                 backgroundColor: AppColors.error,
                 duration: const Duration(seconds: 6),
               ),
@@ -589,7 +651,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           setState(() => _busy = false);
           return;
         default:
-          final settlement = await _repo.completeRide(rideId, widget.session.phone);
+          final settlement = await _repo.completeRide(
+            rideId,
+            widget.session.phone,
+          );
           if (!mounted) return;
           _jobs.clearActive();
           setState(() => _busy = false);
@@ -637,22 +702,31 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     '${context.tr('ride_cancel_free_window_note')} '
                     '${PricingSettings.driverRideCancelGraceMinutes} '
                     '${context.tr('ride_cancel_minutes_suffix')}',
-                    style: const TextStyle(color: AppColors.error, fontSize: 13),
+                    style: const TextStyle(
+                      color: AppColors.error,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 10),
-                  ...reasonKeys.map((key) => RadioListTile<String>(
-                        contentPadding: EdgeInsets.zero,
-                        value: key,
-                        groupValue: selected,
-                        title: Text(dialogContext.tr(key)),
-                        onChanged: (v) => setState(() => selected = v),
-                      )),
+                  ...reasonKeys.map(
+                    (key) => RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      value: key,
+                      groupValue: selected,
+                      title: Text(dialogContext.tr(key)),
+                      onChanged: (v) => setState(() => selected = v),
+                    ),
+                  ),
                   if (selected == otherKey)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: TextField(
                         controller: otherController,
-                        decoration: InputDecoration(hintText: dialogContext.tr('ride_cancel_reason_other_hint')),
+                        decoration: InputDecoration(
+                          hintText: dialogContext.tr(
+                            'ride_cancel_reason_other_hint',
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -667,12 +741,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 onPressed: selected == null
                     ? null
                     : () {
-                        final reasonText = selected == otherKey && otherController.text.trim().isNotEmpty
+                        final reasonText =
+                            selected == otherKey &&
+                                otherController.text.trim().isNotEmpty
                             ? otherController.text.trim()
                             : dialogContext.tr(selected!);
                         Navigator.of(dialogContext).pop(reasonText);
                       },
-                child: Text(dialogContext.tr('ride_cancel_confirm_action'), style: const TextStyle(color: AppColors.error)),
+                child: Text(
+                  dialogContext.tr('ride_cancel_confirm_action'),
+                  style: const TextStyle(color: AppColors.error),
+                ),
               ),
             ],
           );
@@ -683,15 +762,23 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (reason == null || !mounted) return;
 
     try {
-      final (feeCharged, feeAmount) = await _repo.cancelRide(rideId, widget.session.phone, reason: reason);
+      final (feeCharged, feeAmount) = await _repo.cancelRide(
+        rideId,
+        widget.session.phone,
+        reason: reason,
+      );
       if (!mounted) return;
       _jobs.clearActive();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(feeCharged
-            ? '${context.tr('driver_cancel_reassigned_snack')} — '
-                '${context.tr('driver_cancel_fee_charged_snack')} (${feeAmount.toStringAsFixed(0)} ج.م)'
-            : context.tr('driver_cancel_reassigned_snack')),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            feeCharged
+                ? '${context.tr('driver_cancel_reassigned_snack')} — '
+                      '${context.tr('driver_cancel_fee_charged_snack')} (${feeAmount.toStringAsFixed(0)} ج.م)'
+                : context.tr('driver_cancel_reassigned_snack'),
+          ),
+        ),
+      );
     } catch (e) {
       _showError(e);
     }
@@ -703,12 +790,19 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   /// another job and settles a wallet transfer both ways.
   Future<void> _handleNoShow(String rideId) async {
     try {
-      final (waited, fee) = await _repo.reportNoShow(rideId, widget.session.phone);
+      final (waited, fee) = await _repo.reportNoShow(
+        rideId,
+        widget.session.phone,
+      );
       if (!mounted) return;
       _jobs.clearActive();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('${context.tr('driver_home_noshow_success_prefix')} $waited ${context.tr('driver_home_noshow_success_mid')} ${fee.toStringAsFixed(0)} ${context.tr('driver_home_noshow_success_suffix')}'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${context.tr('driver_home_noshow_success_prefix')} $waited ${context.tr('driver_home_noshow_success_mid')} ${fee.toStringAsFixed(0)} ${context.tr('driver_home_noshow_success_suffix')}',
+          ),
+        ),
+      );
     } catch (e) {
       _showError(e);
     }
@@ -717,7 +811,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   /// Driver→customer, mirroring driver-dashboard.astro's rate-customer
   /// modal — same private "reliability" signal shown to other drivers
   /// before they accept an offer (see _OfferCard).
-  Future<void> _promptRateCustomer(Map<String, dynamic> job, {required String serviceType, required String referenceId}) async {
+  Future<void> _promptRateCustomer(
+    Map<String, dynamic> job, {
+    required String serviceType,
+    required String referenceId,
+  }) async {
     final customerPhone = job['customer_phone'] as String?;
     if (customerPhone == null || customerPhone.isEmpty || !mounted) return;
     final result = await RateSheet.show(
@@ -738,7 +836,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         comment: result.comment,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_home_rate_customer_success'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('driver_home_rate_customer_success')),
+          ),
+        );
       }
     } catch (e) {
       // Same silent-failure pattern as the other two rating flows — the
@@ -746,7 +848,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       // driver, etc.) and nothing said so before this fix.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${context.tr('driver_home_rate_customer_error_prefix')} $e'), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
+          SnackBar(
+            content: Text(
+              '${context.tr('driver_home_rate_customer_error_prefix')} $e',
+            ),
+            backgroundColor: AppColors.error,
+            duration: const Duration(seconds: 6),
+          ),
         );
       }
     }
@@ -776,7 +884,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (otp == null || otp.isEmpty) return; // driver cancelled
     setState(() => _busy = true);
     try {
-      final ok = await _repo.confirmOrderDelivery(orderId, widget.session.phone, otp);
+      final ok = await _repo.confirmOrderDelivery(
+        orderId,
+        widget.session.phone,
+        otp,
+      );
       if (!mounted) return;
       if (!ok) {
         setState(() => _busy = false);
@@ -814,7 +926,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             child: Text(context.tr('action_cancel')),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
             child: Text(context.tr('action_confirm')),
           ),
         ],
@@ -826,135 +939,202 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(
-        title: Text(context.tr('driver_home_title')),
-        actions: [
-          if (_vehicleCategory != 'motorcycle' && _vehicleCategory != 'cargo')
-            // A driver previously had to remember to open this screen and
-            // check manually — unlike fixed-price rides (actively pushed via
-            // the dispatch engine), a new negotiable ride gave no signal at
-            // all that it existed. This live badge (same open-rides stream
-            // NegotiationScreen itself uses) is the closest equivalent to
-            // that active "searching" experience without building a full
-            // push-notification pipeline for negotiable rides.
-            StreamBuilder<List<Map<String, dynamic>>>(
-              stream: _repo.watchOpenNegotiableRides(),
-              builder: (context, snap) {
-                final count = (snap.data ?? [])
-                    .where((r) => r['status'] == 'pending' && (r['driver_phone'] == null || (r['driver_phone'] as String).isEmpty))
-                    .length;
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    IconButton(
-                      tooltip: context.tr('driver_home_negotiation_tooltip'),
-                      icon: const Text('🤝', style: TextStyle(fontSize: 20)),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => NegotiationScreen(session: widget.session)),
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(
+              title: context.tr('driver_home_title'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_vehicleCategory != 'motorcycle' &&
+                      _vehicleCategory != 'cargo')
+                    // A driver previously had to remember to open this screen and
+                    // check manually — unlike fixed-price rides (actively pushed via
+                    // the dispatch engine), a new negotiable ride gave no signal at
+                    // all that it existed. This live badge (same open-rides stream
+                    // NegotiationScreen itself uses) is the closest equivalent to
+                    // that active "searching" experience without building a full
+                    // push-notification pipeline for negotiable rides.
+                    StreamBuilder<List<Map<String, dynamic>>>(
+                      stream: _repo.watchOpenNegotiableRides(),
+                      builder: (context, snap) {
+                        final count = (snap.data ?? [])
+                            .where(
+                              (r) =>
+                                  r['status'] == 'pending' &&
+                                  (r['driver_phone'] == null ||
+                                      (r['driver_phone'] as String).isEmpty),
+                            )
+                            .length;
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            IconButton(
+                              tooltip: context.tr(
+                                'driver_home_negotiation_tooltip',
+                              ),
+                              icon: const Text(
+                                '🤝',
+                                style: TextStyle(fontSize: 20),
+                              ),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => NegotiationScreen(
+                                    session: widget.session,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (count > 0)
+                              Positioned(
+                                right: 4,
+                                top: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.error,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '$count',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  // "سجل الرحلات" (db/security-92/93) — plain icon, no live badge:
+                  // unlike the negotiation list above (open offers a driver can
+                  // still act on live), these are already-expired offers; a driver
+                  // can still manually accept one that's still unassigned (no
+                  // countdown), so a truthy pop result means one was accepted and
+                  // this screen needs to pick it up as the active job.
+                  IconButton(
+                    tooltip: context.tr('trip_log_appbar_title'),
+                    icon: const Text('📋', style: TextStyle(fontSize: 20)),
+                    onPressed: () async {
+                      final accepted = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => TripLogScreen(
+                            driverPhone: widget.session.phone,
+                            driverName: widget.session.name,
+                          ),
+                        ),
+                      );
+                      if (accepted == true) _restoreActiveJob();
+                    },
+                  ),
+                  IconButton(
+                    tooltip: context.tr('driver_home_hotspots_tooltip'),
+                    icon: const Text('🔥', style: TextStyle(fontSize: 20)),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const DemandHotspotsScreen(),
                       ),
                     ),
-                    if (count > 0)
-                      Positioned(
-                        right: 4,
-                        top: 4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(color: AppColors.error, borderRadius: BorderRadius.circular(999)),
-                          child: Text('$count', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                  ),
+                  // LogoutButton's icon has no hardcoded color — it used to
+                  // pick up AppBarTheme's white foreground; BrandedHeader has
+                  // no such ambient theme, so force it explicitly (the
+                  // emoji-text icons above it are unaffected by IconTheme).
+                  const IconTheme(data: IconThemeData(color: Colors.white), child: LogoutButton()),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Redesigned "top services bar": Vehicle Maintenance
+                      // (VehicleServiceScreen, unchanged), Emergency Assistance
+                      // (SosButton.trigger, now reachable while idle — previously
+                      // only shown inside an active-job card), Airport Services
+                      // (AirportRideRequestsScreen, same live-badge data as the old
+                      // AppBar icon it replaces), Safety Services
+                      // (EmergencyContactsScreen — trusted-contacts management for
+                      // the SOS flow above), Delivery Services (switches to the
+                      // existing Orders tab instead of a duplicate screen).
+                      _ServicesBar(
+                        showAirport:
+                            _vehicleCategory != 'motorcycle' &&
+                            _vehicleCategory != 'cargo',
+                        airportBadgeStream: _repo.watchOpenAirportRides(),
+                        onMaintenance: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => VehicleServiceScreen(
+                              driverPhone: widget.session.phone,
+                            ),
+                          ),
                         ),
+                        onEmergency: () =>
+                            SosButton.trigger(context, role: 'driver'),
+                        onAirport: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AirportRideRequestsScreen(
+                              session: widget.session,
+                            ),
+                          ),
+                        ),
+                        onSafety: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const EmergencyContactsScreen(),
+                          ),
+                        ),
+                        onDelivery: () => widget.onNavigateTab?.call(3),
                       ),
-                  ],
-                );
-              },
-            ),
-          // "سجل الرحلات" (db/security-92/93) — plain icon, no live badge:
-          // unlike the negotiation list above (open offers a driver can
-          // still act on live), these are already-expired offers; a driver
-          // can still manually accept one that's still unassigned (no
-          // countdown), so a truthy pop result means one was accepted and
-          // this screen needs to pick it up as the active job.
-          IconButton(
-            tooltip: context.tr('trip_log_appbar_title'),
-            icon: const Text('📋', style: TextStyle(fontSize: 20)),
-            onPressed: () async {
-              final accepted = await Navigator.of(context).push<bool>(
-                MaterialPageRoute(builder: (_) => TripLogScreen(driverPhone: widget.session.phone, driverName: widget.session.name)),
-              );
-              if (accepted == true) _restoreActiveJob();
-            },
-          ),
-          IconButton(
-            tooltip: context.tr('driver_home_hotspots_tooltip'),
-            icon: const Text('🔥', style: TextStyle(fontSize: 20)),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const DemandHotspotsScreen()),
-            ),
-          ),
-          const LogoutButton(),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Redesigned "top services bar": Vehicle Maintenance
-              // (VehicleServiceScreen, unchanged), Emergency Assistance
-              // (SosButton.trigger, now reachable while idle — previously
-              // only shown inside an active-job card), Airport Services
-              // (AirportRideRequestsScreen, same live-badge data as the old
-              // AppBar icon it replaces), Safety Services
-              // (EmergencyContactsScreen — trusted-contacts management for
-              // the SOS flow above), Delivery Services (switches to the
-              // existing Orders tab instead of a duplicate screen).
-              _ServicesBar(
-                showAirport: _vehicleCategory != 'motorcycle' && _vehicleCategory != 'cargo',
-                airportBadgeStream: _repo.watchOpenAirportRides(),
-                onMaintenance: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => VehicleServiceScreen(driverPhone: widget.session.phone)),
-                ),
-                onEmergency: () => SosButton.trigger(context, role: 'driver'),
-                onAirport: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => AirportRideRequestsScreen(session: widget.session)),
-                ),
-                onSafety: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const EmergencyContactsScreen()),
-                ),
-                onDelivery: () => widget.onNavigateTab?.call(3),
-              ),
-              const SizedBox(height: 16),
-              _StatusCard(
-                driverName: widget.session.name,
-                driverPhone: widget.session.phone,
-                photoUrl: _photoUrl,
-                verified: _approvalStatus == 'approved',
-                online: _online,
-                busy: _busy || _jobs.job != null,
-                onChanged: _toggleOnline,
-              ),
-              const SizedBox(height: 12),
-              _StatsRow(trips: _tripsTotal, todayMinutes: _todayOnlineMinutes, rating: _rating),
-              const SizedBox(height: 16),
-              Expanded(
-                // Fresh offers take priority even mid-job — each is a 30s
-                // decision, shown over (not instead of losing) the active
-                // job, which is still sitting in _jobs.job underneath.
-                child: _offers.isNotEmpty
-                    ? _OffersListPanel(
-                        offers: _offers,
-                        actingOnOfferId: _actingOnOfferId,
-                        onAccept: _accept,
-                        onReject: _reject,
-                      )
-                    : _jobs.job != null
-                        ? _buildActiveJob()
-                        : _jobs.queue.isNotEmpty
+                      const SizedBox(height: 16),
+                      _StatusCard(
+                        driverName: widget.session.name,
+                        driverPhone: widget.session.phone,
+                        photoUrl: _photoUrl,
+                        verified: _approvalStatus == 'approved',
+                        online: _online,
+                        busy: _busy || _jobs.job != null,
+                        onChanged: _toggleOnline,
+                      ),
+                      const SizedBox(height: 12),
+                      _StatsRow(
+                        trips: _tripsTotal,
+                        todayMinutes: _todayOnlineMinutes,
+                        rating: _rating,
+                      ),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        // Fresh offers take priority even mid-job — each is a 30s
+                        // decision, shown over (not instead of losing) the active
+                        // job, which is still sitting in _jobs.job underneath.
+                        child: _offers.isNotEmpty
+                            ? _OffersListPanel(
+                                offers: _offers,
+                                actingOnOfferId: _actingOnOfferId,
+                                onAccept: _accept,
+                                onReject: _reject,
+                              )
+                            : _jobs.job != null
+                            ? _buildActiveJob()
+                            : _jobs.queue.isNotEmpty
                             ? _buildQueueOnly()
                             : _IdleView(online: _online),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -970,7 +1150,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     return (lat != null && lng != null) ? (lat, lng) : null;
   }
 
-  (double, double)? _currentLegDestination(Map<String, dynamic> job, bool isOrder) {
+  (double, double)? _currentLegDestination(
+    Map<String, dynamic> job,
+    bool isOrder,
+  ) {
     if (isOrder) {
       final lat = _num(job['customer_lat']) ?? _num(job['store_lat']);
       final lng = _num(job['customer_lng']) ?? _num(job['store_lng']);
@@ -993,7 +1176,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text(context.tr('driver_home_queue_ready_banner'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+            child: Text(
+              context.tr('driver_home_queue_ready_banner'),
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+            ),
           ),
           const SizedBox(height: 10),
           _QueueList(jobs: _jobs.queue, onTap: _jobs.switchToQueued),
@@ -1005,8 +1191,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   Widget _buildActiveJob() {
     final job = _jobs.job!;
     final isOrder = _jobs.jobType == 'order';
-    final from = isOrder ? (job['store_name'] as String? ?? '') : (job['from_area'] as String? ?? '');
-    final to = isOrder ? (job['address'] as String? ?? job['area'] as String? ?? '') : (job['to_area'] as String? ?? '');
+    final from = isOrder
+        ? (job['store_name'] as String? ?? '')
+        : (job['from_area'] as String? ?? '');
+    final to = isOrder
+        ? (job['address'] as String? ?? job['area'] as String? ?? '')
+        : (job['to_area'] as String? ?? '');
     final fare = job['fare'] ?? job['total'] ?? job['delivery_fee'] ?? 0;
     final origin = _currentLegOrigin(job, isOrder);
     final destination = _currentLegDestination(job, isOrder);
@@ -1021,7 +1211,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))],
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
             ),
             child: Column(
               children: [
@@ -1030,12 +1226,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     const SizedBox(width: 72),
                     Expanded(
                       child: Text(
-                        isOrder ? context.tr('driver_home_active_order_title') : context.tr('driver_home_active_ride_title'),
+                        isOrder
+                            ? context.tr('driver_home_active_order_title')
+                            : context.tr('driver_home_active_ride_title'),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
-                    SosButton(role: 'driver', rideId: isOrder ? null : job['id'] as String?),
+                    SosButton(
+                      role: 'driver',
+                      rideId: isOrder ? null : job['id'] as String?,
+                    ),
                   ],
                 ),
                 if (customerPhone != null && customerPhone.isNotEmpty) ...[
@@ -1047,12 +1251,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     // ride_messages to (matches the customer-side gate in
                     // ride_tracking_screen.dart: driverPhone != null there
                     // plays the same role isOrder here does).
-                    rideId: (!isOrder && FeatureFlags.chatEnabled) ? job['id'] as String? : null,
+                    rideId: (!isOrder && FeatureFlags.chatEnabled)
+                        ? job['id'] as String?
+                        : null,
                     myPhone: widget.session.phone,
                   ),
                 ],
                 const SizedBox(height: 14),
-                _RouteRow(from: from, to: to, stops: isOrder ? const [] : _stopNames(job)),
+                _RouteRow(
+                  from: from,
+                  to: to,
+                  stops: isOrder ? const [] : _stopNames(job),
+                ),
                 // The trip's total booked distance (same figure shown on the
                 // offer card before acceptance) used to just disappear once
                 // accepted — replaced by _DriverDistanceReadout's live
@@ -1066,10 +1276,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   const SizedBox(height: 6),
                   Text(
                     '${context.tr('driver_home_trip_distance_label')} ${(job['distance_km'] as num).toStringAsFixed(1)} ${context.tr('driver_home_unit_km')}',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textFaint),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textFaint,
+                    ),
                   ),
                 ],
-                if (!isOrder && destination != null && (job['status'] == 'accepted' || job['status'] == 'in_progress'))
+                if (!isOrder &&
+                    destination != null &&
+                    (job['status'] == 'accepted' ||
+                        job['status'] == 'in_progress'))
                   _DriverDistanceReadout(
                     driverPhone: widget.session.phone,
                     targetLat: destination.$1,
@@ -1082,32 +1299,58 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 ],
                 if (!isOrder && job['status'] == 'accepted') ...[
                   const SizedBox(height: 8),
-                  _ArrivalDeadlineChip(acceptedAt: job['accepted_at'] as String?, etaMinutes: job['eta_minutes'] as num?),
+                  _ArrivalDeadlineChip(
+                    acceptedAt: job['accepted_at'] as String?,
+                    etaMinutes: job['eta_minutes'] as num?,
+                  ),
                   if (PricingSettings.driverLateFeeEnabled) ...[
                     const SizedBox(height: 8),
                     Text(
                       '${context.tr('driver_home_late_grace_warning_prefix')} ${PricingSettings.driverLateGraceMinutes} ${context.tr('driver_home_late_grace_warning_mid')} ${PricingSettings.driverLateFee.toStringAsFixed(0)} ${context.tr('driver_home_late_grace_warning_suffix')}',
-                      style: const TextStyle(fontSize: 10.5, color: AppColors.textFaint, fontWeight: FontWeight.w700, height: 1.4),
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.textFaint,
+                        fontWeight: FontWeight.w700,
+                        height: 1.4,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ],
                 ],
-                if (!isOrder && job['status'] == 'arrived' && job['arrived_at'] != null) ...[
+                if (!isOrder &&
+                    job['status'] == 'arrived' &&
+                    job['arrived_at'] != null) ...[
                   const SizedBox(height: 8),
                   WaitingTimerCard(
-                    arrivedAt: DateTime.parse(job['arrived_at'] as String).toLocal(),
+                    arrivedAt: DateTime.parse(
+                      job['arrived_at'] as String,
+                    ).toLocal(),
                     isCustomerView: false,
                   ),
                   _NoShowButton(
-                    arrivedAt: DateTime.parse(job['arrived_at'] as String).toLocal(),
+                    arrivedAt: DateTime.parse(
+                      job['arrived_at'] as String,
+                    ).toLocal(),
                     onReport: () => _handleNoShow(job['id'] as String),
                   ),
                 ],
                 const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(999)),
-                  child: Text('$fare ${context.tr('driver_home_currency')}', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.success)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$fare ${context.tr('driver_home_currency')}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.success,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1124,7 +1367,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             const SizedBox(height: 16),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Text('${context.tr('driver_home_queue_next_banner_prefix')} ${_jobs.queue.length} ${context.tr('driver_home_queue_next_banner_suffix')}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: AppColors.textFaint)),
+              child: Text(
+                '${context.tr('driver_home_queue_next_banner_prefix')} ${_jobs.queue.length} ${context.tr('driver_home_queue_next_banner_suffix')}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                  color: AppColors.textFaint,
+                ),
+              ),
             ),
             const SizedBox(height: 8),
             _QueueList(jobs: _jobs.queue, onTap: _jobs.switchToQueued),
@@ -1134,10 +1384,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             ElevatedButton(
               onPressed: _busy ? null : _advanceOrder,
               style: ElevatedButton.styleFrom(
-                backgroundColor: _jobs.pickedUp ? AppColors.success : AppColors.primary,
+                backgroundColor: _jobs.pickedUp
+                    ? AppColors.success
+                    : AppColors.primary,
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
-              child: Text(_jobs.pickedUp ? context.tr('driver_home_order_delivered') : context.tr('driver_home_order_picked_up_action')),
+              child: Text(
+                _jobs.pickedUp
+                    ? context.tr('driver_home_order_delivered')
+                    : context.tr('driver_home_order_picked_up_action'),
+              ),
             )
           else ...[
             _RideStepButtons(
@@ -1148,7 +1404,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               destinationLat: destination?.$1,
               destinationLng: destination?.$2,
             ),
-            if (_jobs.rideStep == 'accepted' || _jobs.rideStep == 'arrived') ...[
+            if (_jobs.rideStep == 'accepted' ||
+                _jobs.rideStep == 'arrived') ...[
               const SizedBox(height: 10),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
@@ -1191,7 +1448,11 @@ class _StatusCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: online ? const Color(0xFFF0FDF4) : context.surfaceColor,
-        border: Border.all(color: online ? const Color(0xFF16A34A).withValues(alpha: 0.3) : const Color(0xFFE5E7EB)),
+        border: Border.all(
+          color: online
+              ? const Color(0xFF16A34A).withValues(alpha: 0.3)
+              : const Color(0xFFE5E7EB),
+        ),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -1199,8 +1460,12 @@ class _StatusCard extends StatelessWidget {
           CircleAvatar(
             radius: 26,
             backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-            backgroundImage: (photoUrl != null && photoUrl!.isNotEmpty) ? NetworkImage(photoUrl!) : null,
-            child: (photoUrl == null || photoUrl!.isEmpty) ? const Text('🚗', style: TextStyle(fontSize: 22)) : null,
+            backgroundImage: (photoUrl != null && photoUrl!.isNotEmpty)
+                ? NetworkImage(photoUrl!)
+                : null,
+            child: (photoUrl == null || photoUrl!.isEmpty)
+                ? const Text('🚗', style: TextStyle(fontSize: 22))
+                : null,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1209,17 +1474,37 @@ class _StatusCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Flexible(child: Text(driverName, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15), overflow: TextOverflow.ellipsis)),
+                    Flexible(
+                      child: Text(
+                        driverName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     if (verified) ...[
                       const SizedBox(width: 4),
-                      const Icon(Icons.verified, size: 15, color: AppColors.primary),
+                      const Icon(
+                        Icons.verified,
+                        size: 15,
+                        color: AppColors.primary,
+                      ),
                     ],
                   ],
                 ),
                 const SizedBox(height: 2),
                 // Phone number doubles as the driver's ID throughout the
                 // app (no separate driver-ID field exists in the schema).
-                Text(driverPhone, style: const TextStyle(fontSize: 11, color: AppColors.textFaint), textDirection: TextDirection.ltr),
+                Text(
+                  driverPhone,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textFaint,
+                  ),
+                  textDirection: TextDirection.ltr,
+                ),
               ],
             ),
           ),
@@ -1231,8 +1516,14 @@ class _StatusCard extends StatelessWidget {
                 activeTrackColor: AppColors.success,
               ),
               Text(
-                online ? context.tr('driver_home_status_online') : context.tr('driver_home_status_offline'),
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: online ? AppColors.success : AppColors.textFaint),
+                online
+                    ? context.tr('driver_home_status_online')
+                    : context.tr('driver_home_status_offline'),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: online ? AppColors.success : AppColors.textFaint,
+                ),
               ),
             ],
           ),
@@ -1270,20 +1561,47 @@ class _ServicesBar extends StatelessWidget {
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          _ServiceCard(emoji: '🔧', label: context.tr('driver_home_service_maintenance'), onTap: onMaintenance),
-          _ServiceCard(emoji: '🆘', label: context.tr('driver_home_service_emergency'), color: AppColors.error, onTap: onEmergency),
+          _ServiceCard(
+            emoji: '🔧',
+            label: context.tr('driver_home_service_maintenance'),
+            onTap: onMaintenance,
+          ),
+          _ServiceCard(
+            emoji: '🆘',
+            label: context.tr('driver_home_service_emergency'),
+            color: AppColors.error,
+            onTap: onEmergency,
+          ),
           if (showAirport)
             StreamBuilder<List<Map<String, dynamic>>>(
               stream: airportBadgeStream,
               builder: (context, snap) {
                 final count = (snap.data ?? [])
-                    .where((r) => r['status'] == 'pending' && (r['driver_phone'] == null || (r['driver_phone'] as String).isEmpty))
+                    .where(
+                      (r) =>
+                          r['status'] == 'pending' &&
+                          (r['driver_phone'] == null ||
+                              (r['driver_phone'] as String).isEmpty),
+                    )
                     .length;
-                return _ServiceCard(emoji: '✈️', label: context.tr('driver_home_service_airport'), badge: count, onTap: onAirport);
+                return _ServiceCard(
+                  emoji: '✈️',
+                  label: context.tr('driver_home_service_airport'),
+                  badge: count,
+                  onTap: onAirport,
+                );
               },
             ),
-          _ServiceCard(emoji: '🛡️', label: context.tr('driver_home_service_safety'), onTap: onSafety),
-          _ServiceCard(emoji: '🛵', label: context.tr('driver_home_service_delivery'), onTap: onDelivery),
+          _ServiceCard(
+            emoji: '🛡️',
+            label: context.tr('driver_home_service_safety'),
+            onTap: onSafety,
+          ),
+          _ServiceCard(
+            emoji: '🛵',
+            label: context.tr('driver_home_service_delivery'),
+            onTap: onDelivery,
+          ),
         ],
       ),
     );
@@ -1296,7 +1614,13 @@ class _ServiceCard extends StatelessWidget {
   final Color? color;
   final int badge;
   final VoidCallback onTap;
-  const _ServiceCard({required this.emoji, required this.label, this.color, this.badge = 0, required this.onTap});
+  const _ServiceCard({
+    required this.emoji,
+    required this.label,
+    this.color,
+    this.badge = 0,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1327,15 +1651,36 @@ class _ServiceCard extends StatelessWidget {
                         right: -8,
                         top: -4,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(color: AppColors.error, borderRadius: BorderRadius.circular(999)),
-                          child: Text('$badge', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.error,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '$badge',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
                         ),
                       ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(label, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1355,7 +1700,11 @@ class _StatsRow extends StatelessWidget {
   final int? trips;
   final int? todayMinutes;
   final double? rating;
-  const _StatsRow({required this.trips, required this.todayMinutes, required this.rating});
+  const _StatsRow({
+    required this.trips,
+    required this.todayMinutes,
+    required this.rating,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1363,7 +1712,13 @@ class _StatsRow extends StatelessWidget {
     final mins = todayMinutes == null ? null : todayMinutes! % 60;
     return Row(
       children: [
-        Expanded(child: _StatTile(emoji: '🏁', value: trips?.toString() ?? '…', label: context.tr('driver_home_stat_trips'))),
+        Expanded(
+          child: _StatTile(
+            emoji: '🏁',
+            value: trips?.toString() ?? '…',
+            label: context.tr('driver_home_stat_trips'),
+          ),
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: _StatTile(
@@ -1389,7 +1744,11 @@ class _StatTile extends StatelessWidget {
   final String emoji;
   final String value;
   final String label;
-  const _StatTile({required this.emoji, required this.value, required this.label});
+  const _StatTile({
+    required this.emoji,
+    required this.value,
+    required this.label,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1404,9 +1763,20 @@ class _StatTile extends StatelessWidget {
         children: [
           Text(emoji, style: const TextStyle(fontSize: 16)),
           const SizedBox(height: 4),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          ),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textFaint, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              color: AppColors.textFaint,
+              fontWeight: FontWeight.w700,
+            ),
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
@@ -1421,8 +1791,12 @@ class _IdleView extends StatefulWidget {
   State<_IdleView> createState() => _IdleViewState();
 }
 
-class _IdleViewState extends State<_IdleView> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+class _IdleViewState extends State<_IdleView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  )..repeat();
 
   @override
   void dispose() {
@@ -1439,9 +1813,15 @@ class _IdleViewState extends State<_IdleView> with SingleTickerProviderStateMixi
           children: [
             const Text('🔴', style: TextStyle(fontSize: 40)),
             const SizedBox(height: 12),
-            Text(context.tr('driver_home_idle_offline_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+            Text(
+              context.tr('driver_home_idle_offline_title'),
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+            ),
             const SizedBox(height: 4),
-            Text(context.tr('driver_home_idle_offline_subtitle'), style: const TextStyle(color: AppColors.textFaint, fontSize: 12)),
+            Text(
+              context.tr('driver_home_idle_offline_subtitle'),
+              style: const TextStyle(color: AppColors.textFaint, fontSize: 12),
+            ),
           ],
         ),
       );
@@ -1464,7 +1844,10 @@ class _IdleViewState extends State<_IdleView> with SingleTickerProviderStateMixi
                     Container(
                       width: 56,
                       height: 56,
-                      decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
                       alignment: Alignment.center,
                       child: const Text('🚗', style: TextStyle(fontSize: 24)),
                     ),
@@ -1474,7 +1857,14 @@ class _IdleViewState extends State<_IdleView> with SingleTickerProviderStateMixi
             ),
           ),
           const SizedBox(height: 16),
-          Text(context.tr('driver_home_idle_waiting'), style: const TextStyle(color: AppColors.textFaint, fontSize: 13, fontWeight: FontWeight.w700)),
+          Text(
+            context.tr('driver_home_idle_waiting'),
+            style: const TextStyle(
+              color: AppColors.textFaint,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ],
       ),
     );
@@ -1488,7 +1878,10 @@ class _IdleViewState extends State<_IdleView> with SingleTickerProviderStateMixi
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.primary.withValues(alpha: opacity * 0.6), width: 2),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: opacity * 0.6),
+          width: 2,
+        ),
       ),
     );
   }
@@ -1523,8 +1916,12 @@ class _QueueTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isOrder = job.type == 'order';
     final data = job.data;
-    final from = isOrder ? (data['store_name'] as String? ?? '') : (data['from_area'] as String? ?? '');
-    final to = isOrder ? (data['address'] as String? ?? data['area'] as String? ?? '') : (data['to_area'] as String? ?? '');
+    final from = isOrder
+        ? (data['store_name'] as String? ?? '')
+        : (data['from_area'] as String? ?? '');
+    final to = isOrder
+        ? (data['address'] as String? ?? data['area'] as String? ?? '')
+        : (data['to_area'] as String? ?? '');
     final fare = data['fare'] ?? data['total'] ?? data['delivery_fee'] ?? 0;
 
     return Material(
@@ -1547,13 +1944,32 @@ class _QueueTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('$from ← $to', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      '$from ← $to',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 2),
-                    Text('$fare ${context.tr('driver_home_currency')}', style: const TextStyle(fontSize: 11, color: AppColors.success, fontWeight: FontWeight.w700)),
+                    Text(
+                      '$fare ${context.tr('driver_home_currency')}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.success,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const Icon(Icons.play_circle_fill, color: AppColors.primary, size: 26),
+              const Icon(
+                Icons.play_circle_fill,
+                color: AppColors.primary,
+                size: 26,
+              ),
             ],
           ),
         ),
@@ -1587,7 +2003,9 @@ class _OffersListPanel extends StatelessWidget {
             const Text('🔔', style: TextStyle(fontSize: 22)),
             const SizedBox(width: 8),
             Text(
-              offers.length == 1 ? context.tr('driver_home_offer_singular') : '${context.tr('driver_home_offer_plural_prefix')} ${offers.length} ${context.tr('driver_home_offer_plural_suffix')}',
+              offers.length == 1
+                  ? context.tr('driver_home_offer_singular')
+                  : '${context.tr('driver_home_offer_plural_prefix')} ${offers.length} ${context.tr('driver_home_offer_plural_suffix')}',
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
             ),
           ],
@@ -1618,7 +2036,12 @@ class _OfferCard extends StatelessWidget {
   final bool busy;
   final VoidCallback onAccept;
   final VoidCallback onReject;
-  const _OfferCard({required this.offer, required this.busy, required this.onAccept, required this.onReject});
+  const _OfferCard({
+    required this.offer,
+    required this.busy,
+    required this.onAccept,
+    required this.onReject,
+  });
 
   double? _num(dynamic v) => v == null ? null : (v as num).toDouble();
 
@@ -1626,21 +2049,36 @@ class _OfferCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final data = offer.data;
     final isOrder = offer.targetType == 'order';
-    final from = isOrder ? (data['store_name'] as String? ?? '') : (data['from_area'] as String? ?? '');
-    final to = isOrder ? (data['address'] as String? ?? data['area'] as String? ?? '') : (data['to_area'] as String? ?? '');
+    final from = isOrder
+        ? (data['store_name'] as String? ?? '')
+        : (data['from_area'] as String? ?? '');
+    final to = isOrder
+        ? (data['address'] as String? ?? data['area'] as String? ?? '')
+        : (data['to_area'] as String? ?? '');
     final fare = data['fare'] ?? data['total'] ?? data['delivery_fee'] ?? '';
     final fromLat = _num(isOrder ? data['store_lat'] : data['from_lat']);
     final fromLng = _num(isOrder ? data['store_lng'] : data['from_lng']);
-    final toLat = _num(isOrder ? (data['customer_lat'] ?? data['store_lat']) : data['to_lat']);
-    final toLng = _num(isOrder ? (data['customer_lng'] ?? data['store_lng']) : data['to_lng']);
-    final hasMap = fromLat != null && fromLng != null && toLat != null && toLng != null;
+    final toLat = _num(
+      isOrder ? (data['customer_lat'] ?? data['store_lat']) : data['to_lat'],
+    );
+    final toLng = _num(
+      isOrder ? (data['customer_lng'] ?? data['store_lng']) : data['to_lng'],
+    );
+    final hasMap =
+        fromLat != null && fromLng != null && toLat != null && toLng != null;
     final remaining = offer.expiresAt?.difference(DateTime.now()).inSeconds;
 
     return Container(
       decoration: BoxDecoration(
         color: context.surfaceColor,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 16, offset: Offset(0, 6))],
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x22000000),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -1653,19 +2091,39 @@ class _OfferCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Image.network(
-                    staticRouteMapUrl(fromLat: fromLat, fromLng: fromLng, toLat: toLat, toLng: toLng, width: 640, height: 220),
+                    staticRouteMapUrl(
+                      fromLat: fromLat,
+                      fromLng: fromLng,
+                      toLat: toLat,
+                      toLng: toLng,
+                      width: 640,
+                      height: 220,
+                    ),
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(color: AppColors.primaryLight),
+                    errorBuilder: (context, error, stackTrace) =>
+                        Container(color: AppColors.primaryLight),
                   ),
                   Positioned(
                     top: 8,
                     right: 8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(999)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       child: Text(
-                        isOrder ? context.tr('driver_home_offer_type_order') : context.tr('driver_home_offer_type_ride'),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11),
+                        isOrder
+                            ? context.tr('driver_home_offer_type_order')
+                            : context.tr('driver_home_offer_type_ride'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 11,
+                        ),
                       ),
                     ),
                   ),
@@ -1682,7 +2140,14 @@ class _OfferCard extends StatelessWidget {
                           border: Border.all(color: Colors.white70, width: 2),
                         ),
                         alignment: Alignment.center,
-                        child: Text('${remaining < 0 ? 0 : remaining}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
+                        child: Text(
+                          '${remaining < 0 ? 0 : remaining}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -1694,13 +2159,17 @@ class _OfferCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _RouteRow(from: from, to: to, stops: _stopNames(data)),
-                if (data['ride_type'] == 'airport') _AirportFlightChip(data: data),
-                if (data['customer_phone'] != null && (data['customer_phone'] as String).isNotEmpty) ...[
+                if (data['ride_type'] == 'airport')
+                  _AirportFlightChip(data: data),
+                if (data['customer_phone'] != null &&
+                    (data['customer_phone'] as String).isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: TrustBadge(
-                      future: RatingsRepository().customerReliability(data['customer_phone'] as String),
+                      future: RatingsRepository().customerReliability(
+                        data['customer_phone'] as String,
+                      ),
                       trustedLabel: context.tr('driver_home_trusted_customer'),
                     ),
                   ),
@@ -1709,12 +2178,30 @@ class _OfferCard extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    if (data['distance_km'] != null) _metaChip('${(data['distance_km'] as num).toStringAsFixed(1)} ${context.tr('driver_home_unit_km')}'),
-                    if (data['eta_minutes'] != null) _metaChip('${data['eta_minutes']} ${context.tr('driver_home_unit_min')}'),
+                    if (data['distance_km'] != null)
+                      _metaChip(
+                        '${(data['distance_km'] as num).toStringAsFixed(1)} ${context.tr('driver_home_unit_km')}',
+                      ),
+                    if (data['eta_minutes'] != null)
+                      _metaChip(
+                        '${data['eta_minutes']} ${context.tr('driver_home_unit_min')}',
+                      ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(10)),
-                      child: Text('$fare ${context.tr('driver_home_currency')}', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.success)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$fare ${context.tr('driver_home_currency')}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.success,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1724,7 +2211,9 @@ class _OfferCard extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: busy ? null : onReject,
-                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
                         child: Text(context.tr('driver_home_reject')),
                       ),
                     ),
@@ -1732,9 +2221,19 @@ class _OfferCard extends StatelessWidget {
                     Expanded(
                       child: ElevatedButton(
                         onPressed: busy ? null : onAccept,
-                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.success, padding: const EdgeInsets.symmetric(vertical: 12)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.success,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
                         child: busy
-                            ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            ? const SizedBox(
+                                height: 16,
+                                width: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
                             : Text(context.tr('driver_home_accept')),
                       ),
                     ),
@@ -1751,8 +2250,18 @@ class _OfferCard extends StatelessWidget {
   Widget _metaChip(String value) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(10)),
-      child: Text(value, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11, color: AppColors.primary)),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        value,
+        style: const TextStyle(
+          fontWeight: FontWeight.w800,
+          fontSize: 11,
+          color: AppColors.primary,
+        ),
+      ),
     );
   }
 }
@@ -1782,7 +2291,9 @@ class _NoShowButtonState extends State<_NoShowButton> {
   }
 
   void _check() {
-    final elapsedMinutes = DateTime.now().difference(widget.arrivedAt).inMinutes;
+    final elapsedMinutes = DateTime.now()
+        .difference(widget.arrivedAt)
+        .inMinutes;
     final ready = elapsedMinutes >= PricingSettings.noShowGraceMinutes;
     if (ready != _ready && mounted) setState(() => _ready = ready);
   }
@@ -1800,10 +2311,16 @@ class _NoShowButtonState extends State<_NoShowButton> {
         title: Text(context.tr('driver_home_noshow_dialog_title')),
         content: Text(context.tr('driver_home_noshow_dialog_body')),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.tr('driver_home_noshow_dialog_cancel'))),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.tr('driver_home_noshow_dialog_cancel')),
+          ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(context.tr('driver_home_noshow_dialog_confirm'), style: const TextStyle(color: AppColors.error)),
+            child: Text(
+              context.tr('driver_home_noshow_dialog_confirm'),
+              style: const TextStyle(color: AppColors.error),
+            ),
           ),
         ],
       ),
@@ -1822,7 +2339,10 @@ class _NoShowButtonState extends State<_NoShowButton> {
       child: OutlinedButton.icon(
         onPressed: _busy ? null : _confirm,
         icon: const Icon(Icons.person_off_outlined, color: AppColors.error),
-        label: Text(context.tr('driver_home_noshow_button_label'), style: const TextStyle(color: AppColors.error)),
+        label: Text(
+          context.tr('driver_home_noshow_button_label'),
+          style: const TextStyle(color: AppColors.error),
+        ),
         style: OutlinedButton.styleFrom(
           side: const BorderSide(color: AppColors.error),
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1848,33 +2368,53 @@ class _CustomerContactRow extends StatelessWidget {
   // its own native active-job UI instead of pushing RideTrackingScreen.
   final String? rideId;
   final String? myPhone;
-  const _CustomerContactRow({required this.name, required this.phone, this.rideId, this.myPhone});
+  const _CustomerContactRow({
+    required this.name,
+    required this.phone,
+    this.rideId,
+    this.myPhone,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: context.mutedSurface, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+        color: context.mutedSurface,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Row(
         children: [
           Expanded(
             child: Text(
-              (name != null && name!.isNotEmpty) ? name! : context.tr('driver_home_customer_fallback_name'),
+              (name != null && name!.isNotEmpty)
+                  ? name!
+                  : context.tr('driver_home_customer_fallback_name'),
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (rideId != null && rideId!.isNotEmpty && myPhone != null && myPhone!.isNotEmpty)
+          if (rideId != null &&
+              rideId!.isNotEmpty &&
+              myPhone != null &&
+              myPhone!.isNotEmpty)
             IconButton(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => RideChatScreen(
-                  rideId: rideId!,
-                  myPhone: myPhone!,
-                  myRole: 'driver',
-                  otherPartyName: (name != null && name!.isNotEmpty) ? name! : context.tr('driver_home_customer_fallback_name'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => RideChatScreen(
+                    rideId: rideId!,
+                    myPhone: myPhone!,
+                    myRole: 'driver',
+                    otherPartyName: (name != null && name!.isNotEmpty)
+                        ? name!
+                        : context.tr('driver_home_customer_fallback_name'),
+                  ),
                 ),
-              )),
-              icon: const Icon(Icons.chat_bubble_outline, color: AppColors.primary),
+              ),
+              icon: const Icon(
+                Icons.chat_bubble_outline,
+                color: AppColors.primary,
+              ),
               tooltip: context.tr('ride_tracking_chat_tooltip'),
               visualDensity: VisualDensity.compact,
             ),
@@ -1908,7 +2448,13 @@ class _RouteMapCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: context.surfaceColor,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))],
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -1919,22 +2465,42 @@ class _RouteMapCard extends StatelessWidget {
               children: [
                 const Text('🗺️', style: TextStyle(fontSize: 14)),
                 const SizedBox(width: 6),
-                Text(context.tr('driver_home_route_map_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                Text(
+                  context.tr('driver_home_route_map_title'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           ),
           AspectRatio(
             aspectRatio: 640 / 280,
             child: Image.network(
-              staticRouteMapUrl(fromLat: o.$1, fromLng: o.$2, toLat: destination.$1, toLng: destination.$2),
+              staticRouteMapUrl(
+                fromLat: o.$1,
+                fromLng: o.$2,
+                toLat: destination.$1,
+                toLng: destination.$2,
+              ),
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) => Container(
                 color: const Color(0xFFF3F4F6),
                 alignment: Alignment.center,
-                child: Text(context.tr('driver_home_route_map_error'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                child: Text(
+                  context.tr('driver_home_route_map_error'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textFaint,
+                  ),
+                ),
               ),
-              loadingBuilder: (context, child, progress) =>
-                  progress == null ? child : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              loadingBuilder: (context, child, progress) => progress == null
+                  ? child
+                  : const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
             ),
           ),
           Padding(
@@ -1942,10 +2508,14 @@ class _RouteMapCard extends StatelessWidget {
             child: SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: () => openMapsNavigation(destination.$1, destination.$2),
+                onPressed: () =>
+                    openMapsNavigation(destination.$1, destination.$2),
                 icon: const Icon(Icons.navigation_outlined),
                 label: Text(context.tr('driver_home_open_maps_button')),
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: const EdgeInsets.symmetric(vertical: 12)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
               ),
             ),
           ),
@@ -1974,12 +2544,16 @@ class _RouteRow extends StatelessWidget {
   final String from;
   final String to;
   final List<String> stops;
-  const _RouteRow({required this.from, required this.to, this.stops = const []});
+  const _RouteRow({
+    required this.from,
+    required this.to,
+    this.stops = const [],
+  });
 
   Widget _connector() => Padding(
-        padding: const EdgeInsets.only(right: 4.5),
-        child: Container(width: 1.5, height: 14, color: const Color(0xFFE5E7EB)),
-      );
+    padding: const EdgeInsets.only(right: 4.5),
+    child: Container(width: 1.5, height: 14, color: const Color(0xFFE5E7EB)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1987,27 +2561,73 @@ class _RouteRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            Container(width: 10, height: 10, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
+            Container(
+              width: 10,
+              height: 10,
+              decoration: const BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+              ),
+            ),
             const SizedBox(width: 8),
-            Expanded(child: Text(from, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+            Expanded(
+              child: Text(
+                from,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ],
         ),
         for (final stop in stops) ...[
           _connector(),
           Row(
             children: [
-              Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle)),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: AppColors.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
               const SizedBox(width: 9),
-              Expanded(child: Text('🛑 $stop', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textFaint))),
+              Expanded(
+                child: Text(
+                  '🛑 $stop',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textFaint,
+                  ),
+                ),
+              ),
             ],
           ),
         ],
         _connector(),
         Row(
           children: [
-            Container(width: 10, height: 10, decoration: const BoxDecoration(color: Color(0xFFEF4444), shape: BoxShape.circle)),
+            Container(
+              width: 10,
+              height: 10,
+              decoration: const BoxDecoration(
+                color: Color(0xFFEF4444),
+                shape: BoxShape.circle,
+              ),
+            ),
             const SizedBox(width: 8),
-            Expanded(child: Text(to, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+            Expanded(
+              child: Text(
+                to,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ],
         ),
       ],
@@ -2028,19 +2648,31 @@ class _RouteRow extends StatelessWidget {
 class _ArrivalDeadlineChip extends StatelessWidget {
   final String? acceptedAt;
   final num? etaMinutes;
-  const _ArrivalDeadlineChip({required this.acceptedAt, required this.etaMinutes});
+  const _ArrivalDeadlineChip({
+    required this.acceptedAt,
+    required this.etaMinutes,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final accepted = acceptedAt == null ? null : DateTime.tryParse(acceptedAt!)?.toLocal();
+    final accepted = acceptedAt == null
+        ? null
+        : DateTime.tryParse(acceptedAt!)?.toLocal();
     if (accepted == null || etaMinutes == null) return const SizedBox.shrink();
     final deadline = accepted.add(Duration(minutes: etaMinutes!.round()));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF3C7),
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Text(
         '${context.tr('driver_home_arrival_deadline_prefix')} ${arTime(deadline)} ${context.tr('driver_home_arrival_deadline_suffix')}',
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: Color(0xFF92400E),
+        ),
       ),
     );
   }
@@ -2091,16 +2723,25 @@ class _DriverDistanceReadoutState extends State<_DriverDistanceReadout> {
   DateTime? _routedAt;
 
   void _maybeFetchRoute(double lat, double lng) {
-    final movedFar = _routedForLat == null || haversineKm(lat, lng, _routedForLat!, _routedForLng!) > 0.3;
-    final stale = _routedAt == null || DateTime.now().difference(_routedAt!) > const Duration(seconds: 30);
+    final movedFar =
+        _routedForLat == null ||
+        haversineKm(lat, lng, _routedForLat!, _routedForLng!) > 0.3;
+    final stale =
+        _routedAt == null ||
+        DateTime.now().difference(_routedAt!) > const Duration(seconds: 30);
     if (!movedFar && !stale) return;
     _routedForLat = lat;
     _routedForLng = lng;
     _routedAt = DateTime.now();
-    _directionsService.fetchRoadRoute([PlaceResult('', lat, lng), PlaceResult('', widget.targetLat, widget.targetLng)]).then((route) {
-      if (!mounted || route == null) return;
-      setState(() => _routedRoute = route);
-    });
+    _directionsService
+        .fetchRoadRoute([
+          PlaceResult('', lat, lng),
+          PlaceResult('', widget.targetLat, widget.targetLng),
+        ])
+        .then((route) {
+          if (!mounted || route == null) return;
+          setState(() => _routedRoute = route);
+        });
   }
 
   @override
@@ -2108,24 +2749,45 @@ class _DriverDistanceReadoutState extends State<_DriverDistanceReadout> {
     return StreamBuilder<List<Map<String, dynamic>>>(
       stream: RideRepository().watchDriverLocation(widget.driverPhone),
       builder: (context, snap) {
-        final loc = (snap.data != null && snap.data!.isNotEmpty) ? snap.data!.first : null;
+        final loc = (snap.data != null && snap.data!.isNotEmpty)
+            ? snap.data!.first
+            : null;
         final lat = (loc?['lat'] as num?)?.toDouble();
         final lng = (loc?['lng'] as num?)?.toDouble();
         if (lat == null || lng == null) return const SizedBox.shrink();
 
-        WidgetsBinding.instance.addPostFrameCallback((_) => _maybeFetchRoute(lat, lng));
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _maybeFetchRoute(lat, lng),
+        );
 
-        final distanceKm = _routedRoute?.km ?? (haversineKm(lat, lng, widget.targetLat, widget.targetLng) * roadFactor);
+        final distanceKm =
+            _routedRoute?.km ??
+            (haversineKm(lat, lng, widget.targetLat, widget.targetLng) *
+                roadFactor);
         final distanceM = distanceKm * 1000;
-        final etaMin = _routedRoute?.minutes ?? (distanceKm / 25 * 60).ceil().clamp(1, 999); // ~25 km/h city average fallback
-        final distanceLabel = distanceM < 1000 ? '${distanceM.round()} ${context.tr('driver_home_unit_meter')}' : '${distanceKm.toStringAsFixed(1)} ${context.tr('driver_home_unit_km')}';
+        final etaMin =
+            _routedRoute?.minutes ??
+            (distanceKm / 25 * 60).ceil().clamp(
+              1,
+              999,
+            ); // ~25 km/h city average fallback
+        final distanceLabel = distanceM < 1000
+            ? '${distanceM.round()} ${context.tr('driver_home_unit_meter')}'
+            : '${distanceKm.toStringAsFixed(1)} ${context.tr('driver_home_unit_km')}';
         final text = widget.headingToPickup
             ? '${context.tr('driver_home_distance_to_customer_prefix')} $distanceLabel ${context.tr('driver_home_distance_eta_suffix')}$etaMin ${context.tr('driver_home_eta_minutes_suffix')}'
             : '${context.tr('driver_home_distance_to_destination_prefix')} $distanceLabel ${context.tr('driver_home_distance_eta_suffix')}$etaMin ${context.tr('driver_home_eta_minutes_suffix')}';
 
         return Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Text(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.primary)),
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+            ),
+          ),
         );
       },
     );
@@ -2139,14 +2801,28 @@ class _AirportFlightChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final raw = data['flight_time'];
-    final flightTime = raw == null ? null : DateTime.tryParse(raw.toString())?.toLocal();
+    final flightTime = raw == null
+        ? null
+        : DateTime.tryParse(raw.toString())?.toLocal();
     if (flightTime == null) return const SizedBox.shrink();
     final direction = data['airport_direction'] as String? ?? 'departure';
-    final label = direction == 'departure' ? context.tr('driver_home_flight_departure_short') : context.tr('driver_home_flight_arrival_short');
+    final label = direction == 'departure'
+        ? context.tr('driver_home_flight_departure_short')
+        : context.tr('driver_home_flight_arrival_short');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(999)),
-      child: Text('✈️ $label ${arDateTime(flightTime)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8))),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '✈️ $label ${arDateTime(flightTime)}',
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: Color(0xFF1D4ED8),
+        ),
+      ),
     );
   }
 }
@@ -2167,29 +2843,51 @@ class _AirportDetailsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final direction = data['airport_direction'] as String? ?? 'departure';
-    final directionLabel = direction == 'departure' ? context.tr('driver_home_airport_direction_departure') : context.tr('driver_home_airport_direction_arrival');
+    final directionLabel = direction == 'departure'
+        ? context.tr('driver_home_airport_direction_departure')
+        : context.tr('driver_home_airport_direction_arrival');
     final rawFlightTime = data['flight_time'];
-    final flightTime = rawFlightTime == null ? null : DateTime.tryParse(rawFlightTime.toString())?.toLocal();
+    final flightTime = rawFlightTime == null
+        ? null
+        : DateTime.tryParse(rawFlightTime.toString())?.toLocal();
     final notes = (data['notes'] as String?) ?? '';
     final lines = notes.split(' — ').where((l) => l.trim().isNotEmpty).toList();
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4)),
-      ]),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(directionLabel, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+          Text(
+            directionLabel,
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+          ),
           if (flightTime != null) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Text(
                 '🕐 ${direction == "departure" ? context.tr('driver_home_flight_departure_time_label') : context.tr('driver_home_flight_arrival_time_label')}: ${arDateTime(flightTime)}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF1D4ED8)),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF1D4ED8),
+                ),
               ),
             ),
           ],
@@ -2199,31 +2897,69 @@ class _AirportDetailsCard extends StatelessWidget {
           // unlabeled with vehicle/companions/bags/address lines below) —
           // reported, and confirmed against real ride data, as not
           // reliably visible to the driver before this.
-          if (data['airline_name'] != null || data['flight_number'] != null || data['terminal'] != null || data['flight_country'] != null) ...[
+          if (data['airline_name'] != null ||
+              data['flight_number'] != null ||
+              data['terminal'] != null ||
+              data['flight_country'] != null) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: context.mutedSurface, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(
+                color: context.mutedSurface,
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (data['airline_name'] != null) Text('✈️ ${context.tr('airport_airline_label')}: ${data['airline_name']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  if (data['flight_number'] != null) Text('🎫 ${context.tr('airport_flight_no_label')}: ${data['flight_number']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  if (data['terminal'] != null) Text('🏁 ${context.tr('airport_terminal_label')}: ${data['terminal']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  if (data['airline_name'] != null)
+                    Text(
+                      '✈️ ${context.tr('airport_airline_label')}: ${data['airline_name']}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  if (data['flight_number'] != null)
+                    Text(
+                      '🎫 ${context.tr('airport_flight_no_label')}: ${data['flight_number']}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  if (data['terminal'] != null)
+                    Text(
+                      '🏁 ${context.tr('airport_terminal_label')}: ${data['terminal']}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   if (data['flight_country'] != null)
                     Text(
                       '🌍 ${direction == "departure" ? context.tr('airport_country_label_departure') : context.tr('airport_country_label_arrival')}: ${data['flight_country']}',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                 ],
               ),
             ),
           ],
           const SizedBox(height: 10),
-          ...lines.map((l) => Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(l, style: const TextStyle(fontSize: 12, color: AppColors.textFaint)),
-              )),
+          ...lines.map(
+            (l) => Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                l,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textFaint,
+                ),
+              ),
+            ),
+          ),
           // db/security-215 — only ever shown once this driver is actually
           // the ride's assigned driver (this card itself only renders
           // post-acceptance), matching get_ride_ticket_attachment()'s own
@@ -2235,9 +2971,12 @@ class _AirportDetailsCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => TicketViewerScreen(rideId: data['id'].toString()),
-                )),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        TicketViewerScreen(rideId: data['id'].toString()),
+                  ),
+                ),
                 icon: const Icon(Icons.confirmation_number_outlined, size: 18),
                 label: Text(context.tr('airport_ride_detail_view_ticket')),
               ),
@@ -2247,8 +2986,21 @@ class _AirportDetailsCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('driver_home_airport_total_label'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-              Text('$fare ${context.tr('driver_home_currency')}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: AppColors.success)),
+              Text(
+                context.tr('driver_home_airport_total_label'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                ),
+              ),
+              Text(
+                '$fare ${context.tr('driver_home_currency')}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                  color: AppColors.success,
+                ),
+              ),
             ],
           ),
         ],
@@ -2261,7 +3013,11 @@ class _ReceiptDialog extends StatelessWidget {
   final RideSettlement settlement;
   final String rideId;
   final String driverPhone;
-  const _ReceiptDialog({required this.settlement, required this.rideId, required this.driverPhone});
+  const _ReceiptDialog({
+    required this.settlement,
+    required this.rideId,
+    required this.driverPhone,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2286,8 +3042,15 @@ class _ReceiptDialog extends StatelessWidget {
             // matching on phone alone would wrongly pull the customer's
             // late-boarding fee into the driver's own receipt.
             final lateFee = (snap.data ?? [])
-                .where((p) => p['phone'] == driverPhone && (p['note'] as String? ?? '').contains('تأخير وصول'))
-                .fold<double>(0, (sum, p) => sum + ((p['amount'] as num).abs()));
+                .where(
+                  (p) =>
+                      p['phone'] == driverPhone &&
+                      (p['note'] as String? ?? '').contains('تأخير وصول'),
+                )
+                .fold<double>(
+                  0,
+                  (sum, p) => sum + ((p['amount'] as num).abs()),
+                );
 
             final currency = context.tr('driver_home_currency');
             String egp(double v) => '${v.toStringAsFixed(0)} $currency';
@@ -2296,16 +3059,35 @@ class _ReceiptDialog extends StatelessWidget {
               children: [
                 const Text('✅', style: TextStyle(fontSize: 40)),
                 const SizedBox(height: 8),
-                Text(context.tr('driver_home_receipt_title'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                Text(
+                  context.tr('driver_home_receipt_title'),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
                 const SizedBox(height: 20),
                 _row(context.tr('driver_home_receipt_fare_label'), egp(s.fare)),
                 const Divider(height: 24),
-                _row('${context.tr('driver_home_receipt_commission_prefix')}${s.rate.toStringAsFixed(0)}${context.tr('driver_home_receipt_commission_suffix')}', '- ${egp(s.commission)}', color: AppColors.error),
+                _row(
+                  '${context.tr('driver_home_receipt_commission_prefix')}${s.rate.toStringAsFixed(0)}${context.tr('driver_home_receipt_commission_suffix')}',
+                  '- ${egp(s.commission)}',
+                  color: AppColors.error,
+                ),
                 const Divider(height: 24),
-                _row(context.tr('driver_home_receipt_total_earned'), egp(s.driverEarn), bold: true, color: AppColors.success),
+                _row(
+                  context.tr('driver_home_receipt_total_earned'),
+                  egp(s.driverEarn),
+                  bold: true,
+                  color: AppColors.success,
+                ),
                 if (lateFee > 0) ...[
                   const Divider(height: 24),
-                  _row(context.tr('driver_home_receipt_late_fee_label'), '- ${egp(lateFee)}', color: AppColors.error),
+                  _row(
+                    context.tr('driver_home_receipt_late_fee_label'),
+                    '- ${egp(lateFee)}',
+                    color: AppColors.error,
+                  ),
                 ],
                 const SizedBox(height: 24),
                 SizedBox(
@@ -2333,7 +3115,11 @@ class _ReceiptDialog extends StatelessWidget {
       value: value,
       flexLabel: true,
       gap: 12,
-      labelStyle: const TextStyle(fontSize: 13, color: AppColors.textFaint, fontWeight: FontWeight.w700),
+      labelStyle: const TextStyle(
+        fontSize: 13,
+        color: AppColors.textFaint,
+        fontWeight: FontWeight.w700,
+      ),
       valueStyle: TextStyle(
         fontSize: bold ? 17 : 14,
         fontWeight: bold ? FontWeight.w900 : FontWeight.w800,
@@ -2361,7 +3147,11 @@ class _RideStepButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (step != 'accepted' && step != 'arrived' && driverPhone != null && destinationLat != null && destinationLng != null) {
+    if (step != 'accepted' &&
+        step != 'arrived' &&
+        driverPhone != null &&
+        destinationLat != null &&
+        destinationLng != null) {
       return FinishRideButton(
         busy: busy,
         onTap: onTap,
@@ -2371,8 +3161,14 @@ class _RideStepButtons extends StatelessWidget {
       );
     }
     final (label, color) = switch (step) {
-      'accepted' => (context.tr('driver_home_ride_step_arrived'), AppColors.primaryLight),
-      'arrived' => (context.tr('driver_home_ride_step_start'), AppColors.primary),
+      'accepted' => (
+        context.tr('driver_home_ride_step_arrived'),
+        AppColors.primaryLight,
+      ),
+      'arrived' => (
+        context.tr('driver_home_ride_step_start'),
+        AppColors.primary,
+      ),
       _ => (context.tr('driver_home_ride_step_finish'), AppColors.success),
     };
     final isLight = step == 'accepted';

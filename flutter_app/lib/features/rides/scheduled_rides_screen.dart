@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'ride_repository.dart';
 
 /// "رحلاتي المجدولة" — every ride the customer booked for later (db/
@@ -53,10 +54,10 @@ class _ScheduledRidesScreenState extends State<ScheduledRidesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('🗓️ ${context.tr('scheduled_rides_appbar_title')}')),
       body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
+        child: Column(children: [
+          BrandedHeader(title: '🗓️ ${context.tr('scheduled_rides_appbar_title')}'),
+          Expanded(child: RefreshIndicator(
         onRefresh: () async => _refresh(),
         child: FutureBuilder<List<Map<String, dynamic>>>(
           future: _future,
@@ -113,7 +114,8 @@ class _ScheduledRidesScreenState extends State<ScheduledRidesScreen> {
             );
           },
         ),
-        ),
+        )),
+        ]),
       ),
     );
   }

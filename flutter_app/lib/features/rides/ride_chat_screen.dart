@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'ride_chat_repository.dart';
 
 class RideChatScreen extends StatefulWidget {
@@ -54,9 +55,10 @@ class _RideChatScreenState extends State<RideChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text('💬 ${widget.otherPartyName}')),
-      body: Column(
+      body: SafeArea(
+        child: Column(
         children: [
+          BrandedHeader(title: '💬 ${widget.otherPartyName}'),
           Expanded(
             child: StreamBuilder<List<RideMessage>>(
               stream: _repo.watch(widget.rideId),
@@ -151,6 +153,7 @@ class _RideChatScreenState extends State<RideChatScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

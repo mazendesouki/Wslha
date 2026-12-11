@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'ride_repository.dart';
 
 // 0=Sunday..6=Saturday — matches Postgres extract(dow), used by both this
@@ -60,10 +61,10 @@ class _RecurringRideSchedulesScreenState extends State<RecurringRideSchedulesScr
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('🔁 ${context.tr('recurring_rides_appbar_title')}')),
       body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
+        child: Column(children: [
+          BrandedHeader(title: '🔁 ${context.tr('recurring_rides_appbar_title')}'),
+          Expanded(child: RefreshIndicator(
           onRefresh: () async => _refresh(),
           child: FutureBuilder<List<Map<String, dynamic>>>(
             future: _future,
@@ -118,8 +119,8 @@ class _RecurringRideSchedulesScreenState extends State<RecurringRideSchedulesScr
                 },
               );
             },
-          ),
-        ),
+          ))),
+        ]),
       ),
     );
   }

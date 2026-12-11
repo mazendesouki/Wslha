@@ -6,6 +6,7 @@ import '../../core/feature_flags.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../rides/cancellation_policy_screen.dart';
 import 'support_chat_screen.dart';
 
@@ -43,8 +44,12 @@ class SupportScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('support_appbar_title'))),
-      body: ListView(
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('support_appbar_title')),
+            Expanded(
+              child: ListView(
         padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
           _SectionHeader(context.tr('support_section_contact_us')),
@@ -97,6 +102,10 @@ class SupportScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
         ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

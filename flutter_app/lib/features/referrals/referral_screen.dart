@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'referral_repository.dart';
 
 class ReferralScreen extends StatefulWidget {
@@ -94,10 +95,12 @@ class _ReferralScreenState extends State<ReferralScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text('🎁 ${context.tr('referral_appbar_title')}')),
       body: SafeArea(
-        top: false,
-        child: ListView(
+        child: Column(
+          children: [
+            BrandedHeader(title: '🎁 ${context.tr('referral_appbar_title')}'),
+            Expanded(
+              child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Container(
@@ -218,6 +221,9 @@ class _ReferralScreenState extends State<ReferralScreen> {
             ),
           ],
         ],
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -3,6 +3,7 @@ import '../../core/date_format_ar.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../airport/airport_fare.dart' show categoryLabels, qualityLabels;
 import 'active_job_store.dart';
 import 'driver_repository.dart';
@@ -95,8 +96,12 @@ class _AirportRideDetailScreenState extends State<AirportRideDetailScreen> {
 
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(context.tr('airport_ride_detail_appbar_title'))),
-      body: ListView(
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('airport_ride_detail_appbar_title')),
+            Expanded(
+              child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
         children: [
           Container(
@@ -177,6 +182,10 @@ class _AirportRideDetailScreenState extends State<AirportRideDetailScreen> {
             _row(context.tr('airport_ride_detail_row_total'), '${ride['fare'] ?? 0} ج.م', bold: true),
           ]),
         ],
+      ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(

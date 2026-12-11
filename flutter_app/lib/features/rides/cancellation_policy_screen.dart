@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/i18n.dart';
 import '../../core/pricing_settings.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 
 /// "This policy and laws must be clarified to both parties" — a dedicated,
 /// plain-language explanation of db/security-247/248's cancellation rules,
@@ -32,9 +33,12 @@ class _CancellationPolicyScreenState extends State<CancellationPolicyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('cancellation_policy_title'))),
       body: SafeArea(
-        child: ListView(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('cancellation_policy_title')),
+            Expanded(
+              child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             _Section(
@@ -89,6 +93,9 @@ class _CancellationPolicyScreenState extends State<CancellationPolicyScreen> {
               child: Text(
                 context.tr('cancellation_policy_footer_note'),
                 style: const TextStyle(fontSize: 11.5, color: AppColors.textFaint, height: 1.5),
+              ),
+            ),
+          ],
               ),
             ),
           ],

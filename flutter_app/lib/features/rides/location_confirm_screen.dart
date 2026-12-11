@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'places_service.dart';
 
 /// Precise-pin confirmation — Google's Places Autocomplete/Details can only
@@ -64,10 +65,12 @@ class _LocationConfirmScreenState extends State<LocationConfirmScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('location_confirm_title'))),
       body: SafeArea(
-        top: false,
-        child: Stack(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('location_confirm_title')),
+            Expanded(
+              child: Stack(
         alignment: Alignment.center,
         children: [
           GoogleMap(
@@ -151,7 +154,10 @@ class _LocationConfirmScreenState extends State<LocationConfirmScreen> {
             ),
           ),
         ],
-      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/feature_flags.dart';
 import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'support_chat_repository.dart';
 
 class SupportChatScreen extends StatefulWidget {
@@ -138,8 +139,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(context.tr('support_chat_appbar_title'))),
-      body: Column(
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('support_chat_appbar_title')),
+            Expanded(
+              child: Column(
         children: [
           Expanded(
             child: _loading
@@ -239,6 +244,10 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             ),
           ),
         ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

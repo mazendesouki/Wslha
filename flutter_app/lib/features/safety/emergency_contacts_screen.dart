@@ -4,6 +4,7 @@ import '../../core/i18n.dart';
 import '../../core/phone_utils.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'emergency_contacts_repository.dart';
 
 /// Reachable from الإعدادات — up to 3 contacts (db/security-68's cap) who
@@ -122,10 +123,12 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
     final contacts = _contacts;
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text('🆘 ${context.tr('emergency_appbar_title')}')),
       body: SafeArea(
-        top: false,
-        child: contacts == null
+        child: Column(
+          children: [
+            BrandedHeader(title: '🆘 ${context.tr('emergency_appbar_title')}'),
+            Expanded(
+              child: contacts == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -182,6 +185,9 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                   ),
               ],
             ),
+            ),
+          ],
+        ),
       ),
     );
   }

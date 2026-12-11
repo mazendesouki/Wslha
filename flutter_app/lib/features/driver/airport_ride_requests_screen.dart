@@ -3,6 +3,7 @@ import '../../core/date_format_ar.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../airport/airport_fare.dart' show qualityLabels;
 import 'airport_ride_detail_screen.dart';
 import 'driver_repository.dart';
@@ -38,8 +39,12 @@ class _AirportRideRequestsScreenState extends State<AirportRideRequestsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(context.tr('airport_ride_requests_appbar_title'))),
-      body: StreamBuilder<List<Map<String, dynamic>>>(
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('airport_ride_requests_appbar_title')),
+            Expanded(
+              child: StreamBuilder<List<Map<String, dynamic>>>(
         stream: _repo.watchOpenAirportRides(),
         builder: (context, snapshot) {
           if (!snapshot.hasData || _rejectedIds == null) {
@@ -76,6 +81,10 @@ class _AirportRideRequestsScreenState extends State<AirportRideRequestsScreen> {
             ),
           );
         },
+      ),
+            ),
+          ],
+        ),
       ),
     );
   }

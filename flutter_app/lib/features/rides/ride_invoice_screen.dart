@@ -6,6 +6,7 @@ import '../../core/invoice_pdf.dart';
 import '../../core/invoice_text.dart';
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/key_value_row.dart';
 import '../orders/orders_repository.dart' show statusAr;
 
@@ -61,10 +62,12 @@ class _RideInvoiceScreenState extends State<RideInvoiceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(context.tr('ride_invoice_title'))),
       body: SafeArea(
-        top: false,
-        child: _loading
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('ride_invoice_title')),
+            Expanded(
+              child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? Center(
@@ -83,6 +86,9 @@ class _RideInvoiceScreenState extends State<RideInvoiceScreen> {
                   ),
                 )
               : _buildInvoice(_ride!),
+            ),
+          ],
+        ),
       ),
     );
   }

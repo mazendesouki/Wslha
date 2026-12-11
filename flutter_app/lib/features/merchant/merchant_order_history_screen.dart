@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'merchant_repository.dart';
 
 const Map<String, String> _historyStatusKeys = {
@@ -37,8 +38,12 @@ class _MerchantOrderHistoryScreenState extends State<MerchantOrderHistoryScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('merchant_history_appbar_title'))),
       body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('merchant_history_appbar_title')),
+            Expanded(
+              child: SafeArea(
         top: false,
         child: RefreshIndicator(
           onRefresh: () async => _refresh(),
@@ -62,6 +67,10 @@ class _MerchantOrderHistoryScreenState extends State<MerchantOrderHistoryScreen>
               );
             },
           ),
+        ),
+      ),
+            ),
+          ],
         ),
       ),
     );

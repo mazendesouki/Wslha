@@ -9,6 +9,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/update_check_controller.dart';
 import '../../core/update_checker.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/logout_button.dart';
 import '../../shared/widgets/update_required_screen.dart';
 import '../promotions/promotion_popup.dart';
@@ -303,11 +304,22 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     }
     if (_store == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(context.tr('merchant_home_title')), actions: const [LogoutButton()]),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(context.tr('merchant_home_no_store'), textAlign: TextAlign.center),
+        body: SafeArea(
+          child: Column(
+            children: [
+              BrandedHeader(
+                title: context.tr('merchant_home_title'),
+                trailing: const IconTheme(data: IconThemeData(color: Colors.white), child: LogoutButton()),
+              ),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(context.tr('merchant_home_no_store'), textAlign: TextAlign.center),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -316,30 +328,37 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     final storeId = _store!['id'].toString();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_store!['name'] as String? ?? context.tr('merchant_home_title')),
-        actions: [
-          IconButton(
-            tooltip: context.tr('merchant_refresh_tooltip'),
-            icon: const Icon(Icons.refresh),
-            onPressed: _manualRefresh,
-          ),
-          IconButton(
-            tooltip: context.tr('merchant_history_tooltip'),
-            icon: const Icon(Icons.history),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => MerchantOrderHistoryScreen(merchantPhone: widget.session.phone, storeId: storeId)),
-            ),
-          ),
-          IconButton(
-            tooltip: context.tr('merchant_settings_tooltip'),
-            icon: const Icon(Icons.settings),
-            onPressed: _openSettings,
-          ),
-          const LogoutButton(),
-        ],
-      ),
       body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(
+              title: _store!['name'] as String? ?? context.tr('merchant_home_title'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: context.tr('merchant_refresh_tooltip'),
+                    icon: const Icon(Icons.refresh, color: Colors.white),
+                    onPressed: _manualRefresh,
+                  ),
+                  IconButton(
+                    tooltip: context.tr('merchant_history_tooltip'),
+                    icon: const Icon(Icons.history, color: Colors.white),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => MerchantOrderHistoryScreen(merchantPhone: widget.session.phone, storeId: storeId)),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: context.tr('merchant_settings_tooltip'),
+                    icon: const Icon(Icons.settings, color: Colors.white),
+                    onPressed: _openSettings,
+                  ),
+                  const IconTheme(data: IconThemeData(color: Colors.white), child: LogoutButton()),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SafeArea(
         top: false,
         child: StreamBuilder<List<Map<String, dynamic>>>(
         stream: _repo.watchOrders(widget.session.phone, storeId),
@@ -363,6 +382,10 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
             ],
           );
         },
+        ),
+      ),
+            ),
+          ],
         ),
       ),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'vehicle_service_shared.dart';
 
 /// What VehicleServiceFilterScreen hands back when the driver taps
@@ -49,8 +50,12 @@ class _VehicleServiceFilterScreenState extends State<VehicleServiceFilterScreen>
 
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: const Text('تصفية السجل')),
       body: SafeArea(
+        child: Column(
+          children: [
+            const BrandedHeader(title: 'تصفية السجل'),
+            Expanded(
+              child: SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -93,6 +98,10 @@ class _VehicleServiceFilterScreenState extends State<VehicleServiceFilterScreen>
               ),
             ],
           ),
+        ),
+      ),
+            ),
+          ],
         ),
       ),
     );

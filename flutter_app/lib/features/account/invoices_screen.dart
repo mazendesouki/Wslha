@@ -16,6 +16,7 @@ import '../stores/cart_store.dart';
 import '../stores/store_detail_screen.dart';
 import '../stores/stores_models.dart';
 import '../stores/stores_repository.dart';
+import '../../shared/widgets/branded_header.dart';
 
 const Map<String, Color> _statusColor = {
   'delivered': AppColors.success,
@@ -286,48 +287,53 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     final rows = _rows;
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(context.tr('invoices_title'))),
       body: SafeArea(
-        top: false,
         child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _chip('all', context.tr('invoices_filter_all'), _category, (v) => setState(() => _category = v)),
-                _chip('ride', context.tr('invoices_filter_rides'), _category, (v) => setState(() => _category = v)),
-                _chip('airport', context.tr('invoices_filter_airport'), _category, (v) => setState(() => _category = v)),
-                _chip('order', context.tr('invoices_filter_delivery'), _category, (v) => setState(() => _category = v)),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _periodChip('all', context.tr('invoices_period_all')),
-                _periodChip('today', context.tr('invoices_period_today')),
-                _periodChip('week', context.tr('invoices_period_week')),
-                _periodChip('month', context.tr('invoices_period_month')),
-              ],
-            ),
-          ),
-          Expanded(
-            child: rows.isEmpty
-                ? Center(child: Text(context.tr('invoices_empty'), style: const TextStyle(color: AppColors.textFaint)))
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                    itemCount: rows.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, i) => _invoiceTile(rows[i]),
+          children: [
+            BrandedHeader(title: context.tr('invoices_title')),
+            Expanded(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _chip('all', context.tr('invoices_filter_all'), _category, (v) => setState(() => _category = v)),
+                        _chip('ride', context.tr('invoices_filter_rides'), _category, (v) => setState(() => _category = v)),
+                        _chip('airport', context.tr('invoices_filter_airport'), _category, (v) => setState(() => _category = v)),
+                        _chip('order', context.tr('invoices_filter_delivery'), _category, (v) => setState(() => _category = v)),
+                      ],
+                    ),
                   ),
-          ),
-        ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _periodChip('all', context.tr('invoices_period_all')),
+                        _periodChip('today', context.tr('invoices_period_today')),
+                        _periodChip('week', context.tr('invoices_period_week')),
+                        _periodChip('month', context.tr('invoices_period_month')),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: rows.isEmpty
+                        ? Center(child: Text(context.tr('invoices_empty'), style: const TextStyle(color: AppColors.textFaint)))
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                            itemCount: rows.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (context, i) => _invoiceTile(rows[i]),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

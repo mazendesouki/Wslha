@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../airport/airport_fare.dart' show damiettaLat, damiettaLng;
 import 'driver_repository.dart';
 
@@ -43,19 +44,19 @@ class _DemandHotspotsScreenState extends State<DemandHotspotsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(context.tr('hotspots_appbar_title')),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: context.tr('hotspots_refresh_tooltip'),
-            icon: const Icon(Icons.refresh),
-            onPressed: _refresh,
-          ),
-        ],
-      ),
-      body: FutureBuilder<List<({double lat, double lng, int rideCount, int orderCount, int demandCount})>>(
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(
+              title: context.tr('hotspots_appbar_title'),
+              trailing: IconButton(
+                tooltip: context.tr('hotspots_refresh_tooltip'),
+                icon: const Icon(Icons.refresh, color: Colors.white),
+                onPressed: _refresh,
+              ),
+            ),
+            Expanded(
+              child: FutureBuilder<List<({double lat, double lng, int rideCount, int orderCount, int demandCount})>>(
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
@@ -113,6 +114,10 @@ class _DemandHotspotsScreenState extends State<DemandHotspotsScreen> {
             ],
           );
         },
+      ),
+            ),
+          ],
+        ),
       ),
     );
   }

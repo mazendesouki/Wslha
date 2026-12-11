@@ -9,6 +9,7 @@ import '../../core/notifications.dart';
 import '../../core/theme.dart';
 import '../rides/ride_tracking_screen.dart';
 import 'airport_fare.dart' as fare;
+import '../../shared/widgets/branded_header.dart';
 
 /// Shown right after a successful airport booking instead of a bare
 /// "check the الطلبات tab" SnackBar — the customer previously had no way
@@ -129,12 +130,14 @@ class _AirportBookingConfirmationScreenState extends State<AirportBookingConfirm
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(context.tr('airport_confirm_appbar_title'))),
-      body: Column(
-        children: [
-          Expanded(child: _content()),
-          _bottomBar(context),
-        ],
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('airport_confirm_appbar_title')),
+            Expanded(child: _content()),
+            _bottomBar(context),
+          ],
+        ),
       ),
     );
   }

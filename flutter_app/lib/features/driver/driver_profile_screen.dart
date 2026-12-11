@@ -13,6 +13,7 @@ import '../../core/session.dart';
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_network_image.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/key_value_row.dart';
 import '../../shared/widgets/payment_icons.dart';
 import '../account/account_repository.dart';
@@ -113,14 +114,22 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     super.initState();
     _load();
     _pollRatings();
-    _ratingsPollTimer = Timer.periodic(const Duration(seconds: 6), (_) => _pollRatings());
+    _ratingsPollTimer = Timer.periodic(
+      const Duration(seconds: 6),
+      (_) => _pollRatings(),
+    );
   }
 
   Future<void> _pollRatings() async {
     try {
-      final rows = await sb.rpc('get_my_driver_reviews', params: {'p_phone': widget.session.phone, 'p_limit': 20});
+      final rows = await sb.rpc(
+        'get_my_driver_reviews',
+        params: {'p_phone': widget.session.phone, 'p_limit': 20},
+      );
       if (!mounted) return;
-      setState(() => _reviewsPolled = List<Map<String, dynamic>>.from(rows as List));
+      setState(
+        () => _reviewsPolled = List<Map<String, dynamic>>.from(rows as List),
+      );
       _recomputeRatings();
     } catch (_) {}
   }
@@ -139,10 +148,18 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     // get_my_driver_reviews already filters rated_by='customer' and sorts
     // newest-first server-side.
     final rows = _reviewsPolled;
-    final nums = rows.map((r) => (r['rating'] as num?)?.toDouble()).whereType<double>().toList();
+    final nums = rows
+        .map((r) => (r['rating'] as num?)?.toDouble())
+        .whereType<double>()
+        .toList();
     if (!mounted) return;
     setState(() {
-      _ratingSummary = nums.isEmpty ? RatingSummary(0, 0) : RatingSummary(nums.reduce((a, b) => a + b) / nums.length, nums.length);
+      _ratingSummary = nums.isEmpty
+          ? RatingSummary(0, 0)
+          : RatingSummary(
+              nums.reduce((a, b) => a + b) / nums.length,
+              nums.length,
+            );
       _reviews = rows.take(20).toList();
     });
   }
@@ -169,7 +186,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       _driverRepo.fetchTripStats(phone).catchError((_) => <String, dynamic>{}),
       _driverRepo.fetchProgress(phone).catchError((_) => (0, 0)),
       _driverRepo.fetchPerformanceScore(phone).catchError((_) => null),
-      QualityTiersRepository.getActiveTiers().catchError((_) => <QualityTier>[]),
+      QualityTiersRepository.getActiveTiers().catchError(
+        (_) => <QualityTier>[],
+      ),
       QualityTiersRepository.getDriverTags(phone).catchError((_) => <String>[]),
     ]);
     if (!mounted) return;
@@ -185,7 +204,8 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     });
     if (!_walletFieldsInitialized && _vehicle != null) {
       _walletFieldsInitialized = true;
-      final w = (_vehicle!['wallet_numbers'] as Map?)?.cast<String, dynamic>() ?? {};
+      final w =
+          (_vehicle!['wallet_numbers'] as Map?)?.cast<String, dynamic>() ?? {};
       _vodafoneCtrl.text = w['vodafone'] as String? ?? '';
       _orangeCtrl.text = w['orange'] as String? ?? '';
       _etisalatCtrl.text = w['etisalat'] as String? ?? '';
@@ -199,8 +219,12 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     final phone = widget.session.phone;
     final now = DateTime.now();
     final results = await Future.wait([
-      _vsRepo.getMonthlyTotals(phone, now.year, now.month).catchError((_) => <VehicleServiceMonthlyTotal>[]),
-      _vsRepo.getMaintenanceDueStatus(phone).catchError((_) => <MaintenanceDueStatus>[]),
+      _vsRepo
+          .getMonthlyTotals(phone, now.year, now.month)
+          .catchError((_) => <VehicleServiceMonthlyTotal>[]),
+      _vsRepo
+          .getMaintenanceDueStatus(phone)
+          .catchError((_) => <MaintenanceDueStatus>[]),
     ]);
     if (!mounted) return;
     final due = results[1] as List<MaintenanceDueStatus>;
@@ -226,8 +250,14 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   Future<void> _loadEarnings() async {
     if (mounted) setState(() => _earningsLoading = true);
     final rows = await _driverRepo
-        .fetchEarningsBreakdown(widget.session.phone, period: _earningsPeriod, periods: _earningsPeriod == 'month' ? 6 : 8)
-        .catchError((_) => <({DateTime periodStart, int trips, double earnings})>[]);
+        .fetchEarningsBreakdown(
+          widget.session.phone,
+          period: _earningsPeriod,
+          periods: _earningsPeriod == 'month' ? 6 : 8,
+        )
+        .catchError(
+          (_) => <({DateTime periodStart, int trips, double earnings})>[],
+        );
     if (!mounted) return;
     setState(() {
       _earnings = rows;
@@ -238,7 +268,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   Future<ImageSource?> _chooseImageSource() {
     return showModalBottomSheet<ImageSource>(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (sheetContext) => SafeArea(
         child: Wrap(
           children: [
@@ -262,15 +294,27 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     final source = await _chooseImageSource();
     if (source == null) return;
     try {
-      final shot = await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 800);
+      final shot = await _picker.pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: 800,
+      );
       if (shot == null) return;
       setState(() => _uploadingAvatar = true);
       final bytes = await File(shot.path).readAsBytes();
       final ext = shot.path.split('.').last.toLowerCase();
-      final url = await _accountRepo.uploadAvatar(widget.session.phone, bytes, ext.isEmpty ? 'jpg' : ext);
+      final url = await _accountRepo.uploadAvatar(
+        widget.session.phone,
+        bytes,
+        ext.isEmpty ? 'jpg' : ext,
+      );
       if (!mounted) return;
       if (url == null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_avatar_upload_failed'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('driver_profile_avatar_upload_failed')),
+          ),
+        );
         return;
       }
       await _load();
@@ -280,22 +324,34 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       // forever — an endless spinner with no error shown, since nothing
       // downstream of the throw point ever ran.
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('driver_profile_avatar_capture_error_prefix')} $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${context.tr('driver_profile_avatar_capture_error_prefix')} $e',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _uploadingAvatar = false);
     }
   }
 
   Future<void> _editProfile() async {
-    final nameCtrl = TextEditingController(text: _account?['name'] as String? ?? widget.session.name);
-    final cityCtrl = TextEditingController(text: _account?['city'] as String? ?? widget.session.city ?? '');
+    final nameCtrl = TextEditingController(
+      text: _account?['name'] as String? ?? widget.session.name,
+    );
+    final cityCtrl = TextEditingController(
+      text: _account?['city'] as String? ?? widget.session.city ?? '',
+    );
     final originalEmail = _account?['email'] as String? ?? '';
     final emailCtrl = TextEditingController(text: originalEmail);
     final passwordCtrl = TextEditingController();
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(
           left: 20,
@@ -308,32 +364,58 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(context.tr('driver_profile_edit_title'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+              Text(
+                context.tr('driver_profile_edit_title'),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
               const SizedBox(height: 16),
-              TextField(controller: nameCtrl, decoration: InputDecoration(labelText: context.tr('driver_profile_edit_name_label'))),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: context.tr('driver_profile_edit_name_label'),
+                ),
+              ),
               const SizedBox(height: 12),
-              TextField(controller: cityCtrl, decoration: InputDecoration(labelText: context.tr('driver_profile_edit_city_label'))),
+              TextField(
+                controller: cityCtrl,
+                decoration: InputDecoration(
+                  labelText: context.tr('driver_profile_edit_city_label'),
+                ),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: emailCtrl,
                 keyboardType: TextInputType.emailAddress,
                 textDirection: TextDirection.ltr,
-                decoration: InputDecoration(labelText: context.tr('driver_profile_edit_email_label')),
+                decoration: InputDecoration(
+                  labelText: context.tr('driver_profile_edit_email_label'),
+                ),
                 onChanged: (_) => setSheetState(() {}),
               ),
               // Changing the email needs a password check (update_account_email,
               // security-47) — an unverified email change would let someone
               // hijack the account via "forgot password".
-              if (emailCtrl.text.trim().toLowerCase() != originalEmail.trim().toLowerCase()) ...[
+              if (emailCtrl.text.trim().toLowerCase() !=
+                  originalEmail.trim().toLowerCase()) ...[
                 const SizedBox(height: 12),
                 TextField(
                   controller: passwordCtrl,
                   obscureText: true,
-                  decoration: InputDecoration(labelText: context.tr('driver_profile_edit_password_confirm_label')),
+                  decoration: InputDecoration(
+                    labelText: context.tr(
+                      'driver_profile_edit_password_confirm_label',
+                    ),
+                  ),
                 ),
               ],
               const SizedBox(height: 20),
-              ElevatedButton(onPressed: () => Navigator.of(sheetContext).pop(true), child: Text(context.tr('driver_profile_edit_save'))),
+              ElevatedButton(
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+                child: Text(context.tr('driver_profile_edit_save')),
+              ),
             ],
           ),
         ),
@@ -345,13 +427,25 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     if (newEmail.toLowerCase() != originalEmail.trim().toLowerCase()) {
       if (passwordCtrl.text.isEmpty) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_edit_password_required'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('driver_profile_edit_password_required')),
+          ),
+        );
         return;
       }
-      final ok = await _accountRepo.updateEmail(widget.session.phone, passwordCtrl.text, newEmail);
+      final ok = await _accountRepo.updateEmail(
+        widget.session.phone,
+        passwordCtrl.text,
+        newEmail,
+      );
       if (!ok) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_edit_wrong_password'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('driver_profile_edit_wrong_password')),
+          ),
+        );
         return;
       }
     }
@@ -362,7 +456,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     );
     await _load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_edit_saved'))));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.tr('driver_profile_edit_saved'))),
+    );
   }
 
   Future<void> _logout() async {
@@ -374,12 +470,14 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   int _typeTrips(String rideType) {
     final list = (_stats['by_type'] as List?) ?? [];
     for (final row in list) {
-      if (row['ride_type'] == rideType) return ((row['trips'] as num?) ?? 0).toInt();
+      if (row['ride_type'] == rideType)
+        return ((row['trips'] as num?) ?? 0).toInt();
     }
     return 0;
   }
 
-  int get _storeOrderTrips => ((_stats['store_orders']?['trips'] as num?) ?? 0).toInt();
+  int get _storeOrderTrips =>
+      ((_stats['store_orders']?['trips'] as num?) ?? 0).toInt();
 
   @override
   Widget build(BuildContext context) {
@@ -394,77 +492,102 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     final next = nextLevelFor(_ratingSummary.count);
 
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('driver_profile_title'))),
       body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+        child: Column(
           children: [
-            _buildHeader(name, avatarUrl, level, next),
-            if (FeatureFlags.dailyGoalEnabled) ...[
-              const SizedBox(height: 16),
-              _buildGoalCard(),
-            ],
-            const SizedBox(height: 16),
-            _buildRatingCard(),
-            if (_performanceScore != null) ...[
-              const SizedBox(height: 16),
-              _buildPerformanceScoreCard(_performanceScore!),
-            ],
-            const SizedBox(height: 16),
-            _buildTripStats(),
-            const SizedBox(height: 16),
-            _buildEarningsReportCard(),
-            if (_vehicle != null) ...[
-              const SizedBox(height: 16),
-              _buildVehicleCard(),
-              const SizedBox(height: 16),
-              _buildMaintenanceSummaryCard(),
-            ],
-            const SizedBox(height: 16),
-            _buildWalletNumbersCard(),
-            const SizedBox(height: 16),
-            _buildInfoCard(city, email),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _editProfile,
-              icon: const Icon(Icons.edit_outlined),
-              label: Text(context.tr('driver_profile_edit_button')),
-              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-            ),
-            if (FeatureFlags.referralEnabled) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReferralScreen())),
-                icon: const Icon(Icons.card_giftcard_outlined),
-                label: Text(context.tr('driver_profile_referral_button')),
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-              ),
-            ],
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _logout,
-              icon: const Icon(Icons.logout, color: AppColors.error),
-              label: Text(context.tr('driver_profile_logout'), style: const TextStyle(color: AppColors.error)),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppColors.error),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+            BrandedHeader(title: context.tr('driver_profile_title')),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    _buildHeader(name, avatarUrl, level, next),
+                    if (FeatureFlags.dailyGoalEnabled) ...[
+                      const SizedBox(height: 16),
+                      _buildGoalCard(),
+                    ],
+                    const SizedBox(height: 16),
+                    _buildRatingCard(),
+                    if (_performanceScore != null) ...[
+                      const SizedBox(height: 16),
+                      _buildPerformanceScoreCard(_performanceScore!),
+                    ],
+                    const SizedBox(height: 16),
+                    _buildTripStats(),
+                    const SizedBox(height: 16),
+                    _buildEarningsReportCard(),
+                    if (_vehicle != null) ...[
+                      const SizedBox(height: 16),
+                      _buildVehicleCard(),
+                      const SizedBox(height: 16),
+                      _buildMaintenanceSummaryCard(),
+                    ],
+                    const SizedBox(height: 16),
+                    _buildWalletNumbersCard(),
+                    const SizedBox(height: 16),
+                    _buildInfoCard(city, email),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: _editProfile,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: Text(context.tr('driver_profile_edit_button')),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                    ),
+                    if (FeatureFlags.referralEnabled) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const ReferralScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.card_giftcard_outlined),
+                        label: Text(
+                          context.tr('driver_profile_referral_button'),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: _logout,
+                      icon: const Icon(Icons.logout, color: AppColors.error),
+                      label: Text(
+                        context.tr('driver_profile_logout'),
+                        style: const TextStyle(color: AppColors.error),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppColors.error),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
         ),
       ),
-      ),
     );
   }
 
-  Widget _buildHeader(String name, String? avatarUrl, DriverLevel level, DriverLevel? next) {
+  Widget _buildHeader(
+    String name,
+    String? avatarUrl,
+    DriverLevel level,
+    DriverLevel? next,
+  ) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark]),
+        gradient: const LinearGradient(
+          colors: [AppColors.primary, AppColors.primaryDark],
+        ),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -479,9 +602,15 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                 // resolution — this is a 38px-radius avatar, never shown
                 // bigger.
                 backgroundImage: avatarUrl != null
-                    ? ResizeImage(NetworkImage(avatarUrl), width: (76 * MediaQuery.of(context).devicePixelRatio).round())
+                    ? ResizeImage(
+                        NetworkImage(avatarUrl),
+                        width: (76 * MediaQuery.of(context).devicePixelRatio)
+                            .round(),
+                      )
                     : null,
-                child: avatarUrl == null ? const Text('👤', style: TextStyle(fontSize: 32)) : null,
+                child: avatarUrl == null
+                    ? const Text('👤', style: TextStyle(fontSize: 32))
+                    : null,
               ),
               Positioned(
                 bottom: -2,
@@ -490,10 +619,24 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                   onTap: _uploadingAvatar ? null : _pickAvatar,
                   child: Container(
                     padding: const EdgeInsets.all(6),
-                    decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                    decoration: const BoxDecoration(
+                      color: AppColors.accent,
+                      shape: BoxShape.circle,
+                    ),
                     child: _uploadingAvatar
-                        ? const SizedBox(height: 14, width: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.camera_alt, size: 14, color: Colors.white),
+                        ? const SizedBox(
+                            height: 14,
+                            width: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.camera_alt,
+                            size: 14,
+                            color: Colors.white,
+                          ),
                   ),
                 ),
               ),
@@ -503,7 +646,14 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(name, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+              Text(
+                name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
               if (_ratingSummary.isTrusted) ...[
                 const SizedBox(width: 6),
                 const Icon(Icons.verified, color: Color(0xFFFFD54F), size: 18),
@@ -511,14 +661,25 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          Text(widget.session.phone, style: const TextStyle(color: Colors.white70, fontSize: 12), textDirection: TextDirection.ltr),
+          Text(
+            widget.session.phone,
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+            textDirection: TextDirection.ltr,
+          ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(999)),
+            decoration: BoxDecoration(
+              color: Colors.white24,
+              borderRadius: BorderRadius.circular(999),
+            ),
             child: Text(
               '${level.emoji} ${level.label}',
-              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
           if (next != null) ...[
@@ -541,24 +702,42 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => RatingsListScreen(
-            title: context.tr('driver_profile_ratings_title'),
-            summary: s,
-            reviews: _reviews,
-            countLabel: context.tr('driver_profile_ratings_count_label'),
-            emptyMessage: context.tr('driver_profile_ratings_empty'),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => RatingsListScreen(
+              title: context.tr('driver_profile_ratings_title'),
+              summary: s,
+              reviews: _reviews,
+              countLabel: context.tr('driver_profile_ratings_count_label'),
+              emptyMessage: context.tr('driver_profile_ratings_empty'),
+            ),
           ),
-        )),
+        ),
         child: Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-            BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-          ]),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x11000000),
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
           child: Row(
             children: [
               Text(
-                s.isNew ? '🆕' : (s.avg >= 4.5 ? '😍' : s.avg >= 3.5 ? '🙂' : s.avg >= 2.5 ? '😐' : '🙁'),
+                s.isNew
+                    ? '🆕'
+                    : (s.avg >= 4.5
+                          ? '😍'
+                          : s.avg >= 3.5
+                          ? '🙂'
+                          : s.avg >= 2.5
+                          ? '😐'
+                          : '🙁'),
                 style: const TextStyle(fontSize: 32),
               ),
               const SizedBox(width: 12),
@@ -567,21 +746,46 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      s.isNew ? context.tr('driver_profile_ratings_none_yet') : s.avg.toStringAsFixed(1),
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                      s.isNew
+                          ? context.tr('driver_profile_ratings_none_yet')
+                          : s.avg.toStringAsFixed(1),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                     Text(
-                      s.isNew ? context.tr('driver_profile_ratings_none_yet_subtitle') : '${s.count} ${context.tr('driver_profile_ratings_count_suffix')}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textFaint),
+                      s.isNew
+                          ? context.tr(
+                              'driver_profile_ratings_none_yet_subtitle',
+                            )
+                          : '${s.count} ${context.tr('driver_profile_ratings_count_suffix')}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textFaint,
+                      ),
                     ),
                   ],
                 ),
               ),
               if (s.isTrusted)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
-                  child: Text(context.tr('driver_profile_trusted_driver'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.success)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    context.tr('driver_profile_trusted_driver'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.success,
+                    ),
+                  ),
                 ),
               const SizedBox(width: 4),
               const Icon(Icons.chevron_left, color: AppColors.textFaint),
@@ -596,28 +800,62 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   /// when _performanceScore is non-null (see the build() call site), so no
   /// empty/placeholder state to handle here, unlike _buildRatingCard().
   Widget _buildPerformanceScoreCard(int score) {
-    final color = score >= 80 ? AppColors.success : score >= 60 ? AppColors.accent : AppColors.error;
+    final color = score >= 80
+        ? AppColors.success
+        : score >= 60
+        ? AppColors.accent
+        : AppColors.error;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
       child: Row(
         children: [
           Container(
             width: 48,
             height: 48,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
-            child: Text('$score', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: color)),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '$score',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                color: color,
+              ),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(context.tr('driver_profile_performance_score_title'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-                Text(context.tr('driver_profile_performance_score_subtitle'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                Text(
+                  context.tr('driver_profile_performance_score_title'),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  context.tr('driver_profile_performance_score_subtitle'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textFaint,
+                  ),
+                ),
               ],
             ),
           ),
@@ -632,13 +870,24 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     final weeklyGoal = PricingSettings.driverWeeklyGoal;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(context.tr('driver_profile_goal_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+          Text(
+            context.tr('driver_profile_goal_title'),
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          ),
           const SizedBox(height: 12),
           _goalRow(context.tr('driver_profile_goal_today'), today, dailyGoal),
           const SizedBox(height: 12),
@@ -657,10 +906,23 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textFaint)),
             Text(
-              reached ? context.tr('driver_profile_goal_reached') : '$done / $goal ${context.tr('driver_profile_goal_progress_suffix')}',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: reached ? AppColors.success : AppColors.primary),
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textFaint,
+              ),
+            ),
+            Text(
+              reached
+                  ? context.tr('driver_profile_goal_reached')
+                  : '$done / $goal ${context.tr('driver_profile_goal_progress_suffix')}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                color: reached ? AppColors.success : AppColors.primary,
+              ),
             ),
           ],
         ),
@@ -671,7 +933,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             value: ratio,
             minHeight: 8,
             backgroundColor: const Color(0xFFE9ECEB),
-            valueColor: AlwaysStoppedAnimation(reached ? AppColors.success : AppColors.primary),
+            valueColor: AlwaysStoppedAnimation(
+              reached ? AppColors.success : AppColors.primary,
+            ),
           ),
         ),
       ],
@@ -683,23 +947,52 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     final totalTrips = ((overall['trips'] as num?) ?? 0).toInt();
     final tiles = [
       ('🏙️', context.tr('driver_profile_trips_local'), _typeTrips('local')),
-      ('🛣️', context.tr('driver_profile_trips_external'), _typeTrips('external')),
+      (
+        '🛣️',
+        context.tr('driver_profile_trips_external'),
+        _typeTrips('external'),
+      ),
       ('✈️', context.tr('driver_profile_trips_airport'), _typeTrips('airport')),
-      ('🛍️', context.tr('driver_profile_trips_store_orders'), _storeOrderTrips),
+      (
+        '🛍️',
+        context.tr('driver_profile_trips_store_orders'),
+        _storeOrderTrips,
+      ),
     ];
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('driver_profile_total_trips'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-              Text('${totalTrips + _storeOrderTrips}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.primary)),
+              Text(
+                context.tr('driver_profile_total_trips'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              Text(
+                '${totalTrips + _storeOrderTrips}',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primary,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -720,16 +1013,30 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   Widget _buildEarningsReportCard() {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('driver_profile_earnings_title'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+              Text(
+                context.tr('driver_profile_earnings_title'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
               _earningsPeriodToggle(),
             ],
           ),
@@ -744,7 +1051,10 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(
                 context.tr('driver_profile_earnings_empty'),
-                style: const TextStyle(fontSize: 12, color: AppColors.textFaint),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textFaint,
+                ),
                 textAlign: TextAlign.center,
               ),
             )
@@ -773,7 +1083,11 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
           ),
           child: Text(
             label,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: selected ? Colors.white : AppColors.primaryDark),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w900,
+              color: selected ? Colors.white : AppColors.primaryDark,
+            ),
           ),
         ),
       );
@@ -789,8 +1103,12 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     );
   }
 
-  Widget _earningsRow(({DateTime periodStart, int trips, double earnings}) row) {
-    final maxEarn = _earnings.map((e) => e.earnings).fold<double>(0, (a, b) => a > b ? a : b);
+  Widget _earningsRow(
+    ({DateTime periodStart, int trips, double earnings}) row,
+  ) {
+    final maxEarn = _earnings
+        .map((e) => e.earnings)
+        .fold<double>(0, (a, b) => a > b ? a : b);
     final ratio = maxEarn > 0 ? (row.earnings / maxEarn).clamp(0.0, 1.0) : 0.0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -800,10 +1118,20 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(arDate(row.periodStart), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+              Text(
+                arDate(row.periodStart),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textFaint,
+                ),
+              ),
               Text(
                 '${row.earnings.toStringAsFixed(0)} ج.م · ${row.trips} ${context.tr('driver_profile_earnings_trips_suffix')}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: AppColors.primaryDark),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primaryDark,
+                ),
               ),
             ],
           ),
@@ -825,7 +1153,10 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   Widget _statTile(String emoji, String label, int count) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Row(
         children: [
           Text(emoji, style: const TextStyle(fontSize: 20)),
@@ -835,8 +1166,23 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('$count', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.primaryDark)),
-                Text(label, style: const TextStyle(fontSize: 10, color: AppColors.primaryDark), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  '$count',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppColors.primaryDark,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),
@@ -853,24 +1199,47 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   /// nothing to show yet (no entries this month and nothing due) so it
   /// never displays an empty-looking card.
   Widget _buildMaintenanceSummaryCard() {
-    final monthTotal = _maintenanceMonthTotals.fold<double>(0, (s, t) => s + t.totalCost);
-    final monthCount = _maintenanceMonthTotals.fold<int>(0, (s, t) => s + t.entriesCount);
+    final monthTotal = _maintenanceMonthTotals.fold<double>(
+      0,
+      (s, t) => s + t.totalCost,
+    );
+    final monthCount = _maintenanceMonthTotals.fold<int>(
+      0,
+      (s, t) => s + t.entriesCount,
+    );
     final urgent = _mostUrgentMaintenance;
     if (monthCount == 0 && urgent == null) return const SizedBox.shrink();
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('🔧 ملخص الصيانة', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+          const Text(
+            '🔧 ملخص الصيانة',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+          ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _statTile('💰', 'مصاريف الشهر: ${monthTotal.toStringAsFixed(0)} ج.م', monthCount)),
+              Expanded(
+                child: _statTile(
+                  '💰',
+                  'مصاريف الشهر: ${monthTotal.toStringAsFixed(0)} ج.م',
+                  monthCount,
+                ),
+              ),
             ],
           ),
           if (urgent != null) ...[
@@ -878,7 +1247,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: urgent.status == 'overdue' ? AppColors.error.withValues(alpha: 0.08) : const Color(0xFFFFEDD5),
+                color: urgent.status == 'overdue'
+                    ? AppColors.error.withValues(alpha: 0.08)
+                    : const Color(0xFFFFEDD5),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Column(
@@ -889,7 +1260,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
-                      color: urgent.status == 'overdue' ? AppColors.error : const Color(0xFFB45309),
+                      color: urgent.status == 'overdue'
+                          ? AppColors.error
+                          : const Color(0xFFB45309),
                     ),
                   ),
                   if (urgent.intervalKm != null && urgent.kmSince != null) ...[
@@ -897,10 +1270,17 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(999),
                       child: LinearProgressIndicator(
-                        value: (urgent.kmSince! / urgent.intervalKm!).clamp(0.0, 1.0),
+                        value: (urgent.kmSince! / urgent.intervalKm!).clamp(
+                          0.0,
+                          1.0,
+                        ),
                         minHeight: 6,
                         backgroundColor: Colors.white,
-                        valueColor: AlwaysStoppedAnimation(urgent.status == 'overdue' ? AppColors.error : const Color(0xFFB45309)),
+                        valueColor: AlwaysStoppedAnimation(
+                          urgent.status == 'overdue'
+                              ? AppColors.error
+                              : const Color(0xFFB45309),
+                        ),
                       ),
                     ),
                   ],
@@ -913,7 +1293,12 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
             width: double.infinity,
             child: OutlinedButton(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => VehicleServiceMonthlyReportScreen(repo: _vsRepo, driverPhone: widget.session.phone)),
+                MaterialPageRoute(
+                  builder: (_) => VehicleServiceMonthlyReportScreen(
+                    repo: _vsRepo,
+                    driverPhone: widget.session.phone,
+                  ),
+                ),
               ),
               child: const Text('📊 التقارير التفصيلية'),
             ),
@@ -925,7 +1310,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
 
   Widget _buildVehicleCard() {
     final v = _vehicle!;
-    final photo = (v['vehicle_front_url'] as String?) ?? (v['plate_photo_url'] as String?);
+    final photo =
+        (v['vehicle_front_url'] as String?) ??
+        (v['plate_photo_url'] as String?);
     // vehicle_year/vehicle_reg_number are numeric in some driver_applications
     // rows and text in others (depending on when the row was created) — use
     // toString() instead of an `as String?` cast, which threw
@@ -938,9 +1325,17 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
     final color = v['vehicle_color']?.toString();
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -955,7 +1350,9 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                         width: 72,
                         height: 72,
                         color: AppColors.primaryLight,
-                        child: const Center(child: Text('🚗', style: TextStyle(fontSize: 28))),
+                        child: const Center(
+                          child: Text('🚗', style: TextStyle(fontSize: 28)),
+                        ),
                       ),
               ),
               const SizedBox(width: 14),
@@ -963,16 +1360,41 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(context.tr('driver_profile_vehicle_label'), style: const TextStyle(fontSize: 12, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
+                    Text(
+                      context.tr('driver_profile_vehicle_label'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textFaint,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     Text(
-                      [model, color].where((e) => e != null && e.isNotEmpty).join(' — '),
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                      [
+                        model,
+                        color,
+                      ].where((e) => e != null && e.isNotEmpty).join(' — '),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                     if (regNumber != null && regNumber.isNotEmpty)
-                      Text('${context.tr('driver_profile_vehicle_plate_prefix')} $regNumber', style: const TextStyle(fontSize: 12, color: AppColors.textFaint)),
+                      Text(
+                        '${context.tr('driver_profile_vehicle_plate_prefix')} $regNumber',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textFaint,
+                        ),
+                      ),
                     if (year != null && year.isNotEmpty)
-                      Text('${context.tr('driver_profile_vehicle_model_year_prefix')} $year', style: const TextStyle(fontSize: 12, color: AppColors.textFaint)),
+                      Text(
+                        '${context.tr('driver_profile_vehicle_model_year_prefix')} $year',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textFaint,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -997,43 +1419,88 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   Widget _buildWalletNumbersCard() {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(context.tr('driver_profile_wallets_title'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+          Text(
+            context.tr('driver_profile_wallets_title'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+          ),
           const SizedBox(height: 4),
-          Text(context.tr('driver_profile_wallets_hint'), style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+          Text(
+            context.tr('driver_profile_wallets_hint'),
+            style: const TextStyle(fontSize: 11, color: AppColors.textFaint),
+          ),
           const SizedBox(height: 12),
           TextField(
             controller: _vodafoneCtrl,
             keyboardType: TextInputType.phone,
-            decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_vodafone'), prefixIcon: Icon(walletProviderIcon('vodafone'), color: walletProviderColor('vodafone'))),
+            decoration: InputDecoration(
+              labelText: context.tr('merchant_settings_wallet_vodafone'),
+              prefixIcon: Icon(
+                walletProviderIcon('vodafone'),
+                color: walletProviderColor('vodafone'),
+              ),
+            ),
           ),
           const SizedBox(height: 10),
           TextField(
             controller: _orangeCtrl,
             keyboardType: TextInputType.phone,
-            decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_orange'), prefixIcon: Icon(walletProviderIcon('orange'), color: walletProviderColor('orange'))),
+            decoration: InputDecoration(
+              labelText: context.tr('merchant_settings_wallet_orange'),
+              prefixIcon: Icon(
+                walletProviderIcon('orange'),
+                color: walletProviderColor('orange'),
+              ),
+            ),
           ),
           const SizedBox(height: 10),
           TextField(
             controller: _etisalatCtrl,
             keyboardType: TextInputType.phone,
-            decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_etisalat'), prefixIcon: Icon(walletProviderIcon('etisalat'), color: walletProviderColor('etisalat'))),
+            decoration: InputDecoration(
+              labelText: context.tr('merchant_settings_wallet_etisalat'),
+              prefixIcon: Icon(
+                walletProviderIcon('etisalat'),
+                color: walletProviderColor('etisalat'),
+              ),
+            ),
           ),
           const SizedBox(height: 10),
           TextField(
             controller: _instapayCtrl,
-            decoration: InputDecoration(labelText: context.tr('merchant_settings_wallet_instapay'), prefixIcon: Icon(walletProviderIcon('instapay'), color: walletProviderColor('instapay'))),
+            decoration: InputDecoration(
+              labelText: context.tr('merchant_settings_wallet_instapay'),
+              prefixIcon: Icon(
+                walletProviderIcon('instapay'),
+                color: walletProviderColor('instapay'),
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           ElevatedButton(
             onPressed: _savingWallets ? null : _saveWalletNumbers,
             child: _savingWallets
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
                 : Text(context.tr('driver_profile_wallets_save')),
           ),
         ],
@@ -1051,10 +1518,20 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
         'instapay': _instapayCtrl.text.trim(),
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_wallets_save_success')), backgroundColor: AppColors.success));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('driver_profile_wallets_save_success')),
+          backgroundColor: AppColors.success,
+        ),
+      );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_wallets_save_failed')), backgroundColor: AppColors.error));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('driver_profile_wallets_save_failed')),
+          backgroundColor: AppColors.error,
+        ),
+      );
     } finally {
       if (mounted) setState(() => _savingWallets = false);
     }
@@ -1072,14 +1549,19 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   /// the service they paid extra for.
   Widget _qualityToggle(QualityTier tier) {
     final value = _myQualityTags.contains(tier.id);
-    final label = LocaleController.locale.value.languageCode == 'ar' ? tier.labelAr : tier.labelEn;
+    final label = LocaleController.locale.value.languageCode == 'ar'
+        ? tier.labelAr
+        : tier.labelEn;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('${tier.icon} $label'.trim(), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            Text(
+              '${tier.icon} $label'.trim(),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+            ),
             Switch(
               value: value,
               onChanged: (val) async {
@@ -1090,7 +1572,11 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                     _myQualityTags = {..._myQualityTags}..remove(tier.id);
                   }
                 });
-                final ok = await QualityTiersRepository.setDriverTag(widget.session.phone, tier.id, val);
+                final ok = await QualityTiersRepository.setDriverTag(
+                  widget.session.phone,
+                  tier.id,
+                  val,
+                );
                 if (!ok) {
                   if (!mounted) return;
                   setState(() {
@@ -1100,7 +1586,13 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                       _myQualityTags = {..._myQualityTags}..remove(tier.id);
                     }
                   });
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('driver_profile_quality_toggle_save_failed'))));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        context.tr('driver_profile_quality_toggle_save_failed'),
+                      ),
+                    ),
+                  );
                 }
               },
             ),
@@ -1109,7 +1601,11 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
         const SizedBox(height: 4),
         Text(
           context.tr('driver_profile_quality_toggle_warning'),
-          style: const TextStyle(fontSize: 10.5, color: Colors.red, fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            fontSize: 10.5,
+            color: Colors.red,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ],
     );
@@ -1118,15 +1614,33 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
   Widget _buildInfoCard(String? city, String? email) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: const [
-        BoxShadow(color: Color(0x11000000), blurRadius: 8, offset: Offset(0, 2)),
-      ]),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x11000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _infoRow(context.tr('driver_profile_info_city'), (city?.isNotEmpty == true) ? city! : context.tr('driver_profile_info_empty')),
+          _infoRow(
+            context.tr('driver_profile_info_city'),
+            (city?.isNotEmpty == true)
+                ? city!
+                : context.tr('driver_profile_info_empty'),
+          ),
           const Divider(height: 20),
-          _infoRow(context.tr('driver_profile_info_email'), (email?.isNotEmpty == true) ? email! : context.tr('driver_profile_info_empty')),
+          _infoRow(
+            context.tr('driver_profile_info_email'),
+            (email?.isNotEmpty == true)
+                ? email!
+                : context.tr('driver_profile_info_empty'),
+          ),
         ],
       ),
     );
@@ -1134,5 +1648,6 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
 
   // Delegates to KeyValueRow (shared/widgets/key_value_row.dart) — see
   // that widget's doc comment for why.
-  Widget _infoRow(String label, String value) => KeyValueRow(label: label, value: value);
+  Widget _infoRow(String label, String value) =>
+      KeyValueRow(label: label, value: value);
 }

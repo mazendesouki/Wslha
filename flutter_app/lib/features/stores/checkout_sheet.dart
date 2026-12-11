@@ -9,6 +9,7 @@ import '../../core/service_controls.dart';
 import '../../core/session.dart';
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/key_value_row.dart';
 import '../../shared/widgets/payment_icons.dart';
 import '../account/account_repository.dart';
@@ -293,10 +294,12 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(context.tr('checkout_appbar_title'))),
       body: SafeArea(
-        top: false,
-        child: ListView(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('checkout_appbar_title')),
+            Expanded(
+              child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Container(
@@ -377,6 +380,9 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
           ),
         ],
       ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -6,6 +6,7 @@ import '../../core/service_controls.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_network_image.dart';
+import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'marketplace_models.dart';
 import 'marketplace_repository.dart';
@@ -53,7 +54,8 @@ class _MarketplaceItemScreenState extends State<MarketplaceItemScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _DeliveryRequestSheet(item: item, session: session, repo: _repo),
+      builder: (_) =>
+          _DeliveryRequestSheet(item: item, session: session, repo: _repo),
     );
   }
 
@@ -62,134 +64,247 @@ class _MarketplaceItemScreenState extends State<MarketplaceItemScreen> {
     final item = _item;
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(context.tr('marketplace_item_title'))),
       body: SafeArea(
-        top: false,
-        child: _loading
-          ? const Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AspectRatio(aspectRatio: 4 / 3, child: SkeletonBox(width: double.infinity, height: double.infinity, borderRadius: BorderRadius.all(Radius.circular(16)))),
-                  SizedBox(height: 16),
-                  SkeletonBox(width: 180, height: 16),
-                  SizedBox(height: 10),
-                  SkeletonBox(width: 100, height: 20),
-                  SizedBox(height: 16),
-                  SkeletonBox(width: double.infinity, height: 12),
-                  SizedBox(height: 8),
-                  SkeletonBox(width: double.infinity, height: 12),
-                  SizedBox(height: 8),
-                  SkeletonBox(width: 220, height: 12),
-                ],
-              ),
-            )
-          : _notFound || item == null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('🔍', style: TextStyle(fontSize: 48)),
-                      const SizedBox(height: 12),
-                      Text(context.tr('marketplace_item_not_found'), style: const TextStyle(color: AppColors.textFaint)),
-                    ],
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _Gallery(images: item.images, title: item.title, itemId: widget.itemId),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        _badge(marketplaceConditions[item.condition] ?? item.condition, AppColors.primary),
-                        if (item.sellerType == 'merchant') _badge('🏪 ${context.tr('marketplace_item_merchant_seller')}', AppColors.success),
-                        if (item.status == 'sold') _badge(context.tr('marketplace_item_sold_badge'), AppColors.error),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(item.title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
-                    const SizedBox(height: 6),
-                    Text('${item.price.toStringAsFixed(0)} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 24, color: AppColors.success)),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _metaChip(context, '📍 ${item.city ?? item.area ?? context.tr('marketplace_item_default_city')}'),
-                        _metaChip(context, '👁️ ${item.views} ${context.tr('marketplace_item_views_suffix')}'),
-                        if (item.createdAt != null) _metaChip(context, '🗓️ ${_formatDate(item.createdAt!)}'),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      item.description?.isNotEmpty == true ? item.description! : context.tr('marketplace_item_no_description'),
-                      style: const TextStyle(fontSize: 13, color: AppColors.textFaint, height: 1.7),
-                    ),
-                    const SizedBox(height: 20),
-                    _SideCard(
-                      icon: '📞',
-                      title: context.tr('marketplace_item_contact_seller_title'),
-                      subtitle: context.tr('marketplace_item_contact_seller_subtitle'),
-                      child: Row(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('marketplace_item_title')),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                child: _loading
+                    ? const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AspectRatio(
+                              aspectRatio: 4 / 3,
+                              child: SkeletonBox(
+                                width: double.infinity,
+                                height: double.infinity,
+                                borderRadius: BorderRadius.all(
+                                  Radius.circular(16),
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 16),
+                            SkeletonBox(width: 180, height: 16),
+                            SizedBox(height: 10),
+                            SkeletonBox(width: 100, height: 20),
+                            SizedBox(height: 16),
+                            SkeletonBox(width: double.infinity, height: 12),
+                            SizedBox(height: 8),
+                            SkeletonBox(width: double.infinity, height: 12),
+                            SizedBox(height: 8),
+                            SkeletonBox(width: 220, height: 12),
+                          ],
+                        ),
+                      )
+                    : _notFound || item == null
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('🔍', style: TextStyle(fontSize: 48)),
+                            const SizedBox(height: 12),
+                            Text(
+                              context.tr('marketplace_item_not_found'),
+                              style: const TextStyle(
+                                color: AppColors.textFaint,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.all(16),
                         children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () => callPhone(item.contactPhone),
-                              icon: const Icon(Icons.call, size: 18),
-                              label: Text(context.tr('marketplace_item_call_button')),
+                          _Gallery(
+                            images: item.images,
+                            title: item.title,
+                            itemId: widget.itemId,
+                          ),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              _badge(
+                                marketplaceConditions[item.condition] ??
+                                    item.condition,
+                                AppColors.primary,
+                              ),
+                              if (item.sellerType == 'merchant')
+                                _badge(
+                                  '🏪 ${context.tr('marketplace_item_merchant_seller')}',
+                                  AppColors.success,
+                                ),
+                              if (item.status == 'sold')
+                                _badge(
+                                  context.tr('marketplace_item_sold_badge'),
+                                  AppColors.error,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            item.title,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 19,
                             ),
                           ),
-                          if (item.whatsapp) ...[
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: () => openWhatsApp(item.contactPhone),
-                                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF25D366)),
-                                icon: const Icon(Icons.chat, size: 18),
-                                label: Text(context.tr('marketplace_item_whatsapp_button')),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${item.price.toStringAsFixed(0)} ج.م',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 24,
+                              color: AppColors.success,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _metaChip(
+                                context,
+                                '📍 ${item.city ?? item.area ?? context.tr('marketplace_item_default_city')}',
+                              ),
+                              _metaChip(
+                                context,
+                                '👁️ ${item.views} ${context.tr('marketplace_item_views_suffix')}',
+                              ),
+                              if (item.createdAt != null)
+                                _metaChip(
+                                  context,
+                                  '🗓️ ${_formatDate(item.createdAt!)}',
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            item.description?.isNotEmpty == true
+                                ? item.description!
+                                : context.tr('marketplace_item_no_description'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textFaint,
+                              height: 1.7,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          _SideCard(
+                            icon: '📞',
+                            title: context.tr(
+                              'marketplace_item_contact_seller_title',
+                            ),
+                            subtitle: context.tr(
+                              'marketplace_item_contact_seller_subtitle',
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: () =>
+                                        callPhone(item.contactPhone),
+                                    icon: const Icon(Icons.call, size: 18),
+                                    label: Text(
+                                      context.tr(
+                                        'marketplace_item_call_button',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (item.whatsapp) ...[
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      onPressed: () =>
+                                          openWhatsApp(item.contactPhone),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: const Color(
+                                          0xFF25D366,
+                                        ),
+                                      ),
+                                      icon: const Icon(Icons.chat, size: 18),
+                                      label: Text(
+                                        context.tr(
+                                          'marketplace_item_whatsapp_button',
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (item.status == 'active') ...[
+                            const SizedBox(height: 12),
+                            _SideCard(
+                              icon: '🚚',
+                              title: context.tr(
+                                'marketplace_item_delivery_title',
+                              ),
+                              subtitle: context.tr(
+                                'marketplace_item_delivery_subtitle',
+                              ),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: () => _openDeliverySheet(item),
+                                  icon: const Icon(
+                                    Icons.local_shipping_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    context.tr(
+                                      'marketplace_item_delivery_button',
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ],
                         ],
                       ),
-                    ),
-                    if (item.status == 'active') ...[
-                      const SizedBox(height: 12),
-                      _SideCard(
-                        icon: '🚚',
-                        title: context.tr('marketplace_item_delivery_title'),
-                        subtitle: context.tr('marketplace_item_delivery_subtitle'),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: () => _openDeliverySheet(item),
-                            icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                            label: Text(context.tr('marketplace_item_delivery_button')),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _badge(String label, Color color) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
-        child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color)),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color),
+    ),
+  );
 
   Widget _metaChip(BuildContext context, String text) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: context.mutedSurface, border: Border.all(color: context.borderColor), borderRadius: BorderRadius.circular(999)),
-        child: Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textFaint)),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: context.mutedSurface,
+      border: Border.all(color: context.borderColor),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textFaint,
+      ),
+    ),
+  );
 
   String _formatDate(DateTime d) {
     final local = d.toLocal();
@@ -201,7 +316,11 @@ class _Gallery extends StatefulWidget {
   final List<String> images;
   final String title;
   final String itemId;
-  const _Gallery({required this.images, required this.title, required this.itemId});
+  const _Gallery({
+    required this.images,
+    required this.title,
+    required this.itemId,
+  });
 
   @override
   State<_Gallery> createState() => _GalleryState();
@@ -223,8 +342,13 @@ class _GalleryState extends State<_Gallery> {
       return AspectRatio(
         aspectRatio: 4 / 3,
         child: Container(
-          decoration: BoxDecoration(color: context.mutedSurface, borderRadius: BorderRadius.circular(16)),
-          child: const Center(child: Text('📦', style: TextStyle(fontSize: 56))),
+          decoration: BoxDecoration(
+            color: context.mutedSurface,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Center(
+            child: Text('📦', style: TextStyle(fontSize: 56)),
+          ),
         ),
       );
     }
@@ -248,7 +372,12 @@ class _GalleryState extends State<_Gallery> {
                   // (that's the one the grid ever shows) — the rest get none,
                   // since two simultaneously-built Heroes can't share a tag.
                   heroTag: i == 0 ? 'marketplace-item-${widget.itemId}' : null,
-                  errorBuilder: (_) => Container(color: context.mutedSurface, child: const Center(child: Text('📦', style: TextStyle(fontSize: 56)))),
+                  errorBuilder: (_) => Container(
+                    color: context.mutedSurface,
+                    child: const Center(
+                      child: Text('📦', style: TextStyle(fontSize: 56)),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -267,7 +396,9 @@ class _GalleryState extends State<_Gallery> {
                       width: i == _index ? 9 : 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: i == _index ? Colors.white : Colors.white.withValues(alpha: 0.55),
+                        color: i == _index
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.55),
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -285,13 +416,22 @@ class _SideCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget child;
-  const _SideCard({required this.icon, required this.title, required this.subtitle, required this.child});
+  const _SideCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(16), border: Border.all(color: context.borderColor)),
+      decoration: BoxDecoration(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.borderColor),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -301,7 +441,10 @@ class _SideCard extends StatelessWidget {
                 width: 34,
                 height: 34,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(11)),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(11),
+                ),
                 child: Text(icon, style: const TextStyle(fontSize: 16)),
               ),
               const SizedBox(width: 10),
@@ -309,8 +452,20 @@ class _SideCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                    Text(subtitle, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textFaint,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -328,15 +483,23 @@ class _DeliveryRequestSheet extends StatefulWidget {
   final MarketItem item;
   final UserSession? session;
   final MarketplaceRepository repo;
-  const _DeliveryRequestSheet({required this.item, required this.session, required this.repo});
+  const _DeliveryRequestSheet({
+    required this.item,
+    required this.session,
+    required this.repo,
+  });
 
   @override
   State<_DeliveryRequestSheet> createState() => _DeliveryRequestSheetState();
 }
 
 class _DeliveryRequestSheetState extends State<_DeliveryRequestSheet> {
-  late final _nameCtrl = TextEditingController(text: widget.session?.name ?? '');
-  late final _phoneCtrl = TextEditingController(text: widget.session?.phone ?? '');
+  late final _nameCtrl = TextEditingController(
+    text: widget.session?.name ?? '',
+  );
+  late final _phoneCtrl = TextEditingController(
+    text: widget.session?.phone ?? '',
+  );
   final _addressCtrl = TextEditingController();
   String? _shipmentType;
   bool? _shipmentAvailable;
@@ -359,7 +522,9 @@ class _DeliveryRequestSheetState extends State<_DeliveryRequestSheet> {
       _checkingAvailability = true;
     });
     final categories = marketplaceShipmentVehicleCategories[id];
-    final available = categories == null ? null : await widget.repo.checkAnyVehicleCategoryAvailable(categories);
+    final available = categories == null
+        ? null
+        : await widget.repo.checkAnyVehicleCategoryAvailable(categories);
     if (!mounted || _shipmentType != id) return;
     setState(() {
       _shipmentAvailable = available;
@@ -384,11 +549,17 @@ class _DeliveryRequestSheetState extends State<_DeliveryRequestSheet> {
       return;
     }
     if (_shipmentType == null) {
-      setState(() => _error = context.tr('marketplace_delivery_error_shipment_type'));
+      setState(
+        () => _error = context.tr('marketplace_delivery_error_shipment_type'),
+      );
       return;
     }
     if (!await ServiceControls.isActive('marketplace')) {
-      setState(() => _error = context.tr('marketplace_delivery_error_service_unavailable'));
+      setState(
+        () => _error = context.tr(
+          'marketplace_delivery_error_service_unavailable',
+        ),
+      );
       return;
     }
     setState(() {
@@ -421,77 +592,167 @@ class _DeliveryRequestSheetState extends State<_DeliveryRequestSheet> {
     return SafeArea(
       top: false,
       child: Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        decoration: BoxDecoration(color: context.surfaceColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(20))),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 16), decoration: BoxDecoration(color: context.borderColor, borderRadius: BorderRadius.circular(999))),
-            ),
-            Text(context.tr('marketplace_delivery_sheet_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-            const SizedBox(height: 4),
-            Text(
-              '${context.tr('marketplace_delivery_fee_prefix')} 25 ${context.tr('marketplace_delivery_fee_suffix')}',
-              style: const TextStyle(fontSize: 12, color: AppColors.textFaint),
-            ),
-            const SizedBox(height: 16),
-            if (_error != null) ...[
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: AppColors.error.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
-                child: Text(_error!, style: const TextStyle(color: AppColors.error, fontSize: 12)),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          decoration: BoxDecoration(
+            color: context.surfaceColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: context.borderColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
-            ],
-            Text(context.tr('marketplace_delivery_shipment_type_label'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final t in marketplaceShipmentTypes)
-                  ChoiceChip(
-                    label: Text('${t.emoji} ${t.label}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _shipmentType == t.id ? Colors.white : context.bodyText)),
-                    selected: _shipmentType == t.id,
-                    selectedColor: AppColors.primary,
-                    backgroundColor: context.mutedSurface,
-                    side: BorderSide(color: _shipmentType == t.id ? AppColors.primary : context.borderColor),
-                    onSelected: (_) => _selectShipmentType(t.id),
+              Text(
+                context.tr('marketplace_delivery_sheet_title'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${context.tr('marketplace_delivery_fee_prefix')} 25 ${context.tr('marketplace_delivery_fee_suffix')}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textFaint,
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_error != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(
+                      color: AppColors.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Text(
+                context.tr('marketplace_delivery_shipment_type_label'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final t in marketplaceShipmentTypes)
+                    ChoiceChip(
+                      label: Text(
+                        '${t.emoji} ${t.label}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _shipmentType == t.id
+                              ? Colors.white
+                              : context.bodyText,
+                        ),
+                      ),
+                      selected: _shipmentType == t.id,
+                      selectedColor: AppColors.primary,
+                      backgroundColor: context.mutedSurface,
+                      side: BorderSide(
+                        color: _shipmentType == t.id
+                            ? AppColors.primary
+                            : context.borderColor,
+                      ),
+                      onSelected: (_) => _selectShipmentType(t.id),
+                    ),
+                ],
+              ),
+              if (_shipmentType != null) ...[
+                const SizedBox(height: 8),
+                if (_checkingAvailability)
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else if (_shipmentAvailable == true)
+                  Text(
+                    context.tr('marketplace_delivery_shipment_available'),
+                    style: const TextStyle(
+                      color: AppColors.success,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  )
+                else if (_shipmentAvailable == false)
+                  Text(
+                    context.tr('marketplace_delivery_shipment_unavailable'),
+                    style: const TextStyle(
+                      color: AppColors.error,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
               ],
-            ),
-            if (_shipmentType != null) ...[
-              const SizedBox(height: 8),
-              if (_checkingAvailability)
-                const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-              else if (_shipmentAvailable == true)
-                Text(context.tr('marketplace_delivery_shipment_available'), style: const TextStyle(color: AppColors.success, fontSize: 12, fontWeight: FontWeight.w800))
-              else if (_shipmentAvailable == false)
-                Text(context.tr('marketplace_delivery_shipment_unavailable'), style: const TextStyle(color: AppColors.error, fontSize: 12, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _nameCtrl,
+                decoration: InputDecoration(
+                  labelText: context.tr('marketplace_delivery_name_label'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: context.tr('marketplace_delivery_phone_label'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _addressCtrl,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: context.tr('marketplace_delivery_address_label'),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _submitting ? null : _submit,
+                child: _submitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(context.tr('marketplace_item_delivery_button')),
+              ),
             ],
-            const SizedBox(height: 16),
-            TextField(controller: _nameCtrl, decoration: InputDecoration(labelText: context.tr('marketplace_delivery_name_label'))),
-            const SizedBox(height: 10),
-            TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: context.tr('marketplace_delivery_phone_label'))),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _addressCtrl,
-              maxLines: 2,
-              decoration: InputDecoration(labelText: context.tr('marketplace_delivery_address_label')),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _submitting ? null : _submit,
-              child: _submitting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(context.tr('marketplace_item_delivery_button')),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
     );
   }
 }

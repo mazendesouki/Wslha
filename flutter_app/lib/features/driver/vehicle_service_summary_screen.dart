@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'vehicle_service_repository.dart';
 import 'vehicle_service_shared.dart';
 
@@ -38,8 +39,12 @@ class _VehicleServiceSummaryScreenState extends State<VehicleServiceSummaryScree
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: const Text('📋 الملخص العام')),
       body: SafeArea(
+        child: Column(
+          children: [
+            const BrandedHeader(title: '📋 الملخص العام'),
+            Expanded(
+              child: SafeArea(
         top: false,
         child: FutureBuilder<List<VehicleServiceSummaryRow>>(
           future: _future,
@@ -75,6 +80,10 @@ class _VehicleServiceSummaryScreenState extends State<VehicleServiceSummaryScree
               ],
             );
           },
+        ),
+      ),
+            ),
+          ],
         ),
       ),
     );

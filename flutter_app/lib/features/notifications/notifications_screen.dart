@@ -4,12 +4,10 @@ import '../../core/date_format_ar.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
 import 'notifications_repository.dart';
 
-const Map<String, String> _typeIcon = {
-  'order': '📦',
-  'ride': '🚗',
-};
+const Map<String, String> _typeIcon = {'order': '📦', 'ride': '🚗'};
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -37,7 +35,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     _scrollController.addListener(() {
       if (!_loadingMore &&
           _hasMore &&
-          _scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
+          _scrollController.position.pixels >=
+              _scrollController.position.maxScrollExtent - 200) {
         _loadMore();
       }
     });
@@ -72,7 +71,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     setState(() => _loadingMore = true);
     try {
       final last = items.last;
-      final more = await _repo.list(phone, limit: _pageSize, afterCreatedAt: last.createdAt, afterId: last.id);
+      final more = await _repo.list(
+        phone,
+        limit: _pageSize,
+        afterCreatedAt: last.createdAt,
+        afterId: last.id,
+      );
       if (!mounted) return;
       setState(() {
         _items = [...items, ...more];
@@ -118,32 +122,50 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final items = _items;
     final hasUnread = items != null && items.any((n) => !n.read);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(context.tr('notif_list_title')),
-        actions: [
-          if (hasUnread)
-            IconButton(onPressed: _markAllRead, icon: const Icon(Icons.done_all), tooltip: context.tr('notif_list_mark_all_read')),
-        ],
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(
+              title: context.tr('notif_list_title'),
+              trailing: hasUnread
+                  ? IconButton(
+                      onPressed: _markAllRead,
+                      icon: const Icon(Icons.done_all, color: Colors.white),
+                      tooltip: context.tr('notif_list_mark_all_read'),
+                    )
+                  : null,
+            ),
+            Expanded(
+              child: items == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : items.isEmpty
+                  ? const _EmptyState()
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView.separated(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        itemCount: items.length + (_loadingMore ? 1 : 0),
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, i) => i >= items.length
+                            ? const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : _NotificationTile(
+                                item: items[i],
+                                onTap: () => _onTap(items[i]),
+                              ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
       ),
-      body: items == null
-          ? const Center(child: CircularProgressIndicator())
-          : items.isEmpty
-              ? const _EmptyState()
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView.separated(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: items.length + (_loadingMore ? 1 : 0),
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (_, i) => i >= items.length
-                        ? const Padding(
-                            padding: EdgeInsets.all(16),
-                            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                          )
-                        : _NotificationTile(item: items[i], onTap: () => _onTap(items[i])),
-                  ),
-                ),
     );
   }
 }
@@ -161,7 +183,10 @@ class _EmptyState extends StatelessWidget {
           children: [
             const Text('🔔', style: TextStyle(fontSize: 48)),
             const SizedBox(height: 12),
-            Text(context.tr('notif_list_empty_title'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            Text(
+              context.tr('notif_list_empty_title'),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
             const SizedBox(height: 4),
             Text(
               context.tr('notif_list_empty_body'),
@@ -185,7 +210,9 @@ class _NotificationTile extends StatelessWidget {
     final icon = _typeIcon[item.type ?? ''] ?? '🔔';
     return ListTile(
       onTap: onTap,
-      tileColor: item.read ? null : AppColors.primaryLight.withValues(alpha: 0.25),
+      tileColor: item.read
+          ? null
+          : AppColors.primaryLight.withValues(alpha: 0.25),
       leading: CircleAvatar(
         radius: 20,
         backgroundColor: AppColors.primaryLight,
@@ -193,7 +220,10 @@ class _NotificationTile extends StatelessWidget {
       ),
       title: Text(
         item.title,
-        style: TextStyle(fontWeight: item.read ? FontWeight.w700 : FontWeight.w900, fontSize: 14),
+        style: TextStyle(
+          fontWeight: item.read ? FontWeight.w700 : FontWeight.w900,
+          fontSize: 14,
+        ),
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 2),
@@ -213,7 +243,10 @@ class _NotificationTile extends StatelessWidget {
             Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(color: AppColors.primaryDark, shape: BoxShape.circle),
+              decoration: const BoxDecoration(
+                color: AppColors.primaryDark,
+                shape: BoxShape.circle,
+              ),
             ),
         ],
       ),
