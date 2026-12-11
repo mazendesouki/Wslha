@@ -2782,7 +2782,14 @@ async function getAdminPass() {
       }
       // verify stays open on a wrong attempt (shows the inline error itself)
       // instead of closing/reopening between tries — see showPassGate().
-      const result = await showPassGate('لوحة تحكم المشرفين', 'رمز الأمان لتأكيد الدخول', verifyAndCacheAdminPass);
+      // Deliberately NOT reusing admin-login.astro's wording ("لوحة تحكم
+      // المشرفين" / "...تأكيد الدخول") — this gate fires moments after a
+      // real login, the first time any sensitive section is opened, and
+      // with that wording it read exactly like a second login/being
+      // logged out, even though the account session itself is untouched.
+      // Reported live as "the control panel logs me out a few seconds
+      // after I sign in" — this was that gate, not an actual logout.
+      const result = await showPassGate('🔐 تأكيد كلمة مرور المشرف', 'ما زلت مسجّلاً الدخول — هذا تأكيد إضافي قبل عرض بيانات حسّاسة', verifyAndCacheAdminPass);
       return result ? _adminPass : null;
     } finally {
       _adminPassInFlight = null;
