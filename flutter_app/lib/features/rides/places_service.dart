@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 /// HTTP referrers (browser-only), which Google's Places API rejects outright
 /// for any server-to-server call ("API keys with referer restrictions cannot
 /// be used with this API"). This key is restricted to the three Android
-/// app package IDs + debug signing fingerprint instead. Same Damietta
+/// app package IDs + release signing fingerprint instead. Same Damietta
 /// bounding box bias as the web app's rides.astro.
 const String _gmapsKey = 'AIzaSyCSJQuStVvhhNhbAZF1tuwO_IacicXqyhM';
 
@@ -15,12 +15,18 @@ const String _gmapsKey = 'AIzaSyCSJQuStVvhhNhbAZF1tuwO_IacicXqyhM';
 /// we're calling the REST API directly (package:http), so they have to be
 /// set by hand or every call comes back REQUEST_DENIED with "empty referer"
 /// even though the restriction itself is configured correctly.
-/// TODO: this is the customer flavor's package + the shared debug signing
-/// cert — re-derive both once release signing replaces the debug keystore
-/// (rides booking is customer-only for now, see app.dart's flavor routing).
+/// This is the customer flavor's package (rides booking is customer-only
+/// for now, see app.dart's flavor routing) + the shared release-keystore
+/// SHA-1 (android/app/build.gradle.kts's single signingConfigs.release
+/// applies to all three flavors — WSLHA_KEYSTORE_BASE64, printed by the
+/// "Print release SHA-1" step in build-flutter-apps.yml). Assumes this
+/// exact package+cert pair is already added to the key's Android app
+/// restrictions in Google Cloud Console — this header alone can't grant
+/// access the Console restriction doesn't also allow. Re-derive if the
+/// signing keystore is ever rotated.
 const Map<String, String> _androidKeyHeaders = {
   'X-Android-Package': 'co.wslha.wslha_app',
-  'X-Android-Cert': 'E607280747B7CA9067705DE266C45ADABC035458',
+  'X-Android-Cert': '7FEC86AE859202EC7B0B6D073FF354D5CD0D2238',
 };
 
 class PlaceSuggestion {
