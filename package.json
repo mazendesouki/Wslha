@@ -39,5 +39,12 @@
     "@capacitor/status-bar": "^8.0.4",
     "@supabase/supabase-js": "^2.108.2",
     "@vercel/speed-insights": "^2.0.0"
+  },
+  "overrides": {
+    "tar": "^8.1.8",
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.12",
+    "css-what": "^8.1.0",
+    "path-to-regexp": "^6.3.0"
   }
 }

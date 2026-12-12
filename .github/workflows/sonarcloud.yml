@@ -42,8 +42,15 @@ jobs:
         with:
           fetch-depth: 0 # full history — required for accurate "New Code" detection
 
+      # Pinned to an exact version, not a floating major tag: SonarSource
+      # stopped publishing floating major tags after v6 (only v6 exists;
+      # v7/v8 only have full version tags), and @v4 itself was stale and
+      # vulnerable — CVE-2025-58178 (command injection, fixed in 5.3.1) and
+      # CVE-2025-59844 (Windows arg injection, fixed in 6.0.0) both predate
+      # it. Bump this by hand when a new version ships; there's no tag that
+      # auto-updates past v6.
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@v4
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
