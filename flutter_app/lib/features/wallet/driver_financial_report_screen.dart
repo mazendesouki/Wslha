@@ -90,24 +90,26 @@ class _DriverFinancialReportScreenState extends State<DriverFinancialReportScree
 
   List<String> get _categoryLines => _categoryItems.map((it) => '${it.name}: ${it.qty} رحلة/طلب — ${it.price} ج.م').toList();
 
-  InvoiceData _buildData() => buildDriverReportInvoiceData(
-        driverName: widget.driverName,
-        driverPhone: widget.phone,
+  InvoiceData _buildData() => buildPeriodReportInvoiceData(
+        personName: widget.driverName,
+        personPhone: widget.phone,
         periodLabel: context.tr('wallet_stats_period_$_period'),
+        isDriver: true,
         categoryItems: _categoryItems,
         totalTrips: _totalTrips,
-        totalEarned: _totalEarned,
+        totalAmount: _totalEarned,
         balance: _balance,
         pendingDues: _pendingDues,
       );
 
-  String _buildText() => buildDriverReportText(
-        driverName: widget.driverName,
-        driverPhone: widget.phone,
+  String _buildText() => buildPeriodReportText(
+        personName: widget.driverName,
+        personPhone: widget.phone,
         periodLabel: context.tr('wallet_stats_period_$_period'),
+        isDriver: true,
         categoryLines: _categoryLines,
         totalTrips: _totalTrips,
-        totalEarned: _totalEarned,
+        totalAmount: _totalEarned,
         balance: _balance,
         pendingDues: _pendingDues,
       );

@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../core/contact_launcher.dart';
 import '../../core/i18n.dart';
+import '../../core/invoice_data.dart';
+import '../../core/invoice_pdf.dart';
+import '../../core/invoice_text.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/selectable_pill.dart';
 import 'wallet_repository.dart';
@@ -63,7 +67,12 @@ class _DrillCrumb {
 class EarningsStatsSection extends StatefulWidget {
   final String phone;
   final bool isDriver;
-  const EarningsStatsSection({super.key, required this.phone, required this.isDriver});
+  // Export (PDF/WhatsApp) row — only CustomerReportsScreen sets these; the
+  // driver's inline embedding on wallet_screen.dart leaves them off since
+  // drivers already have a dedicated DriverFinancialReportScreen for this.
+  final bool allowExport;
+  final String? personName;
+  const EarningsStatsSection({super.key, required this.phone, required this.isDriver, this.allowExport = false, this.personName});
 
   @override
   State<EarningsStatsSection> createState() => _EarningsStatsSectionState();
@@ -85,11 +94,80 @@ class _EarningsStatsSectionState extends State<EarningsStatsSection> {
   DateTime _drillAnchor = DateTime.now().toUtc();
   final List<_DrillCrumb> _drillTrail = [];
 
+  // Export data (only fetched/used when widget.allowExport) is kept
+  // deliberately separate from _categoryStats/_calendarRows above: those
+  // track whatever drill depth the user is currently exploring, while an
+  // exported report should always summarize the whole selected period
+  // (day/week/month/year), regardless of how far they've drilled into it.
+  // Same flat getEarningsByCategory/getSpendingByCategory(phone, period)
+  // call DriverFinancialReportScreen already uses for the same reason.
+  List<Map<String, dynamic>> _exportStats = [];
+  double _exportBalance = 0;
+
   @override
   void initState() {
     super.initState();
     _loadStats();
+    if (widget.allowExport) _loadExportData();
   }
+
+  Future<void> _loadExportData() async {
+    try {
+      final results = await Future.wait([
+        widget.isDriver ? _walletRepo.getEarningsByCategory(widget.phone, _statsPeriod) : _walletRepo.getSpendingByCategory(widget.phone, _statsPeriod),
+        _walletRepo.getBalance(widget.phone),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        final stats = results[0] as List<Map<String, dynamic>>;
+        _exportStats = widget.isDriver ? stats : stats.map((s) => {...s, 'total_earnings': s['total_spent']}).toList();
+        _exportBalance = results[1] as double;
+      });
+    } catch (_) {
+      // Non-critical — the export row just won't reflect fresh numbers
+      // until the next successful fetch; the interactive stats above are
+      // unaffected either way.
+    }
+  }
+
+  int get _exportTotalTrips => _exportStats.fold<int>(0, (sum, s) => sum + ((s['trips'] as num?)?.toInt() ?? 0));
+  double get _exportTotalAmount => _exportStats.fold<double>(0, (sum, s) => sum + ((s['total_earnings'] as num?)?.toDouble() ?? 0));
+
+  List<InvoiceLineItem> get _exportCategoryItems => _exportStats
+      .map((s) {
+        final category = s['service_category'] as String? ?? 'other';
+        return InvoiceLineItem(
+          name: categoryLabels[category] ?? category,
+          qty: (s['trips'] as num?)?.toInt() ?? 0,
+          price: (s['total_earnings'] as num?) ?? 0,
+        );
+      })
+      .where((it) => it.qty > 0)
+      .toList();
+
+  List<String> get _exportCategoryLines => _exportCategoryItems.map((it) => '${it.name}: ${it.qty} رحلة/طلب — ${it.price} ج.م').toList();
+
+  InvoiceData _buildExportData() => buildPeriodReportInvoiceData(
+        personName: widget.personName ?? '',
+        personPhone: widget.phone,
+        periodLabel: context.tr('wallet_stats_period_$_statsPeriod'),
+        isDriver: widget.isDriver,
+        categoryItems: _exportCategoryItems,
+        totalTrips: _exportTotalTrips,
+        totalAmount: _exportTotalAmount,
+        balance: _exportBalance,
+      );
+
+  String _buildExportText() => buildPeriodReportText(
+        personName: widget.personName ?? '',
+        personPhone: widget.phone,
+        periodLabel: context.tr('wallet_stats_period_$_statsPeriod'),
+        isDriver: widget.isDriver,
+        categoryLines: _exportCategoryLines,
+        totalTrips: _exportTotalTrips,
+        totalAmount: _exportTotalAmount,
+        balance: _exportBalance,
+      );
 
   /// Dispatches on the selected period pill: 'day' keeps the flat
   /// category-tile view (no drill-down below a single day), anything else
@@ -336,6 +414,7 @@ class _EarningsStatsSectionState extends State<EarningsStatsSection> {
               onTap: () {
                 setState(() => _statsPeriod = p);
                 _loadStats();
+                if (widget.allowExport) _loadExportData();
               },
             );
           }).toList(),
@@ -377,6 +456,48 @@ class _EarningsStatsSectionState extends State<EarningsStatsSection> {
             onDrillInto: _drillInto,
             onOpenCategory: (c) => _openLineItemsSheet(c),
           ),
+        if (widget.allowExport) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => shareTextViaWhatsApp(_buildExportText()),
+                  icon: const Icon(Icons.chat_bubble_outline, size: 18, color: Color(0xFF25D366)),
+                  label: Text(context.tr('order_invoice_whatsapp_text')),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => printInvoice(_buildExportData()),
+                  icon: const Icon(Icons.print_outlined, size: 18),
+                  label: Text(context.tr('order_invoice_print')),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => downloadInvoicePdf(_buildExportData()),
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: Text(context.tr('order_invoice_download_pdf')),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => shareInvoicePdfViaWhatsApp(_buildExportData()),
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18, color: Color(0xFF25D366)),
+                  label: Text(context.tr('order_invoice_whatsapp_pdf')),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -614,10 +735,13 @@ class _EarningsBarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxVal = subPeriods.fold<double>(0, (m, s) {
-      final v = (s['total_earnings'] as num?)?.toDouble() ?? 0;
-      return v > m ? v : m;
-    });
+    final values = subPeriods.map((s) => (s['total_earnings'] as num?)?.toDouble() ?? 0).toList();
+    final maxVal = values.fold<double>(0, (m, v) => v > m ? v : m);
+    final avgVal = values.isEmpty ? 0.0 : values.reduce((a, b) => a + b) / values.length;
+    // The tallest bar gets the accent gold instead of plain brand teal —
+    // a column of identically-colored bars makes the reader scan for the
+    // tallest one themselves; coloring it does that work for them.
+    final bestIndex = maxVal > 0 ? values.indexOf(maxVal) : -1;
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
       decoration: BoxDecoration(
@@ -625,42 +749,64 @@ class _EarningsBarChart extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: context.borderColor),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: subPeriods.map((s) {
-          final total = (s['total_earnings'] as num?)?.toDouble() ?? 0;
-          final start = s['start'] as DateTime;
-          final barHeight = maxVal > 0 ? (total / maxVal) * _chartHeight : 0.0;
-          return Expanded(
-            child: InkWell(
-              onTap: () => onTap(start),
-              borderRadius: BorderRadius.circular(8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(_fmt(total), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.textFaint)),
-                  const SizedBox(height: 4),
-                  Container(
-                    height: barHeight.clamp(3.0, _chartHeight),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: const BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
-                    ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: subPeriods.asMap().entries.map((entry) {
+              final i = entry.key;
+              final s = entry.value;
+              final total = values[i];
+              final start = s['start'] as DateTime;
+              final barHeight = maxVal > 0 ? (total / maxVal) * _chartHeight : 0.0;
+              final isBest = i == bestIndex;
+              return Expanded(
+                child: InkWell(
+                  onTap: () => onTap(start),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (isBest) const Text('🏆', style: TextStyle(fontSize: 11)),
+                      Text(
+                        _fmt(total),
+                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: isBest ? AppColors.accent : AppColors.textFaint),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        height: barHeight.clamp(3.0, _chartHeight),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        decoration: BoxDecoration(
+                          color: isBest ? AppColors.accent : AppColors.primary,
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        rowLabel(start),
+                        style: const TextStyle(fontSize: 9, color: AppColors.textFaint, fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    rowLabel(start),
-                    style: const TextStyle(fontSize: 9, color: AppColors.textFaint, fontWeight: FontWeight.w700),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
+                ),
+              );
+            }).toList(),
+          ),
+          if (subPeriods.length > 1) ...[
+            const SizedBox(height: 10),
+            Container(height: 1, color: context.borderColor),
+            const SizedBox(height: 8),
+            Text(
+              '⌀ المتوسط: ${_fmt(avgVal)} ج.م',
+              style: const TextStyle(fontSize: 10.5, color: AppColors.textFaint, fontWeight: FontWeight.w700),
+              textAlign: TextAlign.center,
             ),
-          );
-        }).toList(),
+          ],
+        ],
       ),
     );
   }

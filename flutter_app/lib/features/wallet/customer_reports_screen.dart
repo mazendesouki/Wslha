@@ -15,7 +15,8 @@ import 'earnings_stats_section.dart';
 /// RPC returns.
 class CustomerReportsScreen extends StatelessWidget {
   final String phone;
-  const CustomerReportsScreen({super.key, required this.phone});
+  final String customerName;
+  const CustomerReportsScreen({super.key, required this.phone, required this.customerName});
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +30,10 @@ class CustomerReportsScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  EarningsStatsSection(phone: phone, isDriver: false),
+                  // Export (PDF/print/WhatsApp) — same engine the driver's
+                  // dedicated financial-report screen uses, now reachable
+                  // for customers too instead of charts-only.
+                  EarningsStatsSection(phone: phone, isDriver: false, allowExport: true, personName: customerName),
                 ],
               ),
             ),

@@ -620,7 +620,7 @@ class _WalletScreenState extends State<WalletScreen> {
                   MaterialPageRoute(builder: (_) => WalletTransactionsScreen(phone: _session!.phone)),
                 ),
                 onReports: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => CustomerReportsScreen(phone: _session!.phone)),
+                  MaterialPageRoute(builder: (_) => CustomerReportsScreen(phone: _session!.phone, customerName: _session!.name)),
                 ),
               ),
             ],

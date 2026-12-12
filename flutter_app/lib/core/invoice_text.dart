@@ -197,62 +197,68 @@ InvoiceData buildOrderInvoiceData(Map<String, dynamic> o) {
   );
 }
 
-/// Plain-text version of the driver's "التقارير المالية" financial report
-/// (db/security-261's grid, wallet_screen.dart) — [categoryLines] is
+/// Plain-text version of the "التقارير المالية"/"التقارير والإحصائيات"
+/// period report (db/security-261's driver grid and the customer wallet's
+/// own reports menu both feed through this) — [categoryLines] is
 /// already-formatted "label: trips رحلة/طلب — total ج.م" strings (the
 /// screen resolves each service_category key to its Arabic label itself,
-/// same as wallet_screen.dart's own _categoryLabels, so this stays generic
-/// about what a "category" even is).
-String buildDriverReportText({
-  required String driverName,
-  required String driverPhone,
+/// same as wallet_screen.dart's own category map, so this stays generic
+/// about what a "category" even is). [isDriver] only changes wording
+/// ("أرباح"/earned vs "إنفاق"/spent) and whether the dues line appears —
+/// customers have no company dues, so [pendingDues] is optional and the
+/// line is simply omitted when null.
+String buildPeriodReportText({
+  required String personName,
+  required String personPhone,
   required String periodLabel,
+  required bool isDriver,
   required List<String> categoryLines,
   required num totalTrips,
-  required num totalEarned,
+  required num totalAmount,
   required num balance,
-  required num pendingDues,
+  num? pendingDues,
 }) {
   final lines = <String>[
     appInvoiceHeader,
     '',
     '📊 تقرير مالي — $periodLabel',
-    if (driverName.isNotEmpty) 'السائق: $driverName',
-    'الهاتف: $driverPhone',
+    if (personName.isNotEmpty) '${isDriver ? 'السائق' : 'العميل'}: $personName',
+    'الهاتف: $personPhone',
     '',
     if (categoryLines.isNotEmpty) ...['التفاصيل:', ...categoryLines.map((l) => '  • $l'), ''],
     'إجمالي عدد الرحلات/الطلبات: $totalTrips',
-    'إجمالي الأرباح: ${totalEarned.toStringAsFixed(0)} ج.م',
+    '${isDriver ? 'إجمالي الأرباح' : 'إجمالي الإنفاق'}: ${totalAmount.toStringAsFixed(0)} ج.م',
     'إجمالي الرصيد الحالي: ${balance.toStringAsFixed(0)} ج.م',
-    'مستحقات معلقة للشركة: ${pendingDues.toStringAsFixed(0)} ج.م',
+    if (pendingDues != null) 'مستحقات معلقة للشركة: ${pendingDues.toStringAsFixed(0)} ج.م',
   ];
   return lines.join('\n');
 }
 
-/// Structured version of buildDriverReportText — feeds the colorful PDF
+/// Structured version of buildPeriodReportText — feeds the colorful PDF
 /// layout (invoice_pdf.dart). [categoryItems] map each category to an
-/// InvoiceLineItem (name=label, qty=trips, price=total_earnings) so they
-/// render as the same items table order/ride invoices already use.
-InvoiceData buildDriverReportInvoiceData({
-  required String driverName,
-  required String driverPhone,
+/// InvoiceLineItem (name=label, qty=trips, price=total_earnings/spent) so
+/// they render as the same items table order/ride invoices already use.
+InvoiceData buildPeriodReportInvoiceData({
+  required String personName,
+  required String personPhone,
   required String periodLabel,
+  required bool isDriver,
   required List<InvoiceLineItem> categoryItems,
   required num totalTrips,
-  required num totalEarned,
+  required num totalAmount,
   required num balance,
-  required num pendingDues,
+  num? pendingDues,
 }) {
   final now = DateTime.now();
   return InvoiceData(
-    kind: 'driver_report',
+    kind: 'period_report',
     title: 'تقرير مالي',
     invoiceNumber: '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}',
     statusLabel: periodLabel,
     statusColor: _colorPrimary,
     dateLabel: arDateTime(now),
-    customerName: driverName.isNotEmpty ? driverName : null,
-    customerPhone: driverPhone,
+    customerName: personName.isNotEmpty ? personName : null,
+    customerPhone: personPhone,
     details: [
       InvoiceRow('الفترة', periodLabel),
       InvoiceRow('إجمالي عدد الرحلات/الطلبات', '$totalTrips'),
@@ -260,8 +266,8 @@ InvoiceData buildDriverReportInvoiceData({
     ],
     items: categoryItems,
     totals: [
-      InvoiceRow('مستحقات معلقة للشركة', '${pendingDues.toStringAsFixed(0)} ج.م'),
+      if (pendingDues != null) InvoiceRow('مستحقات معلقة للشركة', '${pendingDues.toStringAsFixed(0)} ج.م'),
     ],
-    total: totalEarned,
+    total: totalAmount,
   );
 }
