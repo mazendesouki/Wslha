@@ -67,9 +67,11 @@ class _DrillCrumb {
 class EarningsStatsSection extends StatefulWidget {
   final String phone;
   final bool isDriver;
-  // Export (PDF/WhatsApp) row — only CustomerReportsScreen sets these; the
-  // driver's inline embedding on wallet_screen.dart leaves them off since
-  // drivers already have a dedicated DriverFinancialReportScreen for this.
+  // Export (PDF/WhatsApp) row — set by both CustomerReportsScreen and
+  // DriverFinancialReportScreen, the two standalone screens this section
+  // is the whole body of; wallet_screen.dart's inline driver embedding no
+  // longer exists (moved into the dedicated screen, same as the customer
+  // side already was) since both now go through the same place.
   final bool allowExport;
   final String? personName;
   const EarningsStatsSection({super.key, required this.phone, required this.isDriver, this.allowExport = false, this.personName});
@@ -103,6 +105,12 @@ class _EarningsStatsSectionState extends State<EarningsStatsSection> {
   // call DriverFinancialReportScreen already uses for the same reason.
   List<Map<String, dynamic>> _exportStats = [];
   double _exportBalance = 0;
+  // Driver-only (customers have no company dues) — fetched once up front
+  // (not per-period, since "currently pending" isn't period-scoped) and
+  // shown as a summary chip plus included in the export's totals line,
+  // same as DriverFinancialReportScreen showed before being folded into
+  // this shared widget.
+  double _exportPendingDues = 0;
 
   @override
   void initState() {
@@ -116,12 +124,16 @@ class _EarningsStatsSectionState extends State<EarningsStatsSection> {
       final results = await Future.wait([
         widget.isDriver ? _walletRepo.getEarningsByCategory(widget.phone, _statsPeriod) : _walletRepo.getSpendingByCategory(widget.phone, _statsPeriod),
         _walletRepo.getBalance(widget.phone),
+        if (widget.isDriver) _walletRepo.getActiveCashReminders(widget.phone),
       ]);
       if (!mounted) return;
       setState(() {
         final stats = results[0] as List<Map<String, dynamic>>;
         _exportStats = widget.isDriver ? stats : stats.map((s) => {...s, 'total_earnings': s['total_spent']}).toList();
         _exportBalance = results[1] as double;
+        if (widget.isDriver) {
+          _exportPendingDues = (results[2] as List<Map<String, dynamic>>).fold<double>(0, (sum, r) => sum + ((r['amount'] as num?)?.toDouble() ?? 0));
+        }
       });
     } catch (_) {
       // Non-critical — the export row just won't reflect fresh numbers
@@ -156,6 +168,7 @@ class _EarningsStatsSectionState extends State<EarningsStatsSection> {
         totalTrips: _exportTotalTrips,
         totalAmount: _exportTotalAmount,
         balance: _exportBalance,
+        pendingDues: widget.isDriver ? _exportPendingDues : null,
       );
 
   String _buildExportText() => buildPeriodReportText(
@@ -167,6 +180,7 @@ class _EarningsStatsSectionState extends State<EarningsStatsSection> {
         totalTrips: _exportTotalTrips,
         totalAmount: _exportTotalAmount,
         balance: _exportBalance,
+        pendingDues: widget.isDriver ? _exportPendingDues : null,
       );
 
   /// Dispatches on the selected period pill: 'day' keeps the flat
@@ -419,6 +433,20 @@ class _EarningsStatsSectionState extends State<EarningsStatsSection> {
             );
           }).toList(),
         ),
+        if (widget.allowExport && widget.isDriver) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _SummaryChip(label: context.tr('wallet_total_balance'), value: _exportBalance, color: AppColors.primaryDark),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SummaryChip(label: context.tr('wallet_pending_dues_stat'), value: _exportPendingDues, color: _exportPendingDues > 0 ? AppColors.error : AppColors.textFaint),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 10),
         if (_statsLoading)
           const Padding(
@@ -806,6 +834,32 @@ class _EarningsBarChart extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Small labeled amount card — balance/pending-dues summary shown above
+/// the stats when allowExport+isDriver (moved here from the old
+/// DriverFinancialReportScreen, which this section now replaces).
+class _SummaryChip extends StatelessWidget {
+  final String label;
+  final double value;
+  final Color color;
+  const _SummaryChip({required this.label, required this.value, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: context.mutedSurface, borderRadius: BorderRadius.circular(14)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text('${value.toStringAsFixed(0)} ج.م', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: color)),
         ],
       ),
     );

@@ -12,7 +12,6 @@ import '../../core/i18n.dart';
 import 'company_dues_screen.dart';
 import 'customer_reports_screen.dart';
 import 'driver_financial_report_screen.dart';
-import 'earnings_stats_section.dart';
 import 'wallet_repository.dart';
 import 'wallet_transactions_screen.dart';
 
@@ -604,16 +603,14 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
               ),
             ],
-            if (widget.isDriver) ...[
-              const SizedBox(height: 20),
-              EarningsStatsSection(phone: _session!.phone, isDriver: true),
-            ] else ...[
-              // Spending stats + transactions used to sit inline here —
-              // both moved to their own screens (CustomerReportsScreen,
-              // WalletTransactionsScreen) behind this menu, so the main
-              // page stays short. Driver keeps the inline stats section
-              // above unchanged (it already has its own dedicated
-              // financial-management grid elsewhere on this screen).
+            // Spending/earnings stats + transactions used to sit inline
+            // here for both roles — all moved to their own screens
+            // (CustomerReportsScreen/DriverFinancialReportScreen,
+            // WalletTransactionsScreen) behind a menu entry instead, so
+            // the main page stays short for drivers and customers alike.
+            // The driver's "📊 التقارير المالية" grid button above already
+            // covers what used to be the inline EarningsStatsSection.
+            if (!widget.isDriver) ...[
               const SizedBox(height: 16),
               _CustomerMenuRow(
                 onStatement: () => Navigator.of(context).push(
