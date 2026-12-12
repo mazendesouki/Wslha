@@ -548,6 +548,16 @@ import Layout from '../components/layout.astro';
   // Polls the wallet_requests row while the Paymob sheet is open so we can
   // close it and refresh the balance the moment paymob-webhook marks it
   // done/rejected — the client never decides this itself.
+  //
+  // db/security-265: wallet_requests has RLS enabled with no SELECT policy
+  // for anon/authenticated, so the raw REST read this used to do
+  // (`/rest/v1/wallet_requests?id=eq....&select=status`) was silently
+  // returning zero rows the whole time — not an error, so the try/catch
+  // below never caught it either. The deposit still completed (the
+  // webhook credits via the service role, which bypasses RLS); this sheet
+  // just never found out and sat there until the 100-try cap gave up with
+  // no toast. get_my_wallet_request_status is the same phone-scoped
+  // security-definer pattern as every other read on this page.
   function pollPaymobRequest(requestId) {
     var tries = 0;
     var timer = setInterval(async function() {
@@ -556,9 +566,7 @@ import Layout from '../components/layout.astro';
         clearInterval(timer); return;
       }
       try {
-        var res = await fetch(SB_URL + '/rest/v1/wallet_requests?id=eq.' + encodeURIComponent(requestId) + '&select=status', { headers: SB_H });
-        var rows = await res.json();
-        var status = rows && rows[0] && rows[0].status;
+        var status = await callRpc('get_my_wallet_request_status', { p_phone: user.phone, p_request_id: requestId });
         if (status === 'done' || status === 'rejected') {
           clearInterval(timer);
           closeSheet('sheet-paymob');

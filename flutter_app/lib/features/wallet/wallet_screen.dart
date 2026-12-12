@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel, FunctionException;
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/feature_flags.dart';
 import '../../core/service_controls.dart';
 import '../../core/session.dart';
@@ -47,6 +48,12 @@ class _WalletScreenState extends State<WalletScreen> {
   // instead of only updating next time it's reopened/pulled-to-refresh.
   RealtimeChannel? _walletChannel;
 
+  // Paymob online-deposit poll (mirrors wallet.astro's pollPaymobRequest,
+  // but via get_my_wallet_request_status — db/security-265 — instead of a
+  // raw REST read, which RLS silently blocks).
+  Timer? _paymobPollTimer;
+  int _paymobPollTries = 0;
+
   @override
   void initState() {
     super.initState();
@@ -57,7 +64,32 @@ class _WalletScreenState extends State<WalletScreen> {
   void dispose() {
     final channel = _walletChannel;
     if (channel != null) sb.removeChannel(channel);
+    _paymobPollTimer?.cancel();
     super.dispose();
+  }
+
+  void _pollPaymobRequest(String requestId) {
+    _paymobPollTimer?.cancel();
+    _paymobPollTries = 0;
+    _paymobPollTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      _paymobPollTries++;
+      if (_paymobPollTries > 100) {
+        timer.cancel();
+        return;
+      }
+      try {
+        final status = await _walletRepo.getWalletRequestStatus(_session!.phone, requestId);
+        if (status == 'done' || status == 'rejected') {
+          timer.cancel();
+          if (!mounted) return;
+          _showToast(
+            status == 'done' ? context.tr('wallet_deposit_online_success') : context.tr('wallet_deposit_online_incomplete'),
+            ok: status == 'done',
+          );
+          _load();
+        }
+      } catch (_) {}
+    });
   }
 
   void _subscribeWalletUpdates(String phone) {
@@ -197,6 +229,52 @@ class _WalletScreenState extends State<WalletScreen> {
                 child: busy
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                     : Text(context.tr('wallet_deposit_button')),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final amount = double.tryParse(amountController.text) ?? 0;
+                        if (amount < 10) {
+                          _showToast(context.tr('wallet_min_amount_error'), ok: false);
+                          return;
+                        }
+                        if (!await ServiceControls.isActive('wallet_deposit')) {
+                          _showToast(context.tr('wallet_deposit_service_unavailable'), ok: false);
+                          return;
+                        }
+                        setSheetState(() => busy = true);
+                        try {
+                          final data = await _walletRepo.createPaymobIntention(_session!.phone, amount);
+                          final iframeUrl = data['iframe_url'] as String?;
+                          final requestId = data['request_id']?.toString();
+                          if (iframeUrl == null || requestId == null) throw Exception('bad_response');
+                          final opened = await launchUrl(Uri.parse(iframeUrl), mode: LaunchMode.inAppBrowserView);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (!opened) {
+                            _showToast(context.tr('wallet_deposit_online_cant_open'), ok: false);
+                            return;
+                          }
+                          _pollPaymobRequest(requestId);
+                        } on FunctionException catch (e) {
+                          final details = e.details;
+                          final code = details is Map ? details['error'] : null;
+                          _showToast(
+                            code == 'gateway_not_configured'
+                                ? context.tr('wallet_deposit_online_unavailable')
+                                : context.tr('wallet_deposit_online_start_failed'),
+                            ok: false,
+                          );
+                          if (ctx.mounted) setSheetState(() => busy = false);
+                        } catch (_) {
+                          _showToast(context.tr('wallet_deposit_online_start_failed'), ok: false);
+                          if (ctx.mounted) setSheetState(() => busy = false);
+                        }
+                      },
+                child: busy
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(context.tr('wallet_deposit_online_button')),
               ),
             ],
           ),

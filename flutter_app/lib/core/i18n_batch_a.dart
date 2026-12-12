@@ -13,6 +13,17 @@ const Map<String, Map<String, String>> batchAStrings = {
     'en': '✅ Deposit request received — balance will be added once the transfer is confirmed',
   },
   'wallet_deposit_button': {'ar': 'إيداع الرصيد', 'en': 'Deposit Funds'},
+  // Paymob online deposit (supabase/functions/paymob-create-intention) —
+  // same flow wallet.astro already has on the web, now native. Balance is
+  // only ever credited by paymob-webhook once Paymob confirms the
+  // payment server-side (HMAC-verified) — this button never touches the
+  // balance itself, same as the manual deposit above.
+  'wallet_deposit_online_button': {'ar': '💳 ادفع الآن أونلاين (فيزا / فودافون كاش / فوري)', 'en': '💳 Pay online now (Visa / Vodafone Cash / Fawry)'},
+  'wallet_deposit_online_unavailable': {'ar': 'الدفع الإلكتروني غير مفعّل حالياً', 'en': 'Online payment is not enabled right now'},
+  'wallet_deposit_online_start_failed': {'ar': 'تعذّر بدء عملية الدفع', 'en': "Couldn't start the payment"},
+  'wallet_deposit_online_success': {'ar': '✅ تم الإيداع بنجاح', 'en': '✅ Deposit completed successfully'},
+  'wallet_deposit_online_incomplete': {'ar': '❌ لم تكتمل عملية الدفع', 'en': "❌ The payment didn't complete"},
+  'wallet_deposit_online_cant_open': {'ar': 'تعذّر فتح صفحة الدفع', 'en': "Couldn't open the payment page"},
   'wallet_withdraw_sheet_title': {'ar': '⬇️ سحب الرصيد', 'en': '⬇️ Withdraw Funds'},
   'wallet_available_balance_label': {'ar': 'رصيدك المتاح', 'en': 'Your available balance'},
   'wallet_dest_phone_label': {'ar': 'رقم فودافون كاش / إنستاباي', 'en': 'Vodafone Cash / InstaPay number'},

@@ -175,6 +175,32 @@ class WalletRepository {
     });
   }
 
+  /// supabase/functions/paymob-create-intention — writes the same pending
+  /// wallet_requests row request_deposit does, then asks Paymob for a
+  /// hosted checkout URL (card/wallet/Fawry, picked on Paymob's own page —
+  /// no card data ever touches this app). Throws FunctionException on any
+  /// non-2xx response; details['error'] is 'gateway_not_configured' when
+  /// the Paymob secrets haven't been set up yet (see PAYMOB_SETUP.md).
+  Future<Map<String, dynamic>> createPaymobIntention(String phone, double amount) async {
+    final res = await sb.functions.invoke('paymob-create-intention', body: {
+      'phone': phone,
+      'amount': amount,
+    });
+    return Map<String, dynamic>.from(res.data as Map);
+  }
+
+  /// db/security-265 — same phone-scoped pattern as getBalance/
+  /// getTransactions, used to poll the pending wallet_requests row while
+  /// paymob-webhook does its HMAC-verified work server-side; the client
+  /// only ever reads the result, never sets it.
+  Future<String?> getWalletRequestStatus(String phone, String requestId) async {
+    final result = await sb.rpc('get_my_wallet_request_status', params: {
+      'p_phone': phone,
+      'p_request_id': requestId,
+    });
+    return result as String?;
+  }
+
   Future<void> requestWithdrawal(String phone, double amount, String dest, String password, String? note) async {
     await sb.rpc('request_withdrawal', params: {
       'p_phone': phone,
