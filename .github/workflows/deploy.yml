@@ -21,10 +21,26 @@ on:
     workflows: ["Build Flutter Apps (customer / driver / merchant)"]
     types: [completed]
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Besides the existing success check, a workflow_run-triggered checkout
+    # must not blindly trust the triggering run's head_branch/repository —
+    # CodeQL flags using that event data as a checkout ref in a privileged
+    # job (this one deploys with VERCEL_TOKEN) as "checkout of untrusted
+    # code". In practice build-flutter-apps.yml only ever runs on `push` to
+    # the three branches below (no pull_request trigger, so no fork can
+    # reach this), but these two checks make that guarantee explicit and
+    # enforced here too, not just implied by another file's config.
+    if: |
+      github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        contains(fromJSON('["main","master","claude/dreamy-johnson-nuzHs"]'), github.event.workflow_run.head_branch)
+      )
     steps:
       - uses: actions/checkout@v4
         with:

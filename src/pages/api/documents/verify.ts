@@ -142,9 +142,12 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   // ── 2) Vision check (official documents only) ───────────────────────
-  // debug: surfaced in the JSON response (harmless — the client only
-  // reads ok/reason/detail) so we can tell from DevTools whether the
-  // check actually ran, instead of guessing at fail-open causes.
+  // debug: logged server-side only (Vercel function logs) so we can tell
+  // whether the check actually ran, instead of guessing at fail-open
+  // causes. Never put in the HTTP response — it can carry the vision
+  // provider's raw error text and model output, which an unauthenticated
+  // caller of this endpoint (phone isn't verified here) has no business
+  // seeing (CodeQL: information exposure through error detail).
   const debug: Record<string, unknown> = { visionApplicable: false };
   const expectedDoc = VISION_CHECKED[docType as string];
   if (expectedDoc) {
@@ -209,12 +212,12 @@ export const POST: APIRoute = async ({ request }) => {
           const verdict = JSON.parse(jsonMatch[0]);
           debug.verdict = verdict;
           if (verdict.valid !== true) {
+            console.log('[api/documents/verify] rejected', { phone, docType, ...debug });
             return new Response(
               JSON.stringify({
                 ok: false,
                 reason: verdict.blurry === true ? 'unclear_image' : 'not_matching_document',
                 detail: verdict.reason || '',
-                debug,
               }),
               { status: 422 },
             );
@@ -242,7 +245,8 @@ export const POST: APIRoute = async ({ request }) => {
        checked against future uploads, not a reason to fail this one */
   }
 
-  return new Response(JSON.stringify({ ok: true, debug }), {
+  console.log('[api/documents/verify] passed', { phone, docType, ...debug });
+  return new Response(JSON.stringify({ ok: true }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });

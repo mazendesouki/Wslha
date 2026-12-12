@@ -23,6 +23,9 @@ on:
         required: false
         default: '100'
 
+permissions:
+  contents: read
+
 jobs:
   load-test-register:
     runs-on: ubuntu-latest

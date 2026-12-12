@@ -17,6 +17,10 @@ on:
     - cron: '0 3 * * *'
   workflow_dispatch:
 
+# No checkout/repo/API interaction at all here (just one curl call to
+# Supabase) — zero GITHUB_TOKEN scopes needed.
+permissions: {}
+
 jobs:
   cleanup:
     runs-on: ubuntu-latest
