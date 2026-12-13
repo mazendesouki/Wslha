@@ -1263,26 +1263,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   to: to,
                   stops: isOrder ? const [] : _stopNames(job),
                 ),
-                // The trip's total booked distance (same figure shown on the
-                // offer card before acceptance) used to just disappear once
-                // accepted — replaced by _DriverDistanceReadout's live
-                // proximity number below, which naturally differs (and
-                // shrinks) as the driver approaches. Reported as confusing:
-                // the driver expected the two numbers to match. They
-                // describe different things by design, so instead of
-                // reconciling them, keep the booked distance visible too,
-                // clearly labeled, alongside the live one.
-                if (!isOrder && job['distance_km'] != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '${context.tr('driver_home_trip_distance_label')} ${(job['distance_km'] as num).toStringAsFixed(1)} ${context.tr('driver_home_unit_km')}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textFaint,
-                    ),
-                  ),
-                ],
                 if (!isOrder &&
                     destination != null &&
                     (job['status'] == 'accepted' ||
@@ -1334,24 +1314,30 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     onReport: () => _handleNoShow(job['id'] as String),
                   ),
                 ],
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '$fare ${context.tr('driver_home_currency')}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.success,
+                const SizedBox(height: 14),
+                if (!isOrder && job['distance_km'] != null)
+                  _TripPriceSummary(
+                    distanceKm: (job['distance_km'] as num).toDouble(),
+                    fare: (fare as num).toDouble(),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$fare ${context.tr('driver_home_currency')}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.success,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -2629,6 +2615,80 @@ class _RouteRow extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Trip distance, effective price-per-km (fare ÷ distance) and total fare,
+/// grouped in one roomy row instead of the old cramped single-line
+/// distance text up by the route + a tiny standalone fare pill down here —
+/// reported as hard to read together and missing the per-km rate drivers
+/// wanted to see at a glance. Ride-only (isOrder is filtered by the caller)
+/// since store/delivery orders don't have a trip distance in the same
+/// sense.
+class _TripPriceSummary extends StatelessWidget {
+  final double distanceKm;
+  final double fare;
+  const _TripPriceSummary({required this.distanceKm, required this.fare});
+
+  @override
+  Widget build(BuildContext context) {
+    final perKm = distanceKm > 0 ? fare / distanceKm : null;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0FDF4),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _stat(
+              '${distanceKm.toStringAsFixed(1)} ${context.tr('driver_home_unit_km')}',
+              context.tr('rides_stat_distance'),
+            ),
+          ),
+          Container(width: 1, height: 30, color: const Color(0xFFBBF7D0)),
+          if (perKm != null) ...[
+            Expanded(
+              child: _stat(
+                '${perKm.toStringAsFixed(1)} ${context.tr('driver_home_currency')}',
+                context.tr('ride_tracking_rate_per_km_label'),
+              ),
+            ),
+            Container(width: 1, height: 30, color: const Color(0xFFBBF7D0)),
+          ],
+          Expanded(
+            child: _stat(
+              '${fare.toStringAsFixed(0)} ${context.tr('driver_home_currency')}',
+              context.tr('rides_stat_fare'),
+              highlight: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stat(String value, String label, {bool highlight = false}) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: highlight ? 16 : 13,
+            color: highlight ? AppColors.success : Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10, color: AppColors.textFaint, fontWeight: FontWeight.w700),
         ),
       ],
     );
