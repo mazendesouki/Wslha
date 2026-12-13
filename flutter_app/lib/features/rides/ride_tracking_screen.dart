@@ -519,6 +519,28 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                             _infoRow(context.tr('ride_tracking_to_label'), '${ride['to_area'] ?? '—'}'),
                             const Divider(height: 20),
                             _infoRow(context.tr('ride_tracking_driver_label'), driverName?.isNotEmpty == true ? driverName! : context.tr('ride_tracking_assigning_driver')),
+                            // db: distance_km/fare are set on every ride row
+                            // once accepted, regardless of type (local,
+                            // external or airport) — showing the effective
+                            // rate (fare ÷ distance) next to both numbers
+                            // lets a driver see at a glance what this
+                            // specific trip pays per km, same idea as the
+                            // per-km breakdown fareForDistance() computes
+                            // client-side, but using the real server-set
+                            // fare instead of re-deriving the tier/zone/
+                            // surge formula here. Driver-only: a customer
+                            // doesn't need their own trip priced this way.
+                            if (widget.isDriverView && ride['distance_km'] != null) ...[
+                              const Divider(height: 20),
+                              _infoRow(context.tr('ride_tracking_invoice_distance'), '${(ride['distance_km'] as num).toStringAsFixed(1)} كم'),
+                              if ((ride['distance_km'] as num) > 0) ...[
+                                const Divider(height: 20),
+                                _infoRow(
+                                  context.tr('ride_tracking_rate_per_km_label'),
+                                  '${(((ride['fare'] as num?) ?? 0) / (ride['distance_km'] as num)).toStringAsFixed(1)} ج.م/كم',
+                                ),
+                              ],
+                            ],
                             const Divider(height: 20),
                             _infoRow(context.tr('ride_tracking_fare_label'), '${ride['fare'] ?? 0} ج.م', highlight: true),
                           ],

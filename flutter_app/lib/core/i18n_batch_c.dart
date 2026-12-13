@@ -106,6 +106,7 @@ const Map<String, Map<String, String>> batchCStrings = {
   'ride_tracking_driver_label': {'ar': 'السائق', 'en': 'Driver'},
   'ride_tracking_assigning_driver': {'ar': 'جارٍ التعيين…', 'en': 'Assigning…'},
   'ride_tracking_fare_label': {'ar': 'الأجرة', 'en': 'Fare'},
+  'ride_tracking_rate_per_km_label': {'ar': 'السعر لكل كم', 'en': 'Price per km'},
   'ride_tracking_share_with_family': {'ar': 'مشاركة الرحلة مع أهلي (أمان)', 'en': 'Share the ride with my family (safety)'},
   'ride_tracking_cancel_confirm_title': {'ar': 'إلغاء الرحلة؟', 'en': 'Cancel the ride?'},
   'ride_tracking_cancel_confirm_body': {'ar': 'هل أنت متأكد إنك عايز تلغي الرحلة دي؟', 'en': 'Are you sure you want to cancel this ride?'},
