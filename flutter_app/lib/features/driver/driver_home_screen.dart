@@ -35,8 +35,8 @@ import 'active_job_store.dart';
 import 'airport_ride_requests_screen.dart';
 import 'cash_reminder_dialog.dart';
 import 'demand_hotspots_screen.dart';
+import 'driver_performance_screen.dart';
 import 'driver_repository.dart';
-import 'driver_work_sessions_screen.dart';
 import 'negotiation_screen.dart';
 import 'ticket_viewer_screen.dart';
 import 'trip_log_screen.dart';
@@ -1144,7 +1144,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                         onTripsTap: () => widget.onNavigateTab?.call(3),
                         onHoursTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => DriverWorkSessionsScreen(phone: widget.session.phone),
+                            builder: (_) => DriverPerformanceScreen(phone: widget.session.phone),
                           ),
                         ),
                         onRatingTap: _openRatings,

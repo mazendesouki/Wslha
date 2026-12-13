@@ -152,6 +152,18 @@ class DriverRepository {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  /// db/security-268 — one row per Cairo-local calendar day (newest first):
+  /// online/active/idle minutes, completed rides/orders, accepted/rejected/
+  /// expired offers, driver-initiated cancellations, gross/net earnings,
+  /// commission, registered vehicle expenses, and a performance evaluation
+  /// ('excellent'/'good'/'average'/'poor'/'insufficient_data') computed
+  /// server-side against app_settings-configurable thresholds.
+  Future<List<Map<String, dynamic>>> fetchDailySummaries(String phone, {int days = 14}) async {
+    final rows = await sb.rpc('get_driver_daily_summaries', params: {'p_driver_phone': phone, 'p_days': days});
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
   /// Driver Intelligence module 1 (db/security-199/201): a 0-100 score
   /// from this driver's own customer ratings over the last ~6 months.
   /// Returns null — not a fabricated 0 — when Postgres says there aren't
