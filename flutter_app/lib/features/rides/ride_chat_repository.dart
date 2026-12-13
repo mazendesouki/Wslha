@@ -47,7 +47,15 @@ class RideChatRepository {
         .from('ride_messages')
         .stream(primaryKey: ['id'])
         .eq('ride_id', rideId)
-        .order('created_at')
+        // SupabaseStreamBuilder.order() defaults to ascending: false (newest
+        // first) — the opposite of the one-shot query builder's default.
+        // Left implicit, this put the newest message at index 0, which
+        // ride_chat_screen.dart's plain top-to-bottom ListView then rendered
+        // at the TOP of the screen instead of the bottom (reported live:
+        // the reply appeared above the message it was replying to, the
+        // reverse of every normal chat UI). Explicit ascending: true is the
+        // actual chronological order a chat needs.
+        .order('created_at', ascending: true)
         .map((rows) {
           // supabase_flutter's realtime stream can emit a transient snapshot
           // where the same row appears twice right after an insert (the
