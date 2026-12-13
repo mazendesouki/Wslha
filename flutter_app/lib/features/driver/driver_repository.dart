@@ -141,6 +141,17 @@ class DriverRepository {
     }
   }
 
+  /// db/security-267 — each continuous online session (go-online to
+  /// go-offline, newest first) with the trip earnings settled during it,
+  /// for the "work hours log" screen. A still-open session (never went
+  /// offline) comes back with ended_at null and a duration computed up to
+  /// now — same convention get_driver_today_online_minutes already uses.
+  Future<List<Map<String, dynamic>>> fetchOnlineSessions(String phone, {int limit = 30}) async {
+    final rows = await sb.rpc('get_driver_online_sessions', params: {'p_driver_phone': phone, 'p_limit': limit});
+    if (rows is! List) return [];
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
   /// Driver Intelligence module 1 (db/security-199/201): a 0-100 score
   /// from this driver's own customer ratings over the last ~6 months.
   /// Returns null — not a fabricated 0 — when Postgres says there aren't
