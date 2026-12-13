@@ -22,6 +22,7 @@ import '../../shared/widgets/waiting_timer_card.dart';
 import '../airport/airport_fare.dart' as airport_fare;
 import '../orders/orders_repository.dart';
 import '../ratings/rate_sheet.dart';
+import '../ratings/ratings_list_screen.dart';
 import '../ratings/ratings_repository.dart';
 import '../ratings/trust_badge.dart';
 import '../rides/directions_service.dart';
@@ -35,6 +36,7 @@ import 'airport_ride_requests_screen.dart';
 import 'cash_reminder_dialog.dart';
 import 'demand_hotspots_screen.dart';
 import 'driver_repository.dart';
+import 'driver_work_sessions_screen.dart';
 import 'negotiation_screen.dart';
 import 'ticket_viewer_screen.dart';
 import 'trip_log_screen.dart';
@@ -169,6 +171,35 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       _rating = badge is RatingSummary && badge.count > 0 ? badge.avg : null;
       _todayOnlineMinutes = results[4] as int?;
     });
+  }
+
+  /// Tapping the ⭐ stat tile — fetches the same reviews
+  /// driver_profile_screen.dart's "🌟 تقييمات العملاء" card shows, so the
+  /// home screen's rating number has somewhere to lead besides just sitting
+  /// there as a static figure.
+  Future<void> _openRatings() async {
+    final phone = widget.session.phone;
+    List<Map<String, dynamic>> reviews = [];
+    try {
+      reviews = await RatingsRepository().myDriverReviews(phone);
+    } catch (_) {}
+    if (!mounted) return;
+    final nums = reviews.map((r) => (r['rating'] as num?)?.toDouble()).whereType<double>().toList();
+    final summary = nums.isEmpty
+        ? RatingSummary(0, 0)
+        : RatingSummary(nums.reduce((a, b) => a + b) / nums.length, nums.length);
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RatingsListScreen(
+          title: context.tr('driver_profile_ratings_title'),
+          summary: summary,
+          reviews: reviews,
+          countLabel: context.tr('driver_profile_ratings_count_label'),
+          emptyMessage: context.tr('driver_profile_ratings_empty'),
+        ),
+      ),
+    );
   }
 
   Future<RatingSummary?> _fetchRatingSafe(String phone) async {
@@ -1110,6 +1141,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                         trips: _tripsTotal,
                         todayMinutes: _todayOnlineMinutes,
                         rating: _rating,
+                        onTripsTap: () => widget.onNavigateTab?.call(3),
+                        onHoursTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => DriverWorkSessionsScreen(phone: widget.session.phone),
+                          ),
+                        ),
+                        onRatingTap: _openRatings,
                       ),
                       const SizedBox(height: 16),
                       Expanded(
@@ -1686,10 +1724,16 @@ class _StatsRow extends StatelessWidget {
   final int? trips;
   final int? todayMinutes;
   final double? rating;
+  final VoidCallback? onTripsTap;
+  final VoidCallback? onHoursTap;
+  final VoidCallback? onRatingTap;
   const _StatsRow({
     required this.trips,
     required this.todayMinutes,
     required this.rating,
+    this.onTripsTap,
+    this.onHoursTap,
+    this.onRatingTap,
   });
 
   @override
@@ -1703,6 +1747,7 @@ class _StatsRow extends StatelessWidget {
             emoji: '🏁',
             value: trips?.toString() ?? '…',
             label: context.tr('driver_home_stat_trips'),
+            onTap: onTripsTap,
           ),
         ),
         const SizedBox(width: 8),
@@ -1711,6 +1756,7 @@ class _StatsRow extends StatelessWidget {
             emoji: '⏱️',
             value: hours == null ? '…' : '$hoursس $minsد',
             label: context.tr('driver_home_stat_hours_today'),
+            onTap: onHoursTap,
           ),
         ),
         const SizedBox(width: 8),
@@ -1719,6 +1765,7 @@ class _StatsRow extends StatelessWidget {
             emoji: '⭐',
             value: rating == null ? '—' : rating!.toStringAsFixed(1),
             label: context.tr('driver_home_stat_rating'),
+            onTap: onRatingTap,
           ),
         ),
       ],
@@ -1730,15 +1777,17 @@ class _StatTile extends StatelessWidget {
   final String emoji;
   final String value;
   final String label;
+  final VoidCallback? onTap;
   const _StatTile({
     required this.emoji,
     required this.value,
     required this.label,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final card = Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
       decoration: BoxDecoration(
         color: context.surfaceColor,
@@ -1765,6 +1814,12 @@ class _StatTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onTap == null) return card;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: card),
     );
   }
 }

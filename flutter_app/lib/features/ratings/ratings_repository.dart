@@ -149,6 +149,15 @@ class RatingsRepository {
     return List<Map<String, dynamic>>.from(rows as List);
   }
 
+  /// Individual reviews left for this driver — same get_my_driver_reviews
+  /// RPC driver_profile_screen.dart polls every 6s, factored out here so a
+  /// one-off caller (e.g. tapping the home screen's rating stat tile) can
+  /// fetch the same data without duplicating the sb.rpc call inline.
+  Future<List<Map<String, dynamic>>> myDriverReviews(String driverPhone, {int limit = 20}) async {
+    final rows = await sb.rpc('get_my_driver_reviews', params: {'p_phone': driverPhone, 'p_limit': limit});
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
+
   // Third-party aggregate only (avg/count, no individual reviews or PII) —
   // get_driver_trust_badge is safe to call for any phone regardless of
   // who's asking, same exposure level a store's public rating badge has.
