@@ -1119,10 +1119,19 @@ import PageHero from '../components/PageHero.astro';
         });
         if (uploadRes.ok) patch.plate_photo_url = `${SB_URL}/storage/v1/object/public/documents/${path}`;
       }
-      await fetch(`${SB_URL}/rest/v1/rpc/update_driver_plate_info`, {
-        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_phone: driver.phone, p_vehicle_reg_number: patch.vehicle_reg_number, p_plate_photo_url: patch.plate_photo_url || null }),
-      });
+      const plateToken = await getValidAccessToken();
+      if (plateToken) {
+        await fetch('/api/driver/plate-info', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + plateToken, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ vehicle_reg_number: patch.vehicle_reg_number, plate_photo_url: patch.plate_photo_url || null }),
+        });
+      } else {
+        await fetch(`${SB_URL}/rest/v1/rpc/update_driver_plate_info`, {
+          method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_phone: driver.phone, p_vehicle_reg_number: patch.vehicle_reg_number, p_plate_photo_url: patch.plate_photo_url || null }),
+        });
+      }
       msg.textContent = '✅ تم حفظ رقم اللوحة بنجاح';
       msg.style.cssText = 'display:block;background:#DCFCE7;color:#14532D;font-size:.78rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem';
       showToast('✅ تم حفظ رقم اللوحة');

@@ -142,15 +142,6 @@ export async function reportItem(itemId: string, reporterPhone: string, reason: 
   return res.ok;
 }
 
-export async function updateOwnItemStatus(phone: string, itemId: string, status: 'sold' | 'removed'): Promise<boolean> {
-  const res = await fetch(`${SB_URL}/rest/v1/rpc/update_own_marketplace_item`, {
-    method: 'POST', headers: SB_H,
-    body: JSON.stringify({ p_phone: phone, p_item_id: itemId, p_status: status }),
-  });
-  if (!res.ok) return false;
-  return (await res.json()) === true;
-}
-
 export async function requestDelivery(itemId: string, buyer: { phone: string; name: string; address: string }): Promise<boolean> {
   const res = await fetch(`${SB_URL}/rest/v1/rpc/request_marketplace_delivery`, {
     method: 'POST', headers: SB_H,
