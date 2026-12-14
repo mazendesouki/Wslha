@@ -95,7 +95,7 @@ class _DriverPerformanceScreenState extends State<DriverPerformanceScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        _DailySummaryCard(day: _days![_selectedDay], isToday: _selectedDay == 0),
+        _DailySummaryCard(phone: widget.phone, day: _days![_selectedDay], isToday: _selectedDay == 0),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push(
@@ -165,13 +165,46 @@ Color _evalColor(String evaluation) => switch (evaluation) {
       _ => AppColors.textFaint,
     };
 
-class _DailySummaryCard extends StatelessWidget {
+class _DailySummaryCard extends StatefulWidget {
+  final String phone;
   final Map<String, dynamic> day;
   final bool isToday;
-  const _DailySummaryCard({required this.day, required this.isToday});
+  const _DailySummaryCard({required this.phone, required this.day, required this.isToday});
+
+  @override
+  State<_DailySummaryCard> createState() => _DailySummaryCardState();
+}
+
+class _DailySummaryCardState extends State<_DailySummaryCard> {
+  final _repo = DriverRepository();
+  List<Map<String, dynamic>>? _sessions;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSessions();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DailySummaryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.day['summary_date'] != widget.day['summary_date']) {
+      setState(() => _sessions = null);
+      _loadSessions();
+    }
+  }
+
+  Future<void> _loadSessions() async {
+    final date = DateTime.parse(widget.day['summary_date'] as String);
+    final rows = await _repo.fetchOnlineSessions(widget.phone, limit: 50, date: date).catchError((_) => <Map<String, dynamic>>[]);
+    if (!mounted) return;
+    setState(() => _sessions = rows);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final day = widget.day;
+    final isToday = widget.isToday;
     final date = DateTime.parse(day['summary_date'] as String);
     final evaluation = day['evaluation'] as String;
     final onlineMinutes = (day['online_minutes'] as num).toInt();
@@ -233,6 +266,12 @@ class _DailySummaryCard extends StatelessWidget {
               Expanded(child: _stat('${(utilization * 100).toStringAsFixed(0)}%', context.tr('driver_perf_utilization_label'))),
             ],
           ),
+          if (_sessions != null && _sessions!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(context.tr('driver_perf_sessions_title'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11, color: AppColors.textFaint)),
+            const SizedBox(height: 6),
+            ..._sessions!.map((s) => _SessionLine(session: s)),
+          ],
           const Divider(height: 22),
           Text(context.tr('driver_perf_section_activity'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: AppColors.textFaint)),
           const SizedBox(height: 8),
@@ -333,6 +372,41 @@ class _DailySummaryCard extends StatelessWidget {
             child: Text('• $t', style: const TextStyle(fontSize: 12, height: 1.5)),
           )),
     ];
+  }
+}
+
+/// One row per continuous online→offline block that makes up the day's
+/// total — the actual "broken down by session" view: a 10-hour session
+/// then, after going offline and back online, a separate 3-hour session
+/// both show up here individually instead of only as one blended number.
+class _SessionLine extends StatelessWidget {
+  final Map<String, dynamic> session;
+  const _SessionLine({required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    final startedAt = DateTime.parse(session['started_at'] as String);
+    final endedAtRaw = session['ended_at'] as String?;
+    final ongoing = endedAtRaw == null;
+    final duration = (session['duration_minutes'] as num).toInt();
+    final earnings = (session['earnings'] as num).toDouble();
+    final timeRange = ongoing
+        ? '${arTime(startedAt)} ← ${context.tr('driver_sessions_ongoing')}'
+        : '${arTime(startedAt)} ← ${arTime(DateTime.parse(endedAtRaw))}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          const Text('•  ', style: TextStyle(fontSize: 11, color: AppColors.textFaint)),
+          Expanded(child: Text(timeRange, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700))),
+          Text(_fmtHours(duration), style: const TextStyle(fontSize: 11, color: AppColors.textFaint, fontWeight: FontWeight.w700)),
+          if (earnings > 0) ...[
+            const SizedBox(width: 8),
+            Text('${earnings.toStringAsFixed(0)} ج.م', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: AppColors.success)),
+          ],
+        ],
+      ),
+    );
   }
 }
 

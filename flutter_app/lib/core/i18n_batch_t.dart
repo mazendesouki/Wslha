@@ -34,6 +34,7 @@ const Map<String, Map<String, String>> batchTStrings = {
   'driver_perf_per_trip_label': {'ar': 'متوسط الربح/رحلة', 'en': 'Avg earnings/trip'},
   'driver_perf_recommendations_title': {'ar': '💡 نصائح لتحسين أدائك', 'en': '💡 Tips to improve'},
   'driver_perf_view_sessions': {'ar': 'عرض سجل جلسات الاتصال بالتفصيل', 'en': 'View detailed session log'},
+  'driver_perf_sessions_title': {'ar': 'جلسات الاتصال في هذا اليوم', 'en': "This day's online sessions"},
   'driver_perf_tip_insufficient': {
     'ar': 'لم يصلك عدد كافٍ من الطلبات اليوم لتقييم أدائك بإنصاف — هذا غالبًا بسبب قلة الطلب، مش أداءك.',
     'en': "You didn't get enough requests today to fairly evaluate performance — usually low demand, not your performance.",

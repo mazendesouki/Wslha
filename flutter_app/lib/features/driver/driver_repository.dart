@@ -146,8 +146,18 @@ class DriverRepository {
   /// for the "work hours log" screen. A still-open session (never went
   /// offline) comes back with ended_at null and a duration computed up to
   /// now — same convention get_driver_today_online_minutes already uses.
-  Future<List<Map<String, dynamic>>> fetchOnlineSessions(String phone, {int limit = 30}) async {
-    final rows = await sb.rpc('get_driver_online_sessions', params: {'p_driver_phone': phone, 'p_limit': limit});
+  /// db/security-269 — [date] (Cairo-local) scopes to just that day's
+  /// sessions, with duration/earnings clipped to the day's portion of any
+  /// session that spans midnight, so the rows sum to that day's own
+  /// get_driver_daily_summaries total instead of double-counting the other
+  /// day's share. Omitted, behaves exactly as before (most recent N
+  /// sessions overall) for the plain work-sessions log screen.
+  Future<List<Map<String, dynamic>>> fetchOnlineSessions(String phone, {int limit = 30, DateTime? date}) async {
+    final rows = await sb.rpc('get_driver_online_sessions', params: {
+      'p_driver_phone': phone,
+      'p_limit': limit,
+      if (date != null) 'p_date': '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+    });
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
