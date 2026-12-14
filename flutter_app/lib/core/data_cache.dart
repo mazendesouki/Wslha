@@ -102,11 +102,4 @@ class DataCache {
     await writeList(key, fresh.map(toJson).toList());
     return fresh;
   }
-
-  static Future<void> invalidate(String key) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('$_prefix$key');
-    } catch (_) {}
-  }
 }

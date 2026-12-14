@@ -10,7 +10,5 @@ const Map<String, Map<String, String>> batchMStrings = {
   },
   'hotspots_empty': {'ar': 'مفيش طلبات مستنية سواق دلوقتي', 'en': 'No requests waiting for a driver right now'},
   'hotspots_error': {'ar': 'تعذّر تحميل البيانات، حاول تاني', 'en': 'Could not load the data — try again'},
-  'hotspots_legend_rides': {'ar': 'رحلات', 'en': 'rides'},
-  'hotspots_legend_orders': {'ar': 'طلبات توصيل', 'en': 'delivery orders'},
   'hotspots_refresh_tooltip': {'ar': 'تحديث', 'en': 'Refresh'},
 };

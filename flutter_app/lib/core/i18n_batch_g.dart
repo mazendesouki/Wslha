@@ -48,7 +48,6 @@ const Map<String, Map<String, String>> batchGStrings = {
   'airport_confirm_row_wait_pickup_fee': {'ar': 'انتظار عند الاستلام', 'en': 'Waiting at pickup'},
   'airport_confirm_row_wait_airport_fee': {'ar': 'انتظار في ساحة المطار', 'en': 'Waiting at the airport'},
   'airport_confirm_row_total': {'ar': 'الإجمالي', 'en': 'Total'},
-  'airport_confirm_payment_cash_note': {'ar': 'الدفع نقدًا عند الوصول', 'en': 'Payment in cash on arrival'},
   // Tier-0 flight-search convenience link on the airport confirmation
   // screen — see its _searchFlights() doc comment.
   'airport_flight_search_title': {'ar': '✈️ رحلتك الجوية', 'en': '✈️ Your flight'},

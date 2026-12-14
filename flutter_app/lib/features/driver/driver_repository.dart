@@ -193,14 +193,6 @@ class DriverRepository {
     }
   }
 
-  Future<PendingOffer?> getPendingOffer(String phone) async {
-    final result = await sb.rpc('get_my_pending_offer', params: {'p_driver_phone': phone});
-    if (result == null) return null;
-    final row = result is List ? (result.isNotEmpty ? result.first : null) : result;
-    if (row == null || row['offer_id'] == null) return null;
-    return _offerFromRow(row as Map<String, dynamic>);
-  }
-
   /// Every currently-pending offer for this driver (not just the latest) —
   /// lets the app show a real list instead of one offer at a time when
   /// several land close together (see security-22).

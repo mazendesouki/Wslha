@@ -256,8 +256,7 @@ class _StatTile extends StatelessWidget {
 class _DetailRow extends StatelessWidget {
   final String label;
   final String value;
-  final bool emphasize;
-  const _DetailRow({required this.label, required this.value, this.emphasize = false});
+  const _DetailRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -271,7 +270,7 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: TextStyle(fontSize: 14, fontWeight: emphasize ? FontWeight.w900 : FontWeight.w700, color: emphasize ? AppColors.primary : null),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
             ),
           ),
         ],

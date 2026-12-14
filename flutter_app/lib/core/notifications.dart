@@ -185,6 +185,4 @@ class AppNotifications {
       uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
-
-  Future<void> cancelScheduled(int id) => _plugin.cancel(id);
 }

@@ -168,14 +168,6 @@ class MerchantRepository {
     return id as String;
   }
 
-  Future<List<Map<String, dynamic>>> getMyOrderSubstitutions(String orderId, String merchantPhone) async {
-    final rows = await sb.rpc('get_my_order_substitutions', params: {
-      'p_order_id': orderId,
-      'p_merchant_phone': merchantPhone,
-    });
-    return List<Map<String, dynamic>>.from(rows as List);
-  }
-
   /// db/security-232 — the merchant's own receiving numbers per wallet
   /// provider, shown to the customer at checkout once they pick "محفظة"
   /// as the payment method. A provider left out/blank here just doesn't

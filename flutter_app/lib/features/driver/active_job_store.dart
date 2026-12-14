@@ -65,12 +65,4 @@ class ActiveJobStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearAll() {
-    job = null;
-    jobType = null;
-    rideStep = 'accepted';
-    pickedUp = false;
-    queue.clear();
-    notifyListeners();
-  }
 }

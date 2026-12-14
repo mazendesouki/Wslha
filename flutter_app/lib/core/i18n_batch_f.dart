@@ -125,15 +125,7 @@ const Map<String, Map<String, String>> batchFStrings = {
   'ride_chat_admin_label': {'ar': '👮 إدارة وصّلها', 'en': '👮 Wslha management'},
 
   // notifications_screen.dart
-  'notif_list_clear_title': {'ar': 'مسح الإشعارات', 'en': 'Clear notifications'},
-  'notif_list_clear_body': {
-    'ar': 'هيتم حذف كل الإشعارات القديمة من على الجهاز ده. متأكد؟',
-    'en': 'All old notifications on this device will be deleted. Are you sure?',
-  },
-  'notif_list_cancel': {'ar': 'إلغاء', 'en': 'Cancel'},
-  'notif_list_clear_confirm': {'ar': 'مسح', 'en': 'Clear'},
   'notif_list_title': {'ar': 'الإشعارات', 'en': 'Notifications'},
-  'notif_list_clear_tooltip': {'ar': 'مسح الكل', 'en': 'Clear all'},
   'notif_list_mark_all_read': {'ar': 'تحديد الكل كمقروء', 'en': 'Mark all as read'},
   'notif_list_empty_title': {'ar': 'مفيش إشعارات لسه', 'en': 'No notifications yet'},
   'notif_list_empty_body': {

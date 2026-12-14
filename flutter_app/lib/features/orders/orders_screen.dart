@@ -257,18 +257,6 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
     setState(() => _typeFilter = _typeFilter == value ? 'all' : value);
   }
 
-  Widget _chip(String value, String label, String groupValue, ValueChanged<String> onSelect) {
-    final selected = value == groupValue;
-    return ChoiceChip(
-      label: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: selected ? Colors.white : context.bodyText)),
-      selected: selected,
-      selectedColor: AppColors.primary,
-      backgroundColor: context.surfaceColor,
-      side: BorderSide(color: selected ? AppColors.primary : context.borderColor),
-      onSelected: (_) => onSelect(value),
-    );
-  }
-
   Widget _periodChip(String label, bool selected, VoidCallback onSelect) {
     return ChoiceChip(
       label: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: selected ? Colors.white : context.bodyText)),

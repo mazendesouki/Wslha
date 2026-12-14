@@ -66,7 +66,6 @@ const Map<String, Map<String, String>> batchBStrings = {
     'en': "Couldn't send the rating:",
   },
   'driver_home_negotiation_tooltip': {'ar': 'طلبات تفاوض قريبة', 'en': 'Nearby negotiable rides'},
-  'driver_home_airport_requests_tooltip': {'ar': 'طلبات توصيل المطار', 'en': 'Airport transfer requests'},
   'driver_home_queue_ready_banner': {
     'ar': '🗂️ عندك طلبات جاهزة — اختار واحد وابدأ فورًا',
     'en': '🗂️ You have jobs ready — pick one and start right away',
@@ -256,21 +255,6 @@ const Map<String, Map<String, String>> batchBStrings = {
   'driver_profile_vehicle_label': {'ar': 'السيارة', 'en': 'Vehicle'},
   'driver_profile_vehicle_plate_prefix': {'ar': 'لوحة:', 'en': 'Plate:'},
   'driver_profile_vehicle_model_year_prefix': {'ar': 'موديل:', 'en': 'Model year:'},
-  'driver_profile_ac_label': {'ar': '❄️ عربيتي مكيّفة', 'en': '❄️ My car has AC'},
-  'driver_profile_ac_hint': {
-    'ar': 'فعّلها لو عربيتك بتكييف — كده هتوصلك طلبات "عربية مكيّفة" اللي العميل بيدفع فيها سعر أعلى.',
-    'en': 'Turn it on if your car has AC — you\'ll then get "AC car" requests, which customers pay a higher price for.',
-  },
-  'driver_profile_clean_label': {'ar': '🧼 عربيتي نظيفة', 'en': '🧼 My car is clean'},
-  'driver_profile_clean_hint': {
-    'ar': 'فعّلها لو عربيتك دايمًا نظيفة من جوه وبره — كده هتوصلك طلبات "عربية نظيفة" اللي العميل بيدفع فيها سعر أعلى.',
-    'en': 'Turn it on if your car is always clean inside and out — you\'ll then get "clean car" requests, which customers pay a higher price for.',
-  },
-  'driver_profile_modern_label': {'ar': '✨ عربيتي موديل حديث', 'en': '✨ My car is a modern model'},
-  'driver_profile_modern_hint': {
-    'ar': 'فعّلها لو عربيتك موديل حديث فعلًا — كده هتوصلك طلبات "موديل حديث" اللي العميل بيدفع فيها سعر أعلى.',
-    'en': 'Turn it on if your car really is a recent model — you\'ll then get "modern model" requests, which customers pay a higher price for.',
-  },
   'driver_profile_quality_toggle_save_failed': {'ar': 'تعذّر الحفظ، حاول تاني', 'en': "Couldn't save — try again"},
   'driver_profile_wallets_title': {'ar': '📱 أرقام المحافظ الإلكترونية', 'en': '📱 Mobile wallet numbers'},
   'driver_profile_wallets_hint': {
@@ -302,10 +286,6 @@ const Map<String, Map<String, String>> batchBStrings = {
   'driver_orders_tab_all': {'ar': '📋 الكل', 'en': '📋 All'},
   'driver_orders_tab_rides': {'ar': '🚗 رحلات', 'en': '🚗 Rides'},
   'driver_orders_tab_delivery': {'ar': '🛵 توصيل', 'en': '🛵 Delivery'},
-  'driver_orders_period_today': {'ar': '📅 اليوم', 'en': '📅 Today'},
-  'driver_orders_period_week': {'ar': '🗓️ الأسبوع', 'en': '🗓️ This week'},
-  'driver_orders_period_month': {'ar': '📆 الشهر', 'en': '📆 This month'},
-  'driver_orders_period_all': {'ar': '⏳ كل الوقت', 'en': '⏳ All time'},
   'driver_orders_month_count_label': {'ar': 'رحلة/طلب هذا الشهر', 'en': 'trips/orders this month'},
   'driver_orders_month_earnings_label': {'ar': 'أرباح الشهر', 'en': 'This month\'s earnings'},
   'driver_orders_count_label_all_time': {'ar': 'إجمالي الرحلات/الطلبات', 'en': 'Total trips/orders'},
@@ -357,7 +337,6 @@ const Map<String, Map<String, String>> batchBStrings = {
   'merchant_home_no_orders': {'ar': 'لا توجد طلبات بعد', 'en': 'No orders yet'},
   'merchant_home_section_new': {'ar': '🆕 طلبات جديدة', 'en': '🆕 New orders'},
   'merchant_home_section_active': {'ar': '👨‍🍳 قيد التنفيذ', 'en': '👨‍🍳 In progress'},
-  'merchant_home_section_history': {'ar': '📋 السجل', 'en': '📋 History'},
   'merchant_home_order_arrived_now': {'ar': 'وصل الآن', 'en': 'Just arrived'},
   'merchant_home_order_since_prefix': {'ar': 'من', 'en': 'since'},
   'merchant_home_order_since_suffix': {'ar': 'د', 'en': 'min'},

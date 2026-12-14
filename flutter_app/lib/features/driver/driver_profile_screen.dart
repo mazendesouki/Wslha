@@ -7,7 +7,6 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/date_format_ar.dart';
 import '../../core/feature_flags.dart';
 import '../../core/i18n.dart';
-import '../../core/phone_utils.dart';
 import '../../core/pricing_settings.dart';
 import '../../core/session.dart';
 import '../../core/supabase_client.dart';

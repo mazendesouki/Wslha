@@ -125,16 +125,6 @@ class RatingsRepository {
     return rows.isNotEmpty;
   }
 
-  Future<bool> hasDriverRated(String serviceType, String referenceId) async {
-    final rows = await sb
-        .from('ratings')
-        .select('id')
-        .eq('ride_id', referenceId)
-        .eq('rated_by', 'driver')
-        .limit(1);
-    return rows.isNotEmpty;
-  }
-
   /// Reviews the customer themselves wrote about drivers (rated_by='customer',
   /// the same rows rateDriver() inserts) — for "سجل تقييماتي" on the
   /// customer's own account screen. Order/store ratings aren't included:
@@ -165,17 +155,6 @@ class RatingsRepository {
     final result = await sb.rpc('get_driver_trust_badge', params: {'p_phone': driverPhone});
     final map = result as Map;
     return RatingSummary((map['avg'] as num).toDouble(), (map['count'] as num).toInt());
-  }
-
-  /// Individual customer reviews for the driver's own profile screen (not
-  /// just the avg/count driverTrustBadge gives) — same columns
-  /// driver-dashboard.astro's ratings-list reads (driver-dashboard.astro:2136),
-  /// including driver_reply which exists on the live table but isn't tracked
-  /// in db/*.sql (see security-24-ratings-plus.sql's header comment).
-  // db/security-246 — same as customerGivenReviews above.
-  Future<List<Map<String, dynamic>>> driverReviews(String driverPhone, {int limit = 20}) async {
-    final rows = await sb.rpc('get_my_driver_reviews', params: {'p_phone': driverPhone, 'p_limit': limit});
-    return List<Map<String, dynamic>>.from(rows as List);
   }
 
   /// Individual reviews (rating + text comment/tags) a driver left ABOUT

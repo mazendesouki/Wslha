@@ -24,7 +24,6 @@ const Map<String, Map<String, String>> batchCStrings = {
   'rides_stop_final_destination': {'ar': 'الوجهة النهائية', 'en': 'Final destination'},
   'rides_stop_to': {'ar': 'إلى', 'en': 'To'},
   'rides_stop_label_prefix': {'ar': 'نقطة توقف', 'en': 'Stop'},
-  'rides_app_bar_title': {'ar': 'مشاوير دمياط', 'en': 'Damietta Rides'},
   'rides_my_scheduled_rides': {'ar': 'رحلاتي المجدولة', 'en': 'My scheduled rides'},
   'rides_section_from_to': {'ar': '📍 نقطة الانطلاق والوجهة', 'en': '📍 Pickup and destination'},
   'rides_from_label': {'ar': 'من', 'en': 'From'},
@@ -128,7 +127,6 @@ const Map<String, Map<String, String>> batchCStrings = {
   'ride_cancel_minutes_suffix': {'ar': 'دقايق من قبول السائق', 'en': 'minutes of the driver accepting'},
   'ride_cancel_confirm_action': {'ar': 'تأكيد الإلغاء', 'en': 'Confirm cancellation'},
   'ride_cancel_fee_charged_snack': {'ar': 'تم إلغاء الرحلة — تم خصم رسوم إلغاء', 'en': 'Ride cancelled — a cancellation fee was charged'},
-  'ride_cancel_no_fee_snack': {'ar': 'تم إلغاء الرحلة بدون رسوم', 'en': 'Ride cancelled, no fee'},
   // Driver-side cancel (new — drivers had no cancel path at all before
   // db/security-247). Reassigns the ride instead of ending it.
   'driver_cancel_button': {'ar': 'إلغاء الرحلة', 'en': 'Cancel ride'},

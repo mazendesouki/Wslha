@@ -232,31 +232,6 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen>
     );
   }
 
-  Widget _chip(
-    String value,
-    String label,
-    String groupValue,
-    ValueChanged<String> onSelect,
-  ) {
-    final selected = value == groupValue;
-    return ChoiceChip(
-      label: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          color: selected ? Colors.white : AppColors.textFaint,
-        ),
-      ),
-      selected: selected,
-      selectedColor: AppColors.primary,
-      backgroundColor: Colors.white,
-      side: BorderSide(
-        color: selected ? AppColors.primary : const Color(0xFFE9ECEB),
-      ),
-      onSelected: (_) => onSelect(value),
-    );
-  }
 
   Widget _periodChip(String label, bool selected, VoidCallback onSelect) {
     return ChoiceChip(

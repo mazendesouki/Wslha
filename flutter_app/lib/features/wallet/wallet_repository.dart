@@ -241,17 +241,6 @@ class WalletRepository {
     return (result as num?)?.toInt() ?? 0;
   }
 
-  Future<List<Map<String, dynamic>>> getLoyaltyHistory(String phone) async {
-    final data = await ApiSession.getJson('/api/points/summary?limit=50');
-    if (data != null) {
-      final list = data['transactions'];
-      if (list is List) return List<Map<String, dynamic>>.from(list);
-    }
-    final rows = await sb.rpc('list_my_point_transactions', params: {'p_phone': phone, 'p_limit': 50});
-    if (rows is! List) return [];
-    return List<Map<String, dynamic>>.from(rows);
-  }
-
   /// db/security-212 — tier is based on LIFETIME points earned, not the
   /// current redeemable balance, so redeeming never demotes a customer.
   /// Display/recognition only: never touches earn or redeem rates.
