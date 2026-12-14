@@ -170,6 +170,7 @@ import PageHero from '../components/PageHero.astro';
   import { validatePassword } from '../utils/password';
   import { verifyLogin, lookupAccount } from '../utils/accounts';
   import { SB_URL, SB_KEY } from '../utils/supabaseClient';
+  import { startServerSession } from '../utils/clientSession';
 
   const SB_H = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' };
 
@@ -223,6 +224,13 @@ import PageHero from '../components/PageHero.astro';
         return;
       }
       storeSession(res.account, res.account.phone || normalizeEgyptianPhone(phone));
+      // First connection point to the new refresh-token-rotation session
+      // system (src/lib/session.ts / db/security-50-session-management.sql)
+      // — purely additive: establishes the HttpOnly refresh cookie + an
+      // access token for future use, but nothing else in the app reads
+      // wslha_user/wslha_access_token differently yet, so a failure here
+      // must never block the existing login flow.
+      startServerSession(phone, pass);
       loginBtn.textContent = '✅ تم الدخول، جاري التحويل...';
       setTimeout(() => { window.location.href = dashboardFor(res.account.role); }, 500);
     } catch {

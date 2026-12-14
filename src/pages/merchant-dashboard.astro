@@ -72,6 +72,34 @@ import Layout from '../components/layout.astro';
   .open-toggle.open   .open-dot { background: #16a34a; }
   .open-toggle.closed .open-dot { background: #dc2626; }
 
+  /* ── Password-confirm gate for the open/closed toggle ──
+     This page is usually logged in once and left open on a shared
+     restaurant tablet/PC for whoever's on shift — closing/opening the
+     store is the one action here with real business impact if anyone
+     with physical access to it can trigger it, so it re-checks the
+     account password (same verify_login RPC the login page itself
+     uses) before calling merchant_set_store_open. See the matching
+     fix in the Flutter merchant app's settings screen. */
+  .pw-gate {
+    position: fixed; inset: 0; z-index: 9998; display: none;
+    align-items: center; justify-content: center; padding: var(--sp-5);
+    background: rgba(16, 32, 30, .55);
+  }
+  .pw-gate__box {
+    background: var(--color-bg); border-radius: var(--radius-xl);
+    max-width: 360px; width: 100%; padding: var(--sp-7) var(--sp-6);
+    text-align: center; box-shadow: var(--shadow-md);
+  }
+  .pw-gate__icon { font-size: 2rem; margin-bottom: var(--sp-2); }
+  .pw-gate__title { font-size: var(--text-lg); font-weight: var(--weight-black); }
+  .pw-gate__sub { font-size: var(--text-sm); color: var(--color-text-faint); margin: var(--sp-2) 0 var(--sp-5); }
+  .pw-gate__input { width: 100%; border: 1.5px solid var(--color-border); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); font-size: var(--text-base); text-align: center; }
+  .pw-gate__input:focus { outline: none; border-color: var(--color-primary); }
+  .pw-gate__actions { display: flex; gap: var(--sp-3); margin-top: var(--sp-5); }
+  .pw-gate__cancel, .pw-gate__ok { flex: 1; border: none; border-radius: var(--radius); padding: var(--sp-3); font-weight: var(--weight-black); font-size: var(--text-sm); cursor: pointer; }
+  .pw-gate__cancel { background: var(--color-bg-soft); color: var(--color-text-faint); }
+  .pw-gate__ok { background: var(--color-primary); color: #fff; }
+
   /* ── Stats strip ── */
   .stats-strip {
     display: grid; grid-template-columns: repeat(4, 1fr);
@@ -368,6 +396,20 @@ import Layout from '../components/layout.astro';
 
   <div class="md-page" id="md-root">
 
+    <!-- Password confirm gate for the store open/closed toggle -->
+    <div class="pw-gate" id="pw-gate">
+      <div class="pw-gate__box">
+        <div class="pw-gate__icon">🔒</div>
+        <div class="pw-gate__title">تأكيد كلمة المرور</div>
+        <div class="pw-gate__sub">لحماية متجرك، أكّد كلمة مرور حسابك قبل تغيير حالة الفتح/الغلق.</div>
+        <input type="password" class="pw-gate__input" id="pw-gate-input" autocomplete="off" />
+        <div class="pw-gate__actions">
+          <button type="button" class="pw-gate__cancel" id="pw-gate-cancel">إلغاء</button>
+          <button type="button" class="pw-gate__ok" id="pw-gate-ok">تأكيد</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Loading -->
     <div id="md-loading" style="min-height:50vh;display:flex;align-items:center;justify-content:center;font-size:1.5rem;">
       جاري التحميل...
@@ -655,6 +697,7 @@ import Layout from '../components/layout.astro';
 </Layout>
 
 <script>
+  import { getValidAccessToken } from '../utils/clientSession';
   function escapeHtml(s: string | null | undefined): string {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' } as Record<string,string>)[c]);
   }
@@ -765,7 +808,7 @@ import Layout from '../components/layout.astro';
 
   // ── Realtime ──
   let _sb: any = null;
-  let _ordersChannel: any = null;
+  let _ratingsChannel: any = null;
 
   function loadSupabaseSDK(): Promise<void> {
     return new Promise((resolve) => {
@@ -781,37 +824,83 @@ import Layout from '../components/layout.astro';
     });
   }
 
+  // db/security-244 — orders lost its open SELECT grant (RLS now only
+  // allows anon/authenticated to see the unassigned driver-dispatch pool,
+  // status='preparing'). A brand-new order starts at status='pending',
+  // which never matches that pool, and Realtime's postgres_changes only
+  // delivers a row event to a subscriber who could actually SELECT that
+  // row under RLS — so this channel would now silently never fire INSERT/
+  // UPDATE for this store's orders at all (not an error, just nothing),
+  // and the automatic CHANNEL_ERROR/TIMED_OUT fallback below would never
+  // trigger since the subscribe itself still succeeds. A per-store RLS
+  // policy isn't safely possible here (no verified per-request identity —
+  // see docs/auth-migration-plan.md), so this always polls instead now.
   function subscribeOrders() {
-    if (!_sb || !currentStore) { startOrdersPolling(); return; }
-    if (_ordersChannel) { try { _sb.removeChannel(_ordersChannel); } catch {} }
+    startOrdersPolling();
+  }
 
-    _ordersChannel = _sb
-      .channel(`merchant-orders-${currentStore.id}`)
+  // A new customer rating lands on the CUSTOMER's device, not the
+  // merchant's — the "account" tab's ratings list only refetched on tab
+  // reselect (loadMerchantAccountData() at line ~1028), so a rating given
+  // while the merchant already had that tab open never showed up until
+  // they left and came back. This mirrors subscribeOrders() above (same
+  // realtime table needed to be added to the publication too — see
+  // db/security-53-enable-realtime-ratings-stores.sql).
+  function subscribeRatings() {
+    if (!_sb || !currentStore) return;
+    if (_ratingsChannel) { try { _sb.removeChannel(_ratingsChannel); } catch {} }
+
+    _ratingsChannel = _sb
+      .channel(`merchant-ratings-${currentStore.id}`)
       .on('postgres_changes', {
-        event: 'INSERT', schema: 'public', table: 'orders',
+        event: 'INSERT', schema: 'public', table: 'ratings',
         filter: `store_id=eq.${currentStore.id}`,
-      }, (payload: any) => {
-        const o = payload.new || {};
-        playChime();
-        toast('🔔 طلب جديد وصل!', 4000);
-        showBrowserNotification(
-          '🛎️ طلب جديد في ' + (currentStore.name || 'متجرك'),
-          `${o.customer_name || 'عميل جديد'} · ${o.total || 0} ج.م`,
-          '/merchant-dashboard'
-        );
-        loadOrders(false);
+      }, () => {
+        if (document.getElementById('tab-account')?.classList.contains('active')) {
+          loadMerchantAccountData();
+        }
       })
       .on('postgres_changes', {
-        event: 'UPDATE', schema: 'public', table: 'orders',
-        filter: `store_id=eq.${currentStore.id}`,
-      }, () => loadOrders(false))
-      .subscribe((status: string) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          if (!ordersPollTimer) startOrdersPolling();
-        } else if (status === 'SUBSCRIBED') {
-          if (ordersPollTimer) { clearInterval(ordersPollTimer); ordersPollTimer = null; }
+        event: 'UPDATE', schema: 'public', table: 'stores',
+        filter: `id=eq.${currentStore.id}`,
+      }, (payload: any) => {
+        const s = payload.new || {};
+        if (typeof s.rating === 'number') {
+          currentStore.rating = s.rating;
+          const el = document.getElementById('stat-rating');
+          if (el) el.textContent = '★ ' + s.rating.toFixed(1);
         }
-      });
+      })
+      .subscribe();
+  }
+
+  // db/security-241 — add_wallet_balance broadcasts here on every wallet
+  // change (commission settlement, admin credit/debit, etc.). Unlike
+  // subscribeOrders/subscribeRatings this can't use postgres_changes —
+  // wallet_transactions has no SELECT grant (security-124) — so it's a
+  // broadcast channel instead, filtered client-side by this merchant's
+  // own phone.
+  let _walletChannel: any = null;
+  function subscribeWallet() {
+    if (!_sb) return;
+    if (_walletChannel) { try { _sb.removeChannel(_walletChannel); } catch {} }
+    let user: any = null;
+    try { user = JSON.parse(localStorage.getItem('wslha_user') || 'null'); } catch {}
+    if (!user?.phone) return;
+    const variants = new Set([
+      user.phone,
+      user.phone.startsWith('+20') ? '0' + user.phone.slice(3) : user.phone,
+      user.phone.startsWith('0') ? '+2' + user.phone : user.phone,
+    ]);
+    _walletChannel = _sb
+      .channel('wallet-updates')
+      .on('broadcast', { event: 'update' }, (msg: any) => {
+        if (!variants.has(msg?.payload?.phone)) return;
+        if (document.getElementById('tab-account')?.classList.contains('active')) {
+          loadMerchantAccountData();
+        }
+      })
+      .subscribe();
   }
 
   async function requestNotificationPermission() {
@@ -858,7 +947,10 @@ import Layout from '../components/layout.astro';
     if (!user?.phone) { show('md-gate'); return; }
 
     // Check if they have a store
-    const stores = await sbGet(`stores?owner_phone=eq.${encodeURIComponent(user.phone)}&limit=1`);
+    // db/security-243 — owner_phone filter no longer works directly
+    // (column-level lockdown on stores); get_my_store() does the same
+    // ownership lookup server-side instead.
+    const stores = await sbPost('rpc/get_my_store', { p_merchant_phone: user.phone });
     if (stores && stores.length > 0) {
       // Already has a working store — let them straight in regardless of
       // approval-status bookkeeping (grandfathers in merchants who started
@@ -883,20 +975,37 @@ import Layout from '../components/layout.astro';
     initRegisterForm(user.phone);
   }
 
+  // IDOR fix Phase 2 (security-157 scoping plan, api/profile/merchant-
+  // application.ts) — token-verified proxy first, raw RPC fallback for a
+  // session without a token yet, same pattern as wallet/points. Always
+  // resolves to an array (possibly empty), matching the raw RPC's own
+  // response shape, so every caller here can keep doing `rows[0]`.
+  async function fetchMerchantApplicationRows(phone: string) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/profile/merchant-application', { headers: { Authorization: 'Bearer ' + token } });
+        if (r.ok) {
+          const { application } = await r.json();
+          return application ? [application] : [];
+        }
+      }
+    } catch {}
+    const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_merchant_application`, {
+      method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+    });
+    return res.ok ? await res.json() : [];
+  }
+
   // Returns true if the merchant is approved and may proceed; otherwise shows
   // the pending/rejected screen and returns false.
   async function checkMerchantApproval(phone: string): Promise<boolean> {
     try {
-      const local = phone.startsWith('+20') ? '0' + phone.slice(3) : phone;
-      const intl  = phone.startsWith('01')  ? '+2' + phone : phone;
-      const orFilter = `or=(phone.eq.${encodeURIComponent(intl)},phone.eq.${encodeURIComponent(local)})`;
-
-      const [acctRes, appRes] = await Promise.all([
+      const [acctRes, appRows] = await Promise.all([
         fetch(`${SB_URL}/rest/v1/rpc/lookup_account?p_phone=${encodeURIComponent(phone)}`, { headers: SB_H }),
-        fetch(`${SB_URL}/rest/v1/merchant_applications?${orFilter}&select=status&order=created_at.desc&limit=1`, { headers: SB_H }),
+        fetchMerchantApplicationRows(phone),
       ]);
       const acctRows = acctRes.ok ? await acctRes.json() : [];
-      const appRows  = appRes.ok  ? await appRes.json()  : [];
       const acct = Array.isArray(acctRows) && acctRows[0] ? acctRows[0] : null;
       const app  = Array.isArray(appRows)  && appRows[0]  ? appRows[0] : null;
 
@@ -1013,7 +1122,7 @@ import Layout from '../components/layout.astro';
 
     // Load orders + start Realtime (with polling fallback)
     await loadOrders();
-    loadSupabaseSDK().then(() => subscribeOrders());
+    loadSupabaseSDK().then(() => { subscribeOrders(); subscribeRatings(); subscribeWallet(); });
     requestNotificationPermission();
 
     // Tabs
@@ -1053,9 +1162,55 @@ import Layout from '../components/layout.astro';
     lbl.textContent = isOpen ? 'المتجر مفتوح' : 'المتجر مغلق';
   }
 
+  // Reused for the single password-gate in this page — resolves with the
+  // typed password on "تأكيد"/Enter, or null on "إلغاء"/outside-click, same
+  // contract admin.astro's pass-gate follows. Never caches the password:
+  // every toggle re-asks, exactly like re-entering it would if this were
+  // a native confirm dialog.
+  function confirmPassword(): Promise<string | null> {
+    return new Promise((resolve) => {
+      const gate = document.getElementById('pw-gate')!;
+      const input = document.getElementById('pw-gate-input') as HTMLInputElement;
+      const okBtn = document.getElementById('pw-gate-ok')!;
+      const cancelBtn = document.getElementById('pw-gate-cancel')!;
+      input.value = '';
+      gate.style.display = 'flex';
+      input.focus();
+
+      const cleanup = () => {
+        gate.style.display = 'none';
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        input.removeEventListener('keydown', onKeydown);
+      };
+      const onOk = () => { cleanup(); resolve(input.value); };
+      const onCancel = () => { cleanup(); resolve(null); };
+      const onKeydown = (e: KeyboardEvent) => { if (e.key === 'Enter') onOk(); else if (e.key === 'Escape') onCancel(); };
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      input.addEventListener('keydown', onKeydown);
+    });
+  }
+
   async function toggleOpen() {
     const newState = !currentStore.is_open;
-    const ok = await sbPatch(`stores?id=eq.${currentStore.id}`, { is_open: newState });
+    // The switch itself has no real-world cost either way, but this page
+    // is typically logged in once on a shared restaurant device and left
+    // for whoever's on shift — closing the store has a direct business
+    // impact if anyone with access to that device can do it unchecked, so
+    // re-confirm the account password first (verify_login — same check
+    // the login page itself does) before calling merchant_set_store_open.
+    const password = await confirmPassword();
+    if (!password) return;
+    const verifyRows = await sbPost('rpc/verify_login', { p_phone: currentStore.owner_phone, p_password: password });
+    if (!Array.isArray(verifyRows) || verifyRows.length === 0) {
+      toast('❌ كلمة المرور غلط — لم يتم تغيير حالة المتجر');
+      return;
+    }
+    // security-171: stores فقدت UPDATE المباشر (كانت مفتوحة بالكامل لأي
+    // حد) — بقى التعديل لازم يعدي من merchant_set_store_open اللي بتتحقق
+    // إن owner_phone فعلاً بتاع صاحب الطلب، نفس نمط merchant_accept_order.
+    const ok = await sbPost('rpc/merchant_set_store_open', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_open: newState });
     if (ok) { currentStore.is_open = newState; updateOpenToggle(newState); toast(newState ? '✅ المتجر مفتوح الآن' : '🔴 المتجر مغلق'); }
     else toast('❌ فشل تحديث الحالة');
   }
@@ -1063,7 +1218,16 @@ import Layout from '../components/layout.astro';
   async function loadStats() {
     const today = new Date().toISOString().split('T')[0];
     const [todayOrd, allProd] = await Promise.all([
-      sbGet(`orders?store_id=eq.${currentStore.id}&created_at=gte.${today}&status=in.(delivered,completed)&select=total,subtotal`),
+      (async () => {
+        const viaToken = await fetchMerchantOrdersViaToken();
+        if (viaToken) {
+          return viaToken.filter((o: any) =>
+            o.store_id === currentStore.id && o.created_at >= today && (o.status === 'delivered' || o.status === 'completed'));
+        }
+        // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
+        const todayRows = await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_statuses: ['delivered', 'completed'] });
+        return (todayRows || []).filter((o: any) => o.created_at >= today);
+      })(),
       sbGet(`products?store_id=eq.${currentStore.id}&select=is_available`),
     ]);
     const todayRevenue = (todayOrd || []).reduce((s: number, o: any) => s + (o.subtotal || o.total || 0), 0);
@@ -1291,7 +1455,12 @@ import Layout from '../components/layout.astro';
     const imageInput  = document.getElementById(`np-image-${sid}`) as HTMLInputElement;
     const attributes  = readAttrInputs('np', sid);
 
-    if (!name || !price) { toast('❌ اسم المنتج والسعر مطلوبان'); return; }
+    // `!price` is truthy-falsy on a *number* — a negative price (e.g. -50)
+    // is truthy in JS and sailed straight past this check into a direct
+    // REST insert (no server-side price validation existed at all).
+    if (!name || price <= 0) { toast('❌ اسم المنتج والسعر مطلوبان (سعر أكبر من صفر)'); return; }
+    if (compareStr && parseFloat(compareStr) < 0) { toast('❌ سعر ما قبل الخصم لا يمكن أن يكون سالبًا'); return; }
+    if (stockStr && parseInt(stockStr) < 0) { toast('❌ الكمية لا يمكن أن تكون سالبة'); return; }
 
     if (btn) { btn.disabled = true; btn.textContent = 'جاري الحفظ...'; }
 
@@ -1332,7 +1501,12 @@ import Layout from '../components/layout.astro';
     const imageInput  = document.getElementById(`ep-image-${pid}`) as HTMLInputElement;
     const attributes  = readAttrInputs('ep', pid);
 
-    if (!name || !price) { toast('❌ الاسم والسعر مطلوبان'); return; }
+    // Same fix as saveNewProduct() — `!price` doesn't catch a negative
+    // number (truthy in JS), which sailed straight into a direct REST
+    // PATCH with no server-side price validation.
+    if (!name || price <= 0) { toast('❌ الاسم والسعر مطلوبان (سعر أكبر من صفر)'); return; }
+    if (compareStr && parseFloat(compareStr) < 0) { toast('❌ سعر ما قبل الخصم لا يمكن أن يكون سالبًا'); return; }
+    if (stockStr && parseInt(stockStr) < 0) { toast('❌ الكمية لا يمكن أن تكون سالبة'); return; }
 
     let imageUrl: string | undefined;
     const file = imageInput?.files?.[0];
@@ -1416,12 +1590,16 @@ import Layout from '../components/layout.astro';
   function renderItems(o: any): string {
     let items: any[] = [];
     try { items = Array.isArray(o.items) ? o.items : JSON.parse(o.items || '[]'); } catch {}
-    if (items.length) return items.map(i => `${i.qty}× ${i.emoji || ''} ${i.name}`).join('<br>');
-    return o.items_summary || '—';
+    if (items.length) return items.map(i => `${i.qty}× ${i.emoji || ''} ${escapeHtml(i.name)}`).join('<br>');
+    return escapeHtml(o.items_summary) || '—';
   }
 
   async function loadOrders(announce = false) {
-    const orders = await sbGet(`orders?store_id=eq.${currentStore.id}&order=created_at.desc&limit=40`);
+    const viaToken = await fetchMerchantOrdersViaToken();
+    const orders = viaToken
+      ? viaToken.filter((o: any) => o.store_id === currentStore.id).slice(0, 40)
+      // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
+      : await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_limit: 40 });
     if (!orders) return;
 
     const pending  = orders.filter((o: any) => o.status === 'pending');
@@ -1431,8 +1609,19 @@ import Layout from '../components/layout.astro';
     // Detect genuinely new pending orders → chime
     const currentPendingIds = new Set<string>(pending.map((o: any) => o.id));
     if (announce) {
-      const hasNew = pending.some((o: any) => !knownPendingIds.has(o.id));
-      if (hasNew) { playChime(); toast('🔔 طلب جديد وصل!'); }
+      const newOnes = pending.filter((o: any) => !knownPendingIds.has(o.id));
+      if (newOnes.length) {
+        playChime(); toast('🔔 طلب جديد وصل!');
+        // db/security-244 — this used to fire from the (now removed, see
+        // subscribeOrders) postgres_changes INSERT handler; moved here so
+        // the browser-notification behavior isn't lost under polling.
+        const o = newOnes[0];
+        showBrowserNotification(
+          '🛎️ طلب جديد في ' + (currentStore.name || 'متجرك'),
+          `${o.customer_name || 'عميل جديد'} · ${o.total || 0} ج.م`,
+          '/merchant-dashboard'
+        );
+      }
     }
     knownPendingIds = currentPendingIds;
 
@@ -1450,8 +1639,8 @@ import Layout from '../components/layout.astro';
           <span class="new-order__time">${timeAgo(o.created_at)}</span>
         </div>
         <div class="new-order__cust">
-          <b>${o.customer_name || '—'}</b> · ${o.customer_phone || ''}<br>
-          📍 ${o.area || ''} — ${o.address || ''}
+          <b>${escapeHtml(o.customer_name) || '—'}</b> · ${escapeHtml(o.customer_phone) || ''}<br>
+          📍 ${escapeHtml(o.area) || ''} — ${escapeHtml(o.address) || ''}
         </div>
         <div class="new-order__items">${renderItems(o)}</div>
         <div class="new-order__total">
@@ -1477,16 +1666,16 @@ import Layout from '../components/layout.astro';
     activeWrap.innerHTML = active.map((o: any) => {
       const statusBit = o.status === 'preparing'
         ? (o.driver_phone
-            ? `<span class="ao-driver">🛵 السائق ${o.driver_name || ''} في الطريق للاستلام</span>`
+            ? `<span class="ao-driver">🛵 السائق ${escapeHtml(o.driver_name) || ''} في الطريق للاستلام</span>`
             : `<span class="searching-pill"><span class="dot"></span> جارٍ البحث عن سائق…</span>`)
-        : `<span class="ao-driver">🚗 ${o.driver_name || 'السائق'} — في الطريق للعميل</span>`;
+        : `<span class="ao-driver">🚗 ${escapeHtml(o.driver_name) || 'السائق'} — في الطريق للعميل</span>`;
       const readyBtn = o.status === 'preparing'
         ? `<button class="btn-ready" data-ready="${o.id}">📦 الطلب جاهز للتسليم</button>` : '';
       return `
         <div class="active-order" data-oid="${o.id}">
           <div class="active-order__info">
             <div class="active-order__code">${o.code || ('#' + String(o.id).slice(-6))} · <span class="order-status ${o.status}">${STATUS_LABEL[o.status]}</span></div>
-            <div class="active-order__meta">${o.customer_name || ''} · ${o.total || 0} ج.م · ${o.area || ''}</div>
+            <div class="active-order__meta">${escapeHtml(o.customer_name) || ''} · ${o.total || 0} ج.م · ${escapeHtml(o.area) || ''}</div>
             <div style="margin-top:4px;">${statusBit}</div>
           </div>
           ${readyBtn}
@@ -1505,8 +1694,8 @@ import Layout from '../components/layout.astro';
         <div class="order-row">
           <span class="order-id">${o.code || ('#' + String(o.id).slice(-6))}</span>
           <div class="order-cust">
-            <div style="font-weight:600;">${o.customer_name || '—'}</div>
-            <div style="font-size:11px;color:var(--color-text-faint);">${o.customer_phone || ''} · ${o.area || ''}</div>
+            <div style="font-weight:600;">${escapeHtml(o.customer_name) || '—'}</div>
+            <div style="font-size:11px;color:var(--color-text-faint);">${escapeHtml(o.customer_phone) || ''} · ${escapeHtml(o.area) || ''}</div>
           </div>
           <span class="order-total">${o.total || 0} ج.م</span>
           <span class="order-status ${o.status}">${STATUS_LABEL[o.status] || o.status}</span>
@@ -1515,26 +1704,53 @@ import Layout from '../components/layout.astro';
     }
   }
 
-  // Merchant accepts → preparing + becomes visible to drivers (broadcast)
+  // Merchant accepts → preparing + becomes visible to drivers (broadcast).
+  // Routed through merchant_accept_order (security-48) which verifies
+  // currentStore.owner_phone actually owns this order's store — a raw
+  // PATCH here would let anyone accept/reject/ready any store's orders.
+  // Token-verified proxy first (phone comes from the signed token, not
+  // currentStore.owner_phone, which a tampered client could have altered),
+  // raw RPC fallback for a session without a token yet — same pattern as
+  // fetchMerchantApplicationRows above.
+  async function merchantOrderAction(apiPath: string, apiBody: object, rpcPath: string, rpcBody: object) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch(apiPath, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(apiBody),
+        });
+        if (r.ok) return await r.json();
+      }
+    } catch {}
+    return sbPost(rpcPath, rpcBody);
+  }
+
   async function acceptOrder(id: string) {
-    const ok = await sbPatch(`orders?id=eq.${id}`, {
-      status: 'preparing', accepted_at: new Date().toISOString(),
-    });
+    const ok = await merchantOrderAction(
+      '/api/orders/merchant-accept', { order_id: id },
+      'rpc/merchant_accept_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+    );
     if (ok) { toast('✅ تم قبول الطلب — جارٍ البحث عن سائق'); knownPendingIds.delete(id); await loadOrders(); loadStats(); }
     else toast('❌ فشل قبول الطلب');
   }
 
   async function rejectOrder(id: string) {
     if (!confirm('هل تريد رفض هذا الطلب؟')) return;
-    const ok = await sbPatch(`orders?id=eq.${id}`, {
-      status: 'rejected', rejected_at: new Date().toISOString(),
-    });
+    const ok = await merchantOrderAction(
+      '/api/orders/merchant-reject', { order_id: id },
+      'rpc/merchant_reject_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+    );
     if (ok) { toast('تم رفض الطلب'); knownPendingIds.delete(id); await loadOrders(); }
     else toast('❌ فشل رفض الطلب');
   }
 
   async function markReady(id: string) {
-    const ok = await sbPatch(`orders?id=eq.${id}`, { ready_at: new Date().toISOString() });
+    const ok = await merchantOrderAction(
+      '/api/orders/merchant-ready', { order_id: id },
+      'rpc/merchant_mark_order_ready', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+    );
     if (ok) { toast('📦 تم وسم الطلب كجاهز'); await loadOrders(); }
   }
 
@@ -1567,7 +1783,15 @@ import Layout from '../components/layout.astro';
       delivery_time: (document.getElementById('set-time') as HTMLInputElement).value.trim(),
       tagline:       (document.getElementById('set-tagline') as HTMLInputElement).value.trim(),
     };
-    const ok = await sbPatch(`stores?id=eq.${currentStore.id}`, patch);
+    // security-171: stores فقدت UPDATE المباشر — بقى التعديل لازم يعدي
+    // من merchant_update_store_settings اللي بتتحقق إن owner_phone فعلاً
+    // بتاع صاحب الطلب.
+    const ok = await sbPost('rpc/merchant_update_store_settings', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id,
+      p_name: patch.name, p_emoji: patch.emoji, p_display_phone: patch.phone,
+      p_address: patch.address, p_delivery_fee: patch.delivery_fee, p_min_order: patch.min_order,
+      p_delivery_time: patch.delivery_time, p_tagline: patch.tagline,
+    });
     if (ok) {
       Object.assign(currentStore, patch);
       document.getElementById('dh-emoji')!.textContent = patch.emoji;
@@ -1582,7 +1806,7 @@ import Layout from '../components/layout.astro';
     try { user = JSON.parse(localStorage.getItem('wslha_user') || 'null'); } catch {}
     if (!user?.phone) return;
     try {
-      const rows = await sbGet(`merchant_applications?phone=eq.${encodeURIComponent(user.phone)}&select=status&order=created_at.desc&limit=1`);
+      const rows = await fetchMerchantApplicationRows(user.phone);
       const banner = document.getElementById('merchant-approval-banner')!;
       if (!rows || rows.length === 0) { banner.style.display = 'none'; return; }
       const { status } = rows[0];
@@ -1597,29 +1821,116 @@ import Layout from '../components/layout.astro';
     } catch {}
   }
 
+  // Access-token-first, phone-trust-RPC-fallback — same shape as
+  // wallet.astro, reusing the same /api/wallet/* endpoints (security
+  // system, security-50) for the merchant dashboard's own wallet card.
+  async function fetchMerchantBalance(phone: string): Promise<number> {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const res = await fetch('/api/wallet/balance', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.ok) { const { balance } = await res.json(); return balance ?? 0; }
+      }
+    } catch {}
+    const b = await sbPost('rpc/get_my_wallet_balance', { p_phone: phone });
+    return (b as any) ?? 0;
+  }
+  async function fetchMerchantWalletTx(phone: string): Promise<any[]> {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const res = await fetch('/api/wallet/transactions?limit=10', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.ok) { const { transactions } = await res.json(); if (Array.isArray(transactions)) return transactions; }
+      }
+    } catch {}
+    // wallet_transactions SELECT is locked down (security-124) — only
+    // the phone's own rows, via get_my_wallet_transactions.
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_wallet_transactions`, {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_phone: phone, p_limit: 10 }),
+      });
+      const txs = res.ok ? await res.json() : [];
+      return Array.isArray(txs) ? txs : [];
+    } catch { return []; }
+  }
+
+  // Access-token-first, phone-trust-fallback for the loyalty points
+  // card — reuses /api/points/summary (security-50), same as
+  // driver-dashboard.astro's version of this same feature.
+  async function fetchMerchantPoints(phone: string): Promise<{ totalPoints: number; transactions: any[] }> {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const res = await fetch('/api/points/summary?limit=10', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.transactions)) return data;
+        }
+      }
+    } catch {}
+    // points/point_transactions have no anon/authenticated SELECT grant
+    // (same lockdown as wallet_transactions, security-124) — a direct
+    // sbGet() here always 401s. Use the same scoped RPCs the Flutter apps
+    // already call (get_my_points_balance/list_my_point_transactions)
+    // instead of the table directly.
+    const [totalPoints, transactions] = await Promise.all([
+      sbPost('rpc/get_my_points_balance', { p_phone: phone }),
+      sbPost('rpc/list_my_point_transactions', { p_phone: phone, p_limit: 10 }),
+    ]);
+    return {
+      totalPoints: (typeof totalPoints === 'number' ? totalPoints : 0) || 0,
+      transactions: Array.isArray(transactions) ? (transactions as any[]) : [],
+    };
+  }
+
+  // Access-token-first shortcut for loadStats/loadOrders/loadMerchantAccountData
+  // below — /api/history/merchant-orders resolves the caller's own store(s)
+  // from their signed token's phone server-side, then returns that store's
+  // orders (up to 1000, newest first), so all three callers can filter the
+  // same already-scoped rows client-side instead of each sending their own
+  // store_id=eq.… REST query. Returns null (never throws) on no session
+  // token, so callers fall back to their own direct sbGet() call.
+  async function fetchMerchantOrdersViaToken(): Promise<any[] | null> {
+    try {
+      const token = await getValidAccessToken();
+      if (!token) return null;
+      const res = await fetch('/api/history/merchant-orders?limit=1000', { headers: { Authorization: 'Bearer ' + token } });
+      if (!res.ok) return null;
+      const { orders } = await res.json();
+      return Array.isArray(orders) ? orders : null;
+    } catch { return null; }
+  }
+
   // ── Merchant account data (wallet, points, ratings) ──
   async function loadMerchantAccountData() {
     let user: any = null;
     try { user = JSON.parse(localStorage.getItem('wslha_user') || 'null'); } catch {}
     if (!user?.phone) return;
-    const phone = encodeURIComponent(user.phone);
 
-    const [walletRes, walletTxRes, pointsRes, pointsTxRes, ratingsRes, salesRes] = await Promise.allSettled([
-      sbGet(`wallets?phone=eq.${phone}&select=balance`),
-      sbGet(`wallet_transactions?phone=eq.${phone}&select=amount,type,note,created_at&order=created_at.desc&limit=10`),
-      sbGet(`points?phone=eq.${phone}&select=total_points`),
-      sbGet(`point_transactions?phone=eq.${phone}&select=points,type,created_at&order=created_at.desc&limit=10`),
+    const [walletRes, walletTxRes, pointsSummary, ratingsRes, salesRes] = await Promise.allSettled([
+      fetchMerchantBalance(user.phone),
+      fetchMerchantWalletTx(user.phone),
+      fetchMerchantPoints(user.phone),
       currentStore?.id
         ? sbGet(`ratings?store_id=eq.${encodeURIComponent(currentStore.id)}&store_rating=not.is.null&select=store_rating,comment,order_code,created_at&order=created_at.desc&limit=10`)
         : Promise.resolve(null),
       currentStore?.id
-        ? sbGet(`orders?store_id=eq.${encodeURIComponent(currentStore.id)}&status=in.(delivered,completed)&select=total,created_at&order=created_at.desc&limit=1000`)
+        ? (async () => {
+            const viaToken = await fetchMerchantOrdersViaToken();
+            if (viaToken) {
+              return viaToken.filter((o: any) =>
+                o.store_id === currentStore.id && (o.status === 'delivered' || o.status === 'completed'));
+            }
+            // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
+            return await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_statuses: ['delivered', 'completed'], p_limit: 1000 });
+          })()
         : Promise.resolve(null),
     ]);
 
     // Wallet
     if (walletRes.status === 'fulfilled') {
-      const b = (walletRes.value as any)?.[0]?.balance ?? 0;
+      const b = (walletRes.value as any) ?? 0;
       document.getElementById('m-wallet-balance')!.textContent = Number(b).toLocaleString('ar-EG');
     }
     if (walletTxRes.status === 'fulfilled') {
@@ -1635,12 +1946,12 @@ import Layout from '../components/layout.astro';
       }
     }
     // Points
-    if (pointsRes.status === 'fulfilled') {
-      const p = (pointsRes.value as any)?.[0]?.total_points ?? 0;
+    if (pointsSummary.status === 'fulfilled') {
+      const p = pointsSummary.value?.totalPoints ?? 0;
       document.getElementById('m-points-total')!.textContent = Number(p).toLocaleString('ar-EG');
     }
-    if (pointsTxRes.status === 'fulfilled') {
-      const ptxs = pointsTxRes.value as any[];
+    if (pointsSummary.status === 'fulfilled') {
+      const ptxs = pointsSummary.value?.transactions;
       const el   = document.getElementById('m-points-txs')!;
       if (Array.isArray(ptxs) && ptxs.length) {
         el.innerHTML = ptxs.map(t => {

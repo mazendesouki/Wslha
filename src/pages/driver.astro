@@ -3,6 +3,12 @@ import Layout from '../components/layout.astro';
 ---
 <Layout title="انضم كسائق — وصّلها" currentPage="driver">
 
+<div id="reg-unavailable-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:var(--color-bg-soft);align-items:center;justify-content:center;flex-direction:column;gap:.75rem;padding:2rem;text-align:center">
+  <div style="font-size:3rem">⛔</div>
+  <div style="font-weight:800;font-size:1.1rem">الخدمة غير متاحة حاليًا</div>
+  <div style="color:var(--color-text-faint)">تسجيل السائقين الجدد متوقف مؤقتًا — حاول تاني بعد شوية.</div>
+</div>
+
 <style>
 /* ── Base ── */
 .driver-page { background: var(--color-bg-soft); min-height: calc(100vh - var(--nav-height)); }
@@ -167,6 +173,12 @@ label .req { color: #DC2626; }
 .upload-status {
   font-size: var(--text-xs); font-weight: var(--weight-bold);
   margin-top: var(--sp-2); min-height: 16px;
+}
+.upload-zone--photo { width: 160px; max-width: 100%; margin: 0 auto; padding: var(--sp-3); }
+.upload-preview--photo {
+  width: 160px; height: 160px; max-width: 100%; object-fit: cover;
+  border: 1px solid var(--color-border);
+  border-radius: 50%; margin: var(--sp-2) auto 0; display: none;
 }
 .upload-preview {
   width: 100%; max-height: 140px; object-fit: cover;
@@ -362,6 +374,11 @@ label .req { color: #DC2626; }
             <span class="field-err" id="err-r-phone"></span>
           </div>
           <div class="fg">
+            <label for="r-email">البريد الإلكتروني <span class="req">*</span></label>
+            <input class="fi" id="r-email" type="email" placeholder="example@email.com" dir="ltr" autocomplete="email"/>
+            <span class="field-err" id="err-r-email"></span>
+          </div>
+          <div class="fg">
             <label for="r-pass">كلمة المرور <span class="req">*</span></label>
             <input class="fi" id="r-pass" type="password" placeholder="6 أحرف على الأقل"/>
             <span class="field-err" id="err-r-pass"></span>
@@ -388,6 +405,27 @@ label .req { color: #DC2626; }
       </div>
     </div>
 
+    <!-- نوع التسجيل — يُختار هنا أولاً، قبل أي خطوة تانية، لأن كل نوع
+         مستنداته ومواصفاته مختلفة (الخانة تحت بتتغيّر على أساسه). -->
+    <div class="card">
+      <div class="card__head">🚦 نوع التسجيل</div>
+      <div class="card__body">
+        <div class="fg" style="margin:0">
+          <label>هتسجّل كإيه؟ <span class="req">*</span></label>
+          <div class="radio-row" id="grp-vtype">
+            <label class="radio-pill sel" data-v="car"><input type="radio" name="vtype" value="car" checked/> 🚗 سيارة أفراد</label>
+            <label class="radio-pill" data-v="motorcycle"><input type="radio" name="vtype" value="motorcycle"/> 🏍️ دراجة نارية</label>
+            <label class="radio-pill" data-v="cargo"><input type="radio" name="vtype" value="cargo"/> 📦 سيارة نقل أغراض</label>
+            <label class="radio-pill" data-v="box_truck"><input type="radio" name="vtype" value="box_truck"/> 🚛 سيارة نقل بصندوق مغلق</label>
+            <label class="radio-pill" data-v="flatbed"><input type="radio" name="vtype" value="flatbed"/> 🛻 سيارة نقالة سيارات (سطحة)</label>
+          </div>
+          <div style="font-size:var(--text-xs);color:var(--color-text-muted);margin-top:6px">
+            الدراجة النارية وسيارة نقل الأغراض وسيارة النقل بصندوق مغلق وسيارة النقالة مخصّصين لطلبات خدمة الدليفري فقط — مش هيستقبلوا طلبات مشاوير عادية.
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- What you'll need -->
     <div class="card">
       <div class="card__head">📋 ما ستحتاجه لإكمال الطلب</div>
@@ -400,9 +438,9 @@ label .req { color: #DC2626; }
             <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-sm)">✅ رخصة قيادة سارية</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:var(--sp-2)">
-            <div style="font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">وثائق السيارة</div>
-            <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-sm)">✅ رخصة سيارة + تأمين + فحص</div>
-            <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-sm)">✅ صور السيارة (4 جوانب)</div>
+            <div style="font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px" id="need-vehicle-title">وثائق السيارة</div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-sm)" id="need-vehicle-1">✅ رخصة سيارة + تأمين + فحص</div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-sm)" id="need-vehicle-2">✅ صور السيارة (4 جوانب)</div>
             <div style="display:flex;align-items:center;gap:8px;font-size:var(--text-sm)">✅ شهادة حسن سيرة (الفيش) — مطلوبة · 🔵 التأمين والفحص اختياريان</div>
           </div>
         </div>
@@ -432,13 +470,13 @@ label .req { color: #DC2626; }
       <div class="card__body">
         <div class="fg">
           <label>صورة شخصية واضحة للوجه <span class="req">*</span></label>
-          <div class="upload-zone" id="zone-driver-photo">
+          <div class="upload-zone upload-zone--photo" id="zone-driver-photo">
             <div class="upload-zone__icon">📷</div>
             <div class="upload-zone__text">انقر أو اسحب لرفع صورتك</div>
-            <div class="upload-zone__sub">JPG أو PNG · يجب أن يكون الوجه واضحاً</div>
+            <div class="upload-zone__sub">JPG أو PNG</div>
             <input type="file" accept="image/*" onchange="handleUpload(this,'driver-photo','zone-driver-photo')"/>
           </div>
-          <img id="prev-driver-photo" class="upload-preview" alt=""/>
+          <img id="prev-driver-photo" class="upload-preview--photo" alt=""/>
           <div class="upload-status" id="status-driver-photo"></div>
         </div>
       </div>
@@ -556,23 +594,23 @@ label .req { color: #DC2626; }
 
     <!-- Vehicle docs -->
     <div class="card">
-      <div class="card__head">📋 وثائق السيارة</div>
+      <div class="card__head" id="docs-vehicle-title">📋 وثائق السيارة</div>
       <div class="card__body">
         <div class="grid-2">
           <div class="fg">
-            <label for="d-vreg-num">رقم رخصة تسجيل السيارة (الرخصة الصفراء — مش رقم اللوحة) <span class="req">*</span></label>
+            <label for="d-vreg-num"><span id="lbl-vreg-num">رقم رخصة تسجيل السيارة (الرخصة الصفراء — مش رقم اللوحة)</span> <span class="req">*</span></label>
             <input class="fi" id="d-vreg-num" type="text" placeholder="رقم رخصة المركبة" dir="ltr"/>
             <span class="field-err" id="err-d-vreg-num"></span>
           </div>
           <div class="fg">
-            <label for="d-vreg-exp">انتهاء رخصة السيارة <span class="req">*</span></label>
+            <label for="d-vreg-exp"><span id="lbl-vreg-exp">انتهاء رخصة السيارة</span> <span class="req">*</span></label>
             <input class="fi" id="d-vreg-exp" type="date"/>
           </div>
           <div class="fg">
-            <label>صورة رخصة السيارة <span class="req">*</span></label>
+            <label><span id="lbl-vreg-photo">صورة رخصة السيارة</span> <span class="req">*</span></label>
             <div class="upload-zone" id="zone-vreg">
               <div class="upload-zone__icon">📋</div>
-              <div class="upload-zone__text">رخصة السيارة</div>
+              <div class="upload-zone__text" id="uztext-vreg">رخصة السيارة</div>
               <input type="file" accept="image/*" onchange="handleUpload(this,'vreg','zone-vreg')"/>
             </div>
             <img id="prev-vreg" class="upload-preview" alt=""/>
@@ -620,7 +658,7 @@ label .req { color: #DC2626; }
     <div class="nav-btns">
       <button class="btn-back" onclick="goPanel(1)">→ رجوع</button>
       <button class="btn-next" onclick="goPanel(3)">
-        التالي — بيانات السيارة
+        <span id="btn-docs-next-label">التالي — بيانات السيارة</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
       </button>
     </div>
@@ -629,29 +667,42 @@ label .req { color: #DC2626; }
   <!-- ══ Step 3: Vehicle ══ -->
   <div class="step-panel" id="panel-3">
     <div class="step-title-row">
-      <div class="step-icon">🚗</div>
+      <div class="step-icon" id="step3-icon">🚗</div>
       <div>
-        <div class="step-title">بيانات السيارة</div>
+        <div class="step-title" id="step3-title">بيانات السيارة</div>
         <div class="step-subtitle">مواصفات المركبة وصورها</div>
       </div>
     </div>
 
     <div class="card">
-      <div class="card__head">🔧 مواصفات المركبة</div>
+      <div class="card__head" id="veh-spec-title">🔧 مواصفات المركبة</div>
       <div class="card__body">
+        <!-- نوع التسجيل اتحدد فعلاً في الخطوة الأولى — الحقول تحت بتتظبط
+             تلقائيًا عليه (applyVehicleType، بيتنادى عند دخول الخطوة دي). -->
         <div class="grid-3">
-          <div class="fg">
+          <div class="fg" id="fg-car-cat">
             <label for="v-cat">فئة السيارة <span class="req">*</span></label>
             <select class="fi" id="v-cat">
               <option value="sedan">🚗 سيدان</option>
               <option value="suv">🚙 SUV / كروز</option>
               <option value="van">🚐 ميكروباص</option>
+              <option value="motorcycle" hidden>🏍️ دراجة نارية</option>
+              <option value="cargo" hidden>📦 سيارة نقل بضائع</option>
+              <option value="box_truck" hidden>🚛 سيارة نقل بصندوق مغلق</option>
+              <option value="flatbed" hidden>🛻 سيارة نقالة سيارات (سطحة)</option>
             </select>
           </div>
-          <div class="fg">
-            <label for="v-model">الماركة والموديل <span class="req">*</span></label>
-            <input class="fi" id="v-model" type="text" placeholder="مثال: تويوتا كورولا"/>
-            <span class="field-err" id="err-v-model"></span>
+          <div class="fg" id="fg-v-model-select">
+            <label for="v-model-select"><span id="lbl-v-model">الماركة والموديل</span> <span class="req">*</span></label>
+            <select class="fi" id="v-model-select">
+              <option value="">اختر السيارة…</option>
+            </select>
+            <span class="field-err" id="err-v-model-select"></span>
+          </div>
+          <div class="fg" id="fg-v-model-text" style="display:none">
+            <label for="v-model-text">الماركة والموديل <span class="req">*</span></label>
+            <input class="fi" id="v-model-text" type="text" placeholder="مثال: هوندا CG 125"/>
+            <span class="field-err" id="err-v-model-text"></span>
           </div>
           <div class="fg">
             <label for="v-year">سنة الصنع <span class="req">*</span></label>
@@ -663,21 +714,21 @@ label .req { color: #DC2626; }
             <input class="fi" id="v-color" type="text" placeholder="مثال: أبيض"/>
             <span class="field-err" id="err-v-color"></span>
           </div>
-          <div class="fg">
+          <div class="fg" id="fg-comfort-ac">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0">
               <input type="checkbox" id="v-has-ac"/> ❄️ سيارتي مكيفة
             </label>
           </div>
-          <div class="fg">
+          <div class="fg" id="fg-comfort-clean">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0">
               <input type="checkbox" id="v-is-clean"/> 🧼 سيارتي نظيفة
             </label>
           </div>
-          <div class="fg" style="grid-column:1/-1;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 14px;font-size:.8rem;color:#92400E;line-height:1.6">
+          <div class="fg" id="fg-comfort-note" style="grid-column:1/-1;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 14px;font-size:.8rem;color:#92400E;line-height:1.6">
             ⚠️ اختر الخيارين دول بأمانة فقط لو سيارتك فعلاً مكيفة و/أو نظيفة — العميل بيختار ويدفع سعر أعلى بناءً على كلامك، ولو سيارتك مش مطابقة فعليًا هيحس إنه اتخدع، وده بيضر ثقة العملاء في المنصة وممكن يعرّض حسابك للمراجعة.
           </div>
           <div class="fg">
-            <label for="v-plate">رقم اللوحة (الأرقام والحروف المكتوبة على لوحة السيارة نفسها) <span class="req">*</span></label>
+            <label for="v-plate">رقم اللوحة (الأرقام والحروف المكتوبة على لوحة المركبة نفسها) <span class="req">*</span></label>
             <input class="fi" id="v-plate" type="text" placeholder="مثال: أ ب ج 1234" dir="ltr"/>
             <span class="field-err" id="err-v-plate"></span>
           </div>
@@ -693,6 +744,14 @@ label .req { color: #DC2626; }
               <label class="radio-pill" data-v="borrowed"><input type="radio" name="ownership" value="borrowed"/> مستعارة</label>
             </div>
           </div>
+          <div class="fg">
+            <label>حالة السيارة <span class="req">*</span></label>
+            <div class="radio-row" id="grp-condition">
+              <label class="radio-pill" data-v="new"><input type="radio" name="condition" value="new"/> 🆕 جديدة</label>
+              <label class="radio-pill" data-v="used"><input type="radio" name="condition" value="used"/> 🔁 مستعملة</label>
+            </div>
+            <span class="field-err" id="err-v-condition"></span>
+          </div>
         </div>
         <div class="fg" style="margin-top:var(--sp-4)">
           <label>هل تتعاطى أي نوع من المخدرات؟ <span class="req">*</span></label>
@@ -707,13 +766,13 @@ label .req { color: #DC2626; }
 
     <!-- Vehicle photos -->
     <div class="card">
-      <div class="card__head">📸 صور السيارة — 4 جوانب + لوحة الترقيم</div>
+      <div class="card__head" id="photos-title">📸 صور السيارة — 4 جوانب + لوحة الترقيم</div>
       <div class="card__body">
         <div class="grid-2" style="margin-bottom:var(--sp-4)">
           <div class="fg">
             <label>الواجهة الأمامية <span class="req">*</span></label>
             <div class="upload-zone" id="zone-veh-front">
-              <div class="upload-zone__icon">🚗</div>
+              <div class="upload-zone__icon veh-photo-icon">🚗</div>
               <div class="upload-zone__text">الأمامية</div>
               <input type="file" accept="image/*" onchange="handleUpload(this,'veh-front','zone-veh-front')"/>
             </div>
@@ -723,7 +782,7 @@ label .req { color: #DC2626; }
           <div class="fg">
             <label>الخلف <span class="req">*</span></label>
             <div class="upload-zone" id="zone-veh-back">
-              <div class="upload-zone__icon">🚗</div>
+              <div class="upload-zone__icon veh-photo-icon">🚗</div>
               <div class="upload-zone__text">الخلف</div>
               <input type="file" accept="image/*" onchange="handleUpload(this,'veh-back','zone-veh-back')"/>
             </div>
@@ -733,7 +792,7 @@ label .req { color: #DC2626; }
           <div class="fg">
             <label>الجانب الأيمن <span class="req">*</span></label>
             <div class="upload-zone" id="zone-veh-right">
-              <div class="upload-zone__icon">🚗</div>
+              <div class="upload-zone__icon veh-photo-icon">🚗</div>
               <div class="upload-zone__text">الأيمن</div>
               <input type="file" accept="image/*" onchange="handleUpload(this,'veh-right','zone-veh-right')"/>
             </div>
@@ -743,7 +802,7 @@ label .req { color: #DC2626; }
           <div class="fg">
             <label>الجانب الأيسر <span class="req">*</span></label>
             <div class="upload-zone" id="zone-veh-left">
-              <div class="upload-zone__icon">🚗</div>
+              <div class="upload-zone__icon veh-photo-icon">🚗</div>
               <div class="upload-zone__text">الأيسر</div>
               <input type="file" accept="image/*" onchange="handleUpload(this,'veh-left','zone-veh-left')"/>
             </div>
@@ -812,7 +871,7 @@ label .req { color: #DC2626; }
     </div>
 
     <div class="card">
-      <div class="card__head">🚗 بيانات السيارة</div>
+      <div class="card__head" id="review-vehicle-title">🚗 بيانات السيارة</div>
       <div class="card__body" id="review-vehicle">
         <p style="color:var(--color-text-muted);font-size:var(--text-sm)">جاري التحميل…</p>
       </div>
@@ -869,6 +928,39 @@ label .req { color: #DC2626; }
 var SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
 var SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
 var SB_H   = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY };
+
+// db/security-127 — new driver_applications inserts are already
+// rejected server-side when 'driver_registration' is off; this just
+// tells the visitor up front instead of after a long multi-step form.
+fetch(SB_URL + '/rest/v1/rpc/is_service_active', {
+  method: 'POST',
+  headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+  body: JSON.stringify({ p_key: 'driver_registration' }),
+}).then(function(r) { return r.ok ? r.json() : true; }).then(function(active) {
+  if (active === false) {
+    var overlay = document.getElementById('reg-unavailable-overlay');
+    if (overlay) overlay.style.display = 'flex';
+  }
+}).catch(function() { /* fail open */ });
+
+// db/security-263 — "خدمة سيارات حديثة فقط": shows the admin's real
+// current threshold instead of the old hardcoded 2000 sanity check, which
+// never actually enforced "modern" at all. Server-side enforcement
+// (guard_driver_vehicle_integrity) is the real gate regardless of what
+// this fetch returns — min 2020 used as a fail-safe default if it's slow
+// or errors, matching app_settings' own default.
+var MIN_VEHICLE_YEAR = 2020;
+fetch(SB_URL + '/rest/v1/rpc/get_min_vehicle_year', {
+  method: 'POST',
+  headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+  body: '{}',
+}).then(function(r) { return r.ok ? r.json() : null; }).then(function(year) {
+  if (typeof year === 'number' && year > 1990) {
+    MIN_VEHICLE_YEAR = year;
+    var el = $('v-year');
+    if (el) { el.min = String(year); el.placeholder = 'مثال: ' + year; }
+  }
+}).catch(function() { /* fail open — keeps the 2020 default */ });
 
 var USER       = null;
 var currentPanel = 0;
@@ -994,6 +1086,15 @@ function vName(n) {
   if (w.some(function(x){ return /^(.)\1+$/.test(x); })) return 'الاسم غير صالح، أدخل اسمك الحقيقي.';
   return '';
 }
+// Basic email format check. '' if valid — needed for email-based OTP
+// login/password-reset (db/security-90), which raise 'no_email' for any
+// account without one. Driver/merchant registration never asked for an
+// email before this, unlike customer registration.
+function vEmail(e) {
+  e = (e || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return 'أدخل بريداً إلكترونياً صحيحاً.';
+  return '';
+}
 // Strong password (8+, upper, lower, digit, alphanumeric). '' if valid.
 function vPass(p) {
   p = p || '';
@@ -1080,6 +1181,7 @@ function prefillUser() {
 window.doRegister = async function() {
   var name    = ($('r-name').value  || '').trim();
   var phone   = ($('r-phone').value || '').trim();
+  var email   = ($('r-email').value || '').trim();
   var pass    = ($('r-pass').value  || '').trim();
   var passConfirm = ($('r-pass-confirm').value || '').trim();
   var city    = $('r-city').value;
@@ -1088,6 +1190,7 @@ window.doRegister = async function() {
   var ok = true;
   clearFieldErr('err-r-name');
   clearFieldErr('err-r-phone');
+  clearFieldErr('err-r-email');
   clearFieldErr('err-r-pass');
   clearFieldErr('err-r-pass-confirm');
   showErr('err-register', '');
@@ -1098,6 +1201,8 @@ window.doRegister = async function() {
   if (!pLocal) {
     fieldErr('err-r-phone', 'رقم جوال مصري صحيح: 11 رقماً يبدأ بـ 010/011/012/015'); ok = false;
   }
+  var emailMsg = vEmail(email);
+  if (emailMsg) { fieldErr('err-r-email', emailMsg); ok = false; }
   var passMsg = vPass(pass);
   if (passMsg) { fieldErr('err-r-pass', passMsg); ok = false; }
   if (!passMsg && pass !== passConfirm) { fieldErr('err-r-pass-confirm', 'كلمة المرور غير متطابقة'); ok = false; }
@@ -1125,8 +1230,28 @@ window.doRegister = async function() {
     if (Array.isArray(existing) && existing.length > 0) {
       var acc = existing[0];
       if (acc.role === 'driver') {
-        localStorage.setItem('wslha_user', JSON.stringify({ phone: acc.phone, name: acc.name || name, role: 'driver', status: acc.status || 'pending', city: acc.city || city, avatar: dAvatar(acc.name || name) }));
-        window.location.href = '/driver-dashboard';
+        // "بعد تسجيل البيانات الشخصية والنوع يتم انشاء الحساب تلقائي بدون
+        // تكملة إنشاء الحساب" — the account row (role='driver') gets
+        // created right after step 0, so re-entering the same phone
+        // later (e.g. after a reload) used to jump straight to the
+        // dashboard even if documents/vehicle/photos were never filled.
+        // Only treat this as "already fully registered" when the
+        // application is actually complete (has vehicle_model) or
+        // already reviewed — otherwise resume registration instead of
+        // skipping the rest of it.
+        var existingApp = await getApp(acc.phone, 'status,vehicle_model');
+        var isComplete = existingApp && (existingApp.status !== 'pending' || existingApp.vehicle_model);
+        if (isComplete) {
+          localStorage.setItem('wslha_user', JSON.stringify({ phone: acc.phone, name: acc.name || name, role: 'driver', status: acc.status || 'pending', city: acc.city || city, avatar: dAvatar(acc.name || name) }));
+          window.location.href = '/driver-dashboard';
+          return;
+        }
+        USER = { phone: acc.phone, name: acc.name || name, role: 'driver', status: acc.status || 'pending', city: acc.city || city };
+        if (!USER.avatar) USER.avatar = dAvatar(USER.name);
+        localStorage.setItem('wslha_user', JSON.stringify(USER));
+        showProgressBar();
+        prefillUser();
+        setPanel(1);
         return;
       }
       // Upgrade to driver — a direct PATCH here 401s ("permission denied
@@ -1151,7 +1276,7 @@ window.doRegister = async function() {
         fetch(SB_URL + '/rest/v1/accounts', {
           method: 'POST',
           headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
-          body: JSON.stringify({ id: crypto.randomUUID(), phone: phone14, name: name, password: pass, role: 'driver', status: 'pending', city: city }),
+          body: JSON.stringify({ id: crypto.randomUUID(), phone: phone14, name: name, email: email, password: pass, role: 'driver', status: 'pending', city: city }),
         }),
         timeout(10000)
       ]);
@@ -1190,9 +1315,53 @@ window.doRegister = async function() {
   }
 };
 
-async function getApp(phone) {
+// IDOR fix Phase 2 (security-157 scoping plan, api/profile/driver-
+// application.ts) — token-verified proxy first, raw RPC fallback for a
+// session without a token yet. Duplicated inline (not imported from
+// utils/clientSession.ts, same sessionStorage keys/logic though) because
+// this file's script tag is `is:inline`, so ESM imports aren't bundled —
+// same reasoning login.astro/driver-dashboard.astro's module scripts use
+// the shared helper, this one can't.
+async function getValidAccessTokenInline() {
   try {
-    var r = await fetch(SB_URL + '/rest/v1/driver_applications?' + orFilter(phone) + '&select=id&limit=1', { headers: SB_H });
+    var token = sessionStorage.getItem('wslha_access_token');
+    var expRaw = sessionStorage.getItem('wslha_access_token_exp');
+    var exp = expRaw ? Number(expRaw) : 0;
+    if (token && exp > Date.now() + 30000) return token;
+  } catch {}
+  try {
+    var res = await fetch('/api/auth/refresh', { method: 'POST' });
+    if (!res.ok) return null;
+    var data = await res.json();
+    if (!data.accessToken) return null;
+    try {
+      sessionStorage.setItem('wslha_access_token', data.accessToken);
+      sessionStorage.setItem('wslha_access_token_exp', String(Date.now() + data.expiresIn * 1000));
+    } catch {}
+    return data.accessToken;
+  } catch { return null; }
+}
+
+async function getApp(phone, fields) {
+  // driver_applications SELECT is locked down (security-122) — this now
+  // always goes through get_my_driver_application, which returns every
+  // column regardless of `fields`; callers just pick what they need off
+  // the result, same as before.
+  try {
+    var token = await getValidAccessTokenInline();
+    if (token) {
+      var tr = await fetch('/api/profile/driver-application', { headers: { Authorization: 'Bearer ' + token } });
+      if (tr.ok) {
+        var td = await tr.json();
+        return td.application || null;
+      }
+    }
+  } catch {}
+  try {
+    var r = await fetch(SB_URL + '/rest/v1/rpc/get_my_driver_application', {
+      method: 'POST', headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ p_phone: phone }),
+    });
     var d = r.ok ? await r.json() : [];
     return Array.isArray(d) && d.length > 0 ? d[0] : null;
   } catch { return null; }
@@ -1239,6 +1408,61 @@ $('p-nat-id') && $('p-nat-id').addEventListener('input', function() {
   }, 600);
 });
 
+var licenseNumTaken = false;
+var licenseNumCheckTimer = null;
+$('d-lic-num') && $('d-lic-num').addEventListener('input', function() {
+  var v = this.value.trim();
+  licenseNumTaken = false;
+  clearTimeout(licenseNumCheckTimer);
+  clearFieldErr('err-d-lic-num');
+  if (!v) return;
+  licenseNumCheckTimer = setTimeout(async function() {
+    try {
+      var res = await fetch(SB_URL + '/rest/v1/rpc/check_license_number_availability', {
+        method: 'POST', headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_value: v }),
+      });
+      if (!res.ok) return;
+      var available = await res.json();
+      if (available === false) {
+        licenseNumTaken = true;
+        fieldErr('err-d-lic-num', 'رقم رخصة القيادة مسجّل بالفعل');
+      }
+    } catch {}
+  }, 600);
+});
+
+var vregNumTaken = false;
+var vregNumCheckTimer = null;
+function checkVregAvailability(v) {
+  vregNumTaken = false;
+  clearTimeout(vregNumCheckTimer);
+  if (!v) return;
+  vregNumCheckTimer = setTimeout(async function() {
+    try {
+      var res = await fetch(SB_URL + '/rest/v1/rpc/check_vehicle_reg_availability', {
+        method: 'POST', headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_value: v }),
+      });
+      if (!res.ok) return;
+      var available = await res.json();
+      if (available === false) {
+        vregNumTaken = true;
+        fieldErr('err-d-vreg-num', 'رقم رخصة السيارة مسجّل بالفعل');
+        fieldErr('err-v-plate', 'رقم رخصة السيارة مسجّل بالفعل');
+      }
+    } catch {}
+  }, 600);
+}
+$('d-vreg-num') && $('d-vreg-num').addEventListener('input', function() {
+  clearFieldErr('err-d-vreg-num');
+  checkVregAvailability(this.value.trim());
+});
+$('v-plate') && $('v-plate').addEventListener('input', function() {
+  clearFieldErr('err-v-plate');
+  checkVregAvailability(this.value.trim());
+});
+
 // ── كشف وجه (مجاني، في المتصفح) على الصورة الشخصية بس — يمنع رفع صورة
 //    عشوائية (منظر، مستند، شعار...) بدل صورة شخصية فعلية.
 var _faceApiReady = null;
@@ -1270,6 +1494,31 @@ async function photoHasFace(file) {
   return !!detection;
 }
 
+// Center-crop + resize to a small square — only used for the personal
+// photo (driver-photo), so its stored file is a consistent, reasonably
+// sized headshot instead of whatever resolution/aspect ratio the
+// driver's phone camera produced.
+function resizeImageToSquare(file, size) {
+  return new Promise(function(resolve, reject) {
+    var img = new Image();
+    img.onload = function() {
+      var canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      var ctx = canvas.getContext('2d');
+      var scale = Math.max(size / img.width, size / img.height);
+      var w = img.width * scale, h = img.height * scale;
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      URL.revokeObjectURL(img.src);
+      canvas.toBlob(function(blob) {
+        if (!blob) { reject(new Error('resize_failed')); return; }
+        resolve(new File([blob], (file.name || 'photo') + '.jpg', { type: 'image/jpeg' }));
+      }, 'image/jpeg', 0.9);
+    };
+    img.onerror = function() { reject(new Error('resize_load_failed')); };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
 window.handleUpload = async function(input, key, zoneId) {
   var file = input.files[0];
   if (!file) return;
@@ -1293,6 +1542,7 @@ window.handleUpload = async function(input, key, zoneId) {
       // تعذّر تحميل أداة الكشف (مثلاً بدون إنترنت) — نكمل بدون حجب رفع الصورة
       // بدل ما نمنع السائق من التسجيل بسبب مشكلة شبكة لا علاقة له بها.
     }
+    try { file = await resizeImageToSquare(file, 400); } catch (e) { /* ارفع الأصلية لو فشل القص */ }
   }
 
   // Preview
@@ -1307,15 +1557,73 @@ window.handleUpload = async function(input, key, zoneId) {
 
   var ext  = (file.name.split('.').pop() || 'jpg').toLowerCase();
   var path = 'driver-apps/' + (USER && USER.phone || 'anon') + '/' + key + '-' + Date.now() + '.' + ext;
+  // Official identity/vehicle documents go to the private driver-docs
+  // bucket (security-125) — anyone with the anon key could otherwise
+  // read or enumerate national ID/license/criminal-record photos from
+  // the old public bucket. The driver's own selfie and vehicle/plate
+  // photos stay on the public bucket since they're legitimately shown
+  // to customers later (get_approved_driver_badge).
+  var SENSITIVE_DOCS = ['nat-front', 'nat-back', 'license', 'vreg', 'insurance', 'inspection', 'conduct'];
+  var isPrivate = SENSITIVE_DOCS.indexOf(key) !== -1;
+  var bucket = isPrivate ? 'driver-docs' : 'documents';
 
   try {
-    var res = await fetch(SB_URL + '/storage/v1/object/documents/' + path, {
+    var res = await fetch(SB_URL + '/storage/v1/object/' + bucket + '/' + path, {
       method: 'POST',
       headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': file.type || 'image/jpeg' },
       body: file,
     });
     if (res.ok) {
-      uploads[key] = SB_URL + '/storage/v1/object/public/documents/' + path;
+      // A private-bucket upload has no working public URL — store a
+      // marker the admin review modal recognizes and exchanges for a
+      // short-lived signed URL (src/pages/api/admin/sign-document.ts)
+      // instead of a directly-usable one.
+      var publicUrl = isPrivate
+        ? ('private:driver-docs:' + path)
+        : (SB_URL + '/storage/v1/object/public/documents/' + path);
+
+      // Duplicate-image + (for official documents) AI content check —
+      // server-side, see src/pages/api/documents/verify.ts. Runs after
+      // the upload since the check needs a fetchable URL; a rejection
+      // here removes the file from `uploads` so the submit-time
+      // validation catches it as missing, same as never having uploaded
+      // anything.
+      if (status) { status.textContent = '🔍 جارٍ مراجعة المستند…'; status.style.color = 'var(--color-text-muted)'; }
+      try {
+        var vRes = await fetch('/api/documents/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(isPrivate
+            ? { privateBucket: 'driver-docs', privatePath: path, docType: key, phone: (USER && USER.phone) || 'anon' }
+            : { imageUrl: publicUrl, docType: key, phone: (USER && USER.phone) || 'anon' }),
+        });
+        // The endpoint returns a real JSON body on every explicit
+        // rejection too (409/422/etc, not just 200) — vRes.ok is only
+        // true for 2xx, so it must NOT gate whether we parse the body,
+        // or every rejection silently reads as { ok: true }.
+        var vData;
+        try { vData = await vRes.json(); } catch (e) { vData = { ok: true }; } // unparsable body = infra issue, fail open
+        if (vData.ok === false) {
+          input.value = '';
+          delete uploads[key];
+          if (prev)   { prev.style.display = 'none'; }
+          if (zone)   { zone.style.borderColor = '#DC2626'; zone.classList.remove('has-file'); }
+          var msg = vData.reason === 'duplicate_image'
+            ? '⚠️ الصورة دي مُستخدمة بالفعل في تسجيل آخر — ارفع صورة تانية.'
+            : (vData.reason === 'unclear_image'
+                ? '⚠️ الصورة غير واضحة، يرجى رفعها مرة أخرى.'
+                : (vData.reason === 'not_matching_document'
+                    ? '⚠️ الصورة دي مش واضح إنها المستند المطلوب' + (vData.detail ? (' — ' + vData.detail) : '') + '. ارفع صورة واضحة للمستند الصحيح.'
+                    : '⚠️ تعذّرت مراجعة الصورة — حاول ترفعها تاني.'));
+          if (status) { status.textContent = msg; status.style.color = '#DC2626'; }
+          return;
+        }
+      } catch (e) {
+        // تعذّر الوصول لخدمة المراجعة نفسها (مش رفض صريح) — نكمل عشان
+        // مشكلة شبكة عندنا ما توقفش تسجيل سائق حقيقي.
+      }
+
+      uploads[key] = publicUrl;
       if (status) { status.textContent = '✅ تم الرفع بنجاح'; status.style.color = '#16A34A'; }
       if (zone)   { zone.classList.add('has-file'); }
     } else {
@@ -1330,6 +1638,14 @@ window.handleUpload = async function(input, key, zoneId) {
   }
 };
 
+// Switching sedan/suv/van (without leaving "car" type) needs its own
+// listener — applyVehicleType() only fires on the panel-0 vtype pill,
+// not on this in-panel-3 category change.
+var _vCatEl = $('v-cat');
+if (_vCatEl) _vCatEl.addEventListener('change', function() {
+  if (isCarCategory(this.value)) buildModelOptions(this.value);
+});
+
 /* ── Radio pills ── */
 document.querySelectorAll('.radio-row').forEach(function(row) {
   row.querySelectorAll('.radio-pill').forEach(function(pill) {
@@ -1338,9 +1654,181 @@ document.querySelectorAll('.radio-row').forEach(function(row) {
       row.querySelectorAll('.radio-pill').forEach(function(p) { p.classList.remove('sel', 'sel-green'); });
       pill.classList.add(isGreen && pill.dataset.v === 'no' ? 'sel-green' : 'sel');
       pill.querySelector('input').checked = true;
+      if (row.id === 'grp-vtype') applyVehicleType(pill.dataset.v);
     });
   });
 });
+
+/* ── نوع التسجيل: سيارة أفراد / دراجة نارية / سيارة نقل أغراض ──
+   Chosen once, up front in panel-0 — Motorcycle/cargo skip the
+   sedan/suv/van picker (their category is set directly) and the
+   A/C+clean comfort tier (not meaningful for either) when the driver
+   later reaches the vehicle step (panel-3); they're delivery-only
+   regardless, see db/security-41 / security-42. Also updates the
+   "ما ستحتاجه" requirements preview in panel-0 to match. */
+// Mirrors public.vehicle_rates (db/security-179/180) — same 29 models,
+// same category/km_per_liter. A driver registering a car (sedan/suv/van)
+// picks from this catalog instead of typing free text, so their
+// vehicle_model_id links cleanly to the pricing table and the customer-
+// facing booking picker (db/security-180's get_available_vehicle_models())
+// can tell which models are actually driven by an approved driver right
+// now. Motorcycle/cargo/box_truck/flatbed stay free text — this pricing
+// feature only covers passenger-car categories.
+var VEHICLE_CATALOG = [
+  {id:'mg5', name:'إم جي 5', category:'sedan'},
+  {id:'bmw3', name:'بي إم دبليو الفئة 3', category:'sedan'},
+  {id:'peugeot301', name:'بيجو 301', category:'sedan'},
+  {id:'corolla', name:'تويوتا كورولا', category:'sedan'},
+  {id:'logan', name:'رينو لوجان', category:'sedan'},
+  {id:'octavia', name:'سكودا أوكتافيا', category:'sedan'},
+  {id:'optra', name:'شيفروليه أوبترا', category:'sedan'},
+  {id:'fiattipo', name:'فيات تيبو', category:'sedan'},
+  {id:'cerato', name:'كيا سيراتو', category:'sedan'},
+  {id:'mercc', name:'مرسيدس الفئة C', category:'sedan'},
+  {id:'sunny', name:'نيسان صني', category:'sedan'},
+  {id:'arrizo', name:'شيري اريزو', category:'sedan'},
+  {id:'elantra', name:'هيونداي إلنترا', category:'sedan'},
+  {id:'mgzs', name:'إم جي ZS', category:'suv'},
+  {id:'landcruiser', name:'تويوتا لاند كروزر', category:'suv'},
+  {id:'grandcherokee', name:'جيب جراند شيروكي', category:'suv'},
+  {id:'compass', name:'جيب كومباس', category:'suv'},
+  {id:'tiggo8', name:'شيري تيجو 8', category:'suv'},
+  {id:'sportage', name:'كيا سبورتاج', category:'suv'},
+  {id:'pajero', name:'ميتسوبيشي باجيرو', category:'suv'},
+  {id:'xtrail', name:'نيسان إكس تريل', category:'suv'},
+  {id:'patrol', name:'نيسان باترول', category:'suv'},
+  {id:'tucson', name:'هيونداي توسان', category:'suv'},
+  {id:'creta', name:'هيونداي كريتا', category:'suv'},
+  {id:'traveller', name:'بيجو ترافيلر', category:'van'},
+  {id:'hiace', name:'تويوتا هاي إيس', category:'van'},
+  {id:'carnival', name:'كيا كارنيفال', category:'van'},
+  {id:'sprinter', name:'مرسيدس سبرينتر', category:'van'},
+  {id:'xpander', name:'ميتسوبيشي إكسباندر', category:'van'},
+  {id:'h1', name:'هيونداي H1', category:'van'},
+];
+
+function isCarCategory(cat) { return cat === 'sedan' || cat === 'suv' || cat === 'van'; }
+
+// Repopulates the model <select> with just this category's catalog
+// entries, preserving the current selection if it's still valid for the
+// new category (otherwise resets to the blank placeholder).
+function buildModelOptions(category) {
+  var sel = $('v-model-select');
+  var prev = sel.value;
+  var items = VEHICLE_CATALOG.filter(function(v) { return v.category === category; });
+  sel.innerHTML = '<option value="">اختر السيارة…</option>' +
+    items.map(function(v) { return '<option value="' + v.id + '">' + v.name + '</option>'; }).join('');
+  if (items.some(function(v) { return v.id === prev; })) sel.value = prev;
+}
+
+// Which "برand/model" field is actually active right now — the catalog
+// select for a car, the old free-text input for everything else.
+function currentModelName() {
+  if (isCarCategory($('v-cat').value)) {
+    var sel = $('v-model-select');
+    if (!sel.value) return '';
+    var opt = sel.selectedOptions[0];
+    return opt ? opt.textContent : '';
+  }
+  return ($('v-model-text').value || '').trim();
+}
+function currentModelId() {
+  return isCarCategory($('v-cat').value) ? ($('v-model-select').value || null) : null;
+}
+
+var VEHICLE_TYPE_TEXT = {
+  car: {
+    needTitle: 'وثائق السيارة', needDoc1: '✅ رخصة سيارة + تأمين + فحص', needDoc2: '✅ صور السيارة (4 جوانب)',
+    docsTitle: '📋 وثائق السيارة',
+    vregNum: 'رقم رخصة تسجيل السيارة (الرخصة الصفراء — مش رقم اللوحة)',
+    vregExp: 'انتهاء رخصة السيارة', vregPhoto: 'صورة رخصة السيارة', uztextVreg: 'رخصة السيارة',
+    nextLabel: 'التالي — بيانات السيارة', step3Title: 'بيانات السيارة',
+    photosTitle: '📸 صور السيارة — 4 جوانب + لوحة الترقيم', reviewTitle: '🚗 بيانات السيارة',
+    stepIcon: '🚗', specTitle: '🔧 مواصفات السيارة', modelLabel: 'الماركة والموديل',
+    modelPlaceholder: 'مثال: تويوتا كورولا', photoIcon: '🚗',
+  },
+  motorcycle: {
+    needTitle: 'وثائق الدراجة النارية', needDoc1: '✅ رخصة دراجة + تأمين (اختياري)', needDoc2: '✅ صور الدراجة (4 جوانب)',
+    docsTitle: '📋 وثائق الدراجة النارية',
+    vregNum: 'رقم رخصة تسجيل الدراجة (الرخصة الصفراء — مش رقم اللوحة)',
+    vregExp: 'انتهاء رخصة الدراجة', vregPhoto: 'صورة رخصة الدراجة', uztextVreg: 'رخصة الدراجة',
+    nextLabel: 'التالي — بيانات الدراجة النارية', step3Title: 'بيانات الدراجة النارية',
+    photosTitle: '📸 صور الدراجة النارية — 4 جوانب + لوحة الترقيم', reviewTitle: '🏍️ بيانات الدراجة النارية',
+    stepIcon: '🏍️', specTitle: '🔧 مواصفات الدراجة النارية', modelLabel: 'الماركة والموديل',
+    modelPlaceholder: 'مثال: هوندا CG125', photoIcon: '🏍️',
+  },
+  cargo: {
+    needTitle: 'وثائق سيارة النقل', needDoc1: '✅ رخصة نقل + تأمين + فحص', needDoc2: '✅ صور سيارة النقل (4 جوانب)',
+    docsTitle: '📋 وثائق سيارة النقل',
+    vregNum: 'رقم رخصة تسجيل سيارة النقل (الرخصة الصفراء — مش رقم اللوحة)',
+    vregExp: 'انتهاء رخصة سيارة النقل', vregPhoto: 'صورة رخصة سيارة النقل', uztextVreg: 'رخصة سيارة النقل',
+    nextLabel: 'التالي — بيانات سيارة النقل', step3Title: 'بيانات سيارة النقل',
+    photosTitle: '📸 صور سيارة النقل — 4 جوانب + لوحة الترقيم', reviewTitle: '📦 بيانات سيارة النقل',
+    stepIcon: '📦', specTitle: '🔧 مواصفات سيارة النقل', modelLabel: 'الماركة والموديل',
+    modelPlaceholder: 'مثال: تويوتا هايس', photoIcon: '📦',
+  },
+  box_truck: {
+    needTitle: 'وثائق سيارة النقل بصندوق مغلق', needDoc1: '✅ رخصة نقل + تأمين + فحص', needDoc2: '✅ صور السيارة (4 جوانب)',
+    docsTitle: '📋 وثائق سيارة النقل بصندوق مغلق',
+    vregNum: 'رقم رخصة تسجيل السيارة (الرخصة الصفراء — مش رقم اللوحة)',
+    vregExp: 'انتهاء رخصة السيارة', vregPhoto: 'صورة رخصة السيارة', uztextVreg: 'رخصة السيارة',
+    nextLabel: 'التالي — بيانات السيارة', step3Title: 'بيانات سيارة النقل بصندوق مغلق',
+    photosTitle: '📸 صور السيارة — 4 جوانب + لوحة الترقيم', reviewTitle: '🚛 بيانات سيارة النقل بصندوق مغلق',
+    stepIcon: '🚛', specTitle: '🔧 مواصفات السيارة', modelLabel: 'الماركة والموديل',
+    modelPlaceholder: 'مثال: فورد ترانزيت', photoIcon: '🚛',
+  },
+  flatbed: {
+    needTitle: 'وثائق سيارة النقالة', needDoc1: '✅ رخصة نقل + تأمين + فحص', needDoc2: '✅ صور السيارة (4 جوانب)',
+    docsTitle: '📋 وثائق سيارة النقالة',
+    vregNum: 'رقم رخصة تسجيل السيارة (الرخصة الصفراء — مش رقم اللوحة)',
+    vregExp: 'انتهاء رخصة السيارة', vregPhoto: 'صورة رخصة السيارة', uztextVreg: 'رخصة السيارة',
+    nextLabel: 'التالي — بيانات السيارة', step3Title: 'بيانات سيارة النقالة',
+    photosTitle: '📸 صور السيارة — 4 جوانب + لوحة الترقيم', reviewTitle: '🛻 بيانات سيارة النقالة',
+    stepIcon: '🛻', specTitle: '🔧 مواصفات السيارة', modelLabel: 'الماركة والموديل',
+    modelPlaceholder: 'مثال: مرسيدس أكتروس', photoIcon: '🛻',
+  },
+};
+function applyVehicleType(vtype) {
+  var carCat = $('fg-car-cat');
+  var ac = $('fg-comfort-ac'), clean = $('fg-comfort-clean'), note = $('fg-comfort-note');
+  var isCar = vtype === 'car';
+  carCat.style.display = isCar ? '' : 'none';
+  ac.style.display = isCar ? '' : 'none';
+  clean.style.display = isCar ? '' : 'none';
+  note.style.display = isCar ? '' : 'none';
+  if (isCar) {
+    if (['motorcycle', 'cargo'].includes($('v-cat').value)) $('v-cat').value = 'sedan';
+  } else {
+    $('v-cat').value = vtype; // 'motorcycle' or 'cargo'
+    $('v-has-ac').checked = false;
+    $('v-is-clean').checked = false;
+  }
+  // Catalog select for a car's brand/model (pricing, db/security-179/180),
+  // free text for everything else — see currentModelName()/currentModelId().
+  $('fg-v-model-select').style.display = isCar ? '' : 'none';
+  $('fg-v-model-text').style.display = isCar ? 'none' : '';
+  if (isCar) buildModelOptions($('v-cat').value);
+  var t = VEHICLE_TYPE_TEXT[vtype] || VEHICLE_TYPE_TEXT.car;
+  var set = function(id, text) { if ($(id)) $(id).textContent = text; };
+  set('need-vehicle-title', t.needTitle);
+  set('need-vehicle-1', t.needDoc1);
+  set('need-vehicle-2', t.needDoc2);
+  set('docs-vehicle-title', t.docsTitle);
+  set('lbl-vreg-num', t.vregNum);
+  set('lbl-vreg-exp', t.vregExp);
+  set('lbl-vreg-photo', t.vregPhoto);
+  set('uztext-vreg', t.uztextVreg);
+  set('btn-docs-next-label', t.nextLabel);
+  set('step3-title', t.step3Title);
+  set('step3-icon', t.stepIcon);
+  set('veh-spec-title', t.specTitle);
+  set('lbl-v-model', t.modelLabel);
+  set('photos-title', t.photosTitle);
+  set('review-vehicle-title', t.reviewTitle);
+  var modelInput = $('v-model-text');
+  if (modelInput) modelInput.placeholder = t.modelPlaceholder;
+  document.querySelectorAll('.veh-photo-icon').forEach(function(el) { el.textContent = t.photoIcon; });
+}
 
 /* ── Validations ── */
 // Valid, non-expired date (YYYY-MM-DD, today or later).
@@ -1401,6 +1889,7 @@ function validateDocs() {
 
   // Driving license
   if (!$('d-lic-num').value.trim()) { fieldErr('err-d-lic-num', 'رقم رخصة القيادة مطلوب'); ok = false; }
+  else if (licenseNumTaken) { fieldErr('err-d-lic-num', 'رقم رخصة القيادة مسجّل بالفعل'); ok = false; }
   else clearFieldErr('err-d-lic-num');
   var le = $('d-lic-exp').value;
   if (!le) { fieldErr('err-d-lic-exp', 'تاريخ انتهاء الرخصة مطلوب'); ok = false; }
@@ -1408,13 +1897,15 @@ function validateDocs() {
   else clearFieldErr('err-d-lic-exp');
   if (!needUpload('license', 'zone-license', 'status-license', miss, 'صورة رخصة القيادة')) ok = false;
 
-  // Vehicle registration
-  if (!$('d-vreg-num').value.trim()) { fieldErr('err-d-vreg-num', 'رقم رخصة السيارة مطلوب'); ok = false; }
+  // Vehicle registration — wording kept generic ("المركبة") since this
+  // step applies the same to سيارة/دراجة نارية/سيارة نقل.
+  if (!$('d-vreg-num').value.trim()) { fieldErr('err-d-vreg-num', 'رقم رخصة المركبة مطلوب'); ok = false; }
+  else if (vregNumTaken) { fieldErr('err-d-vreg-num', 'رقم رخصة السيارة مسجّل بالفعل'); ok = false; }
   else clearFieldErr('err-d-vreg-num');
   var ve = $('d-vreg-exp').value;
-  if (!ve) { showErr('err-docs', ''); ok = false; miss.push('تاريخ انتهاء رخصة السيارة'); }
-  else if (!isFutureDate(ve)) { ok = false; miss.push('رخصة السيارة منتهية'); }
-  if (!needUpload('vreg', 'zone-vreg', 'status-vreg', miss, 'صورة رخصة السيارة')) ok = false;
+  if (!ve) { showErr('err-docs', ''); ok = false; miss.push('تاريخ انتهاء رخصة المركبة'); }
+  else if (!isFutureDate(ve)) { ok = false; miss.push('رخصة المركبة منتهية'); }
+  if (!needUpload('vreg', 'zone-vreg', 'status-vreg', miss, 'صورة رخصة المركبة')) ok = false;
 
   // Insurance & inspection: OPTIONAL — but if a date is entered it must be valid.
   var ins = $('d-ins-exp').value;
@@ -1434,9 +1925,11 @@ function validateVehicle() {
   var ok = true, miss = [];
   showErr('err-vehicle', '');
 
+  var modelFieldId = isCarCategory($('v-cat').value) ? 'v-model-select' : 'v-model-text';
+  var modelErrId = isCarCategory($('v-cat').value) ? 'err-v-model-select' : 'err-v-model-text';
   var checks = [
-    ['v-model', 'err-v-model', 'موديل السيارة مطلوب'],
-    ['v-color', 'err-v-color', 'لون السيارة مطلوب'],
+    [modelFieldId, modelErrId, 'الماركة والموديل مطلوبين'],
+    ['v-color', 'err-v-color', 'اللون مطلوب'],
     ['v-year',  'err-v-year',  'سنة الصنع مطلوبة'],
     ['v-plate', 'err-v-plate', 'رقم اللوحة مطلوب'],
     ['v-hw-text','err-v-hw-text','النص المكتوب بخط اليد مطلوب'],
@@ -1447,9 +1940,25 @@ function validateVehicle() {
     else clearFieldErr(c[1]);
   });
 
-  // Year sanity
+  // Year sanity — db/security-263: below MIN_VEHICLE_YEAR is a hard
+  // rejection ("خدمة سيارات حديثة فقط") for car categories only, same
+  // exemption as guard_driver_vehicle_integrity() server-side (motorcycle/
+  // cargo/box_truck/flatbed are delivery vehicles, not "modern car
+  // service"); above current year+1 stays a plain sanity check for all.
   var yr = parseInt(($('v-year').value || '').trim(), 10);
-  if (yr && (yr < 2000 || yr > 2030)) { fieldErr('err-v-year', 'سنة صنع غير صحيحة'); ok = false; }
+  if (yr && isCarCategory($('v-cat').value) && yr < MIN_VEHICLE_YEAR) { fieldErr('err-v-year', 'لازم تكون السيارة موديل ' + MIN_VEHICLE_YEAR + ' أو أحدث — خدمتنا للسيارات الحديثة فقط'); ok = false; }
+  else if (yr && yr > new Date().getFullYear() + 1) { fieldErr('err-v-year', 'سنة صنع غير صحيحة'); ok = false; }
+
+  // Vehicle condition (new/used) — distinct from ownership, no default selected.
+  if (!document.querySelector('input[name="condition"]:checked')) {
+    fieldErr('err-v-condition', 'يرجى تحديد حالة السيارة'); ok = false;
+  } else clearFieldErr('err-v-condition');
+
+  // Plate number doubles as vehicle_reg_number at submit time (see payload
+  // comment below) — block it here too if it's already registered.
+  if (vregNumTaken && ($('v-plate').value || '').trim()) {
+    fieldErr('err-v-plate', 'رقم رخصة السيارة مسجّل بالفعل'); ok = false;
+  }
 
   // Required vehicle photos (4 sides + plate)
   if (!needUpload('veh-front', 'zone-veh-front', 'status-veh-front', miss, 'صورة أمامية')) ok = false;
@@ -1493,12 +2002,13 @@ function buildReview() {
 
   // Vehicle
   var vehRows = [
-    ['الفئة', {sedan:'سيدان',suv:'SUV / كروز',van:'ميكروباص'}[$('v-cat').value] || $('v-cat').value],
-    ['الماركة والموديل', $('v-model').value],
+    ['الفئة', {sedan:'سيدان',suv:'SUV / كروز',van:'ميكروباص',motorcycle:'🏍️ دراجة نارية',cargo:'📦 سيارة نقل بضائع'}[$('v-cat').value] || $('v-cat').value],
+    ['الماركة والموديل', currentModelName()],
     ['اللون', $('v-color').value],
     ['سنة الصنع', $('v-year').value],
     ['رقم اللوحة', $('v-plate').value],
     ['الملكية', {owned:'ملكي',rented:'إيجار',borrowed:'مستعارة'}[document.querySelector('input[name="ownership"]:checked') && document.querySelector('input[name="ownership"]:checked').value] || '—'],
+    ['حالة السيارة', {new:'جديدة',used:'مستعملة'}[document.querySelector('input[name="condition"]:checked') && document.querySelector('input[name="condition"]:checked').value] || '—'],
     ['مخدرات', (document.querySelector('input[name="drugs"]:checked') || {}).value === 'no' ? '❌ لا' : '⚠️ نعم'],
   ];
   $('review-vehicle').innerHTML = '<div class="review-grid">' +
@@ -1546,11 +2056,16 @@ window.submitApp = async function() {
     vehicle_category:   $('v-cat').value,
     has_ac:             $('v-has-ac').checked,
     is_clean:           $('v-is-clean').checked,
-    vehicle_model:      $('v-model').value.trim(),
+    vehicle_model:      currentModelName(),
+    // Links to vehicle_rates (db/security-179/180) when a car category was
+    // picked from the catalog — null for motorcycle/cargo/etc, which stay
+    // outside this pricing feature entirely.
+    vehicle_model_id:   currentModelId(),
     vehicle_color:      $('v-color').value.trim(),
     vehicle_year:       parseInt($('v-year').value, 10) || null,
     vehicle_purchase_date: $('v-purchase').value || null,
     vehicle_ownership:  (document.querySelector('input[name="ownership"]:checked') || {}).value || 'owned',
+    vehicle_condition:  (document.querySelector('input[name="condition"]:checked') || {}).value || null,
     vehicle_front_url:  uploads['veh-front'] || null,
     vehicle_back_url:   uploads['veh-back']  || null,
     vehicle_right_url:  uploads['veh-right'] || null,

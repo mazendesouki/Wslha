@@ -1,0 +1,36 @@
+-- وصّلها — Documentation only, no DDL/function change in this file (the
+-- actual backfill was run directly via execute_sql, same spirit as the
+-- security-203 merchant settlement backfill — recorded here purely for
+-- the audit trail this project keeps per migration).
+--
+-- Found during Ride Intelligence / financial-integrity follow-up to the
+-- merchant settlement bug (security-203): 33 completed rides had
+-- commission_settled = false, all dated before 2026-08-03 12:13:41 —
+-- every ride completed since then (108 of them) settled correctly, so
+-- this was a historical backlog, not an active bug. Two sub-cases, each
+-- needing a different fix:
+--
+-- Group A (10 rides, driver never paid at all — confirmed by checking
+-- for a matching wallet_transactions 'earning' row, not just trusting
+-- the flag): settled normally via settle_ride_commission(id, phone) —
+-- safe, since that function's own commission_settled guard was
+-- correctly false for these. Paid out 6,925 ج.م in real driver earnings
+-- + 480 ج.م platform commission, exactly matching the 7,405 ج.م sum of
+-- those 10 rides' fares.
+--
+-- Group B (23 rides, driver WAS already paid via some earlier historical
+-- path, but commission_settled stayed false and no platform 'commission'
+-- wallet_transaction existed): settle_ride_commission() was deliberately
+-- NOT called here — its guard only checks commission_settled (false for
+-- all 33), not whether an 'earning' row already exists, so calling it
+-- blindly would have double-paid these 23 drivers. Instead, manually
+-- inserted a platform 'commission' wallet_transaction per ride, amount =
+-- fare - already-paid earning (reconciles the ledger to the real
+-- historical payout, not today's commission rate), credited to the
+-- platform wallet, then set commission_settled = true. Totaled 548 ج.م,
+-- confirmed by a post-hoc query against wallet_transactions ids
+-- (prefix 'pcom-bf-').
+--
+-- Verified after: 0 rows remain with status='completed' and
+-- commission_settled=false across the entire rides table.
+select 1; -- no-op; this file exists purely as a dated audit-trail record

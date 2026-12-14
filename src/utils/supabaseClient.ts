@@ -15,13 +15,3 @@ export const supabase = createClient(SB_URL, SB_KEY, {
     storageKey: 'wslha_auth',
   },
 });
-
-// Egyptian local (01XXXXXXXXX) → E.164 (+201XXXXXXXXX) for Supabase phone auth.
-export function toE164(localOrAny: string): string {
-  let p = (localOrAny || '').trim().replace(/\s+/g, '');
-  if (p.startsWith('+')) return p;
-  if (p.startsWith('00')) return '+' + p.slice(2);
-  if (p.startsWith('01') && p.length === 11) return '+20' + p.slice(1);
-  if (p.startsWith('201')) return '+' + p;
-  return p;
-}

@@ -16,7 +16,10 @@ const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
 
 let STORES: any[] = [];
 try {
-  const res = await fetch(`${SB_URL}/rest/v1/stores?select=*&order=created_at.desc`, { headers: SB_HEADERS });
+  // db/security-243 — owner_phone/wallet_numbers lost their anon SELECT
+  // grant (column-level lockdown); this already never used them, but
+  // select=* would now error since the client always sees a trimmed row.
+  const res = await fetch(`${SB_URL}/rest/v1/stores?select=id,name,category,category_id,emoji,area,address,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,is_active,created_at&order=created_at.desc`, { headers: SB_HEADERS });
   const rows = res.ok ? await res.json() : [];
   STORES = (Array.isArray(rows) ? rows : [])
     .filter((r: any) => r.is_active !== false)
@@ -246,6 +249,13 @@ try {
 
   <div class="market">
 
+    <div id="stores-unavailable" class="no-results" style="display:none;padding:var(--sp-20) var(--sp-6)">
+      <div class="no-results__icon">🏪</div>
+      <p>⛔ خدمة المتاجر غير متاحة حاليًا — حاول تاني بعد شوية</p>
+    </div>
+
+    <div id="stores-content">
+
     <!-- Search -->
     <div class="search-bar" id="search-bar">
       <span class="search-bar__icon">🔍</span>
@@ -322,10 +332,31 @@ try {
       </div>
     </div>
 
+    </div>
+
   </div>
 </Layout>
 
 <script define:vars={{ STORES, ALL_PRODUCTS }}>
+  // define:vars scripts are always plain inline scripts (not ES modules —
+  // the server data has to be injected before bundling), so `import` isn't
+  // valid here; call the RPC directly via fetch instead, same pattern as
+  // driver.astro's is:inline service-control check.
+  fetch('https://vtikgyiopkjnrwlqnmfx.supabase.co/rest/v1/rpc/is_service_active', {
+    method: 'POST',
+    headers: {
+      apikey: 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4',
+      Authorization: 'Bearer sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_key: 'stores_directory' }),
+  }).then(function (r) { return r.ok ? r.json() : true; }).then(function (active) {
+    if (active === false) {
+      document.getElementById('stores-content').style.display = 'none';
+      document.getElementById('stores-unavailable').style.display = 'block';
+    }
+  }).catch(function () { /* fail open */ });
+
   // ── Category filtering ──
   const chips   = document.querySelectorAll('.cat-chip');
   const cards   = document.querySelectorAll('.store-card');
@@ -394,6 +425,13 @@ try {
   const searchRes = document.getElementById('search-results');
   const clearBtn  = document.getElementById('search-clear');
 
+  // ALL_PRODUCTS is live merchant-entered data (product name/description) —
+  // escape before interpolating into the search results dropdown, which
+  // every visitor to this public page can trigger.
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
   function doSearch(q) {
     if (!q || q.length < 2) {
       searchRes.classList.remove('visible');
@@ -412,11 +450,11 @@ try {
       searchRes.innerHTML = '<div class="search-loading">لا توجد نتائج — جرّب كلمة أخرى</div>';
     } else {
       searchRes.innerHTML = hits.map(p => `
-        <a href="/store/${p.storeId}" class="search-result-item">
-          <span class="sri-emoji">${p.emoji}</span>
+        <a href="/store/${encodeURIComponent(p.storeId)}" class="search-result-item">
+          <span class="sri-emoji">${escapeHtml(p.emoji)}</span>
           <div>
-            <div class="sri-name">${p.name}</div>
-            <div class="sri-meta">${p.storeEmoji} ${p.storeName}${p.desc ? ' · ' + p.desc.slice(0, 40) : ''}</div>
+            <div class="sri-name">${escapeHtml(p.name)}</div>
+            <div class="sri-meta">${escapeHtml(p.storeEmoji)} ${escapeHtml(p.storeName)}${p.desc ? ' · ' + escapeHtml(p.desc.slice(0, 40)) : ''}</div>
           </div>
           <span class="sri-price">${p.price} ج.م</span>
         </a>`).join('');

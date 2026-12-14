@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/i18n.dart';
 import '../../core/theme.dart';
 import 'ratings_repository.dart';
 
@@ -68,14 +69,24 @@ class _RateSheetState extends State<RateSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
+      // Keyboard inset (when the comment field is focused) stays here,
+      // outside SafeArea — SafeArea alone doesn't account for the on-screen
+      // keyboard. Reported live: the emoji picker/buttons rendered flush
+      // against the phone's system navigation bar (overlapping its
+      // back/home/recents buttons) because nothing here accounted for the
+      // bottom system-UI inset at all — only bottom: false was ever needed
+      // to fix, since a modal bottom sheet already sits above the status
+      // bar.
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-        child: SingleChildScrollView(
+      child: SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(
+            color: context.surfaceColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -124,7 +135,7 @@ class _RateSheetState extends State<RateSheet> {
                 const SizedBox(height: 20),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text('إيه اللي حصل بالظبط؟ (اختياري)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.black87)),
+                  child: Text(context.tr('rate_sheet_what_happened'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: context.bodyText)),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -147,7 +158,7 @@ class _RateSheetState extends State<RateSheet> {
                 TextField(
                   controller: _commentCtrl,
                   maxLines: 2,
-                  decoration: const InputDecoration(hintText: 'تفاصيل إضافية (اختياري)'),
+                  decoration: InputDecoration(hintText: context.tr('rate_sheet_extra_details_hint')),
                 ),
                 const SizedBox(height: 18),
                 Row(
@@ -155,7 +166,7 @@ class _RateSheetState extends State<RateSheet> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-                        child: const Text('تخطي'),
+                        child: Text(context.tr('rate_sheet_skip')),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -170,17 +181,18 @@ class _RateSheetState extends State<RateSheet> {
                             comment: _commentCtrl.text.trim().isEmpty ? null : _commentCtrl.text.trim(),
                           ));
                         },
-                        child: const Text('إرسال التقييم'),
+                        child: Text(context.tr('rate_sheet_submit')),
                       ),
                     ),
                   ],
                 ),
               ] else ...[
                 const SizedBox(height: 20),
-                TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('تخطي دلوقتي')),
+                TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.tr('rate_sheet_skip_now'))),
               ],
             ],
           ),
+        ),
         ),
       ),
     );

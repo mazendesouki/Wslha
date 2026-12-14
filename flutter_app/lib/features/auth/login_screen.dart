@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../core/flavor.dart';
+import '../../core/i18n.dart';
 import '../../core/push.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import 'auth_repository.dart';
 import 'driver_merchant_register_screen.dart';
+import 'forgot_password_screen.dart';
+import 'otp_login_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -52,12 +55,13 @@ class _LoginScreenState extends State<LoginScreen> {
         unawaited(PushRegistrar.registerForSession(session)); // fire-and-forget
         if (!mounted) return;
         Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
-      case LoginFailure(:final reason):
+      case LoginFailure(:final reason, :final message):
         setState(() {
           _error = switch (reason) {
-            'not_found' => 'لا يوجد حساب بهذا الرقم.',
-            'bad_password' => 'كلمة المرور غير صحيحة.',
-            _ => 'تعذّر الاتصال، تحقق من الإنترنت وحاول مجدداً.',
+            'not_found' => context.tr('login_error_not_found'),
+            'bad_password' => context.tr('login_error_bad_password'),
+            'rate_limited' => message ?? context.tr('login_error_generic'),
+            _ => context.tr('login_error_generic'),
           };
         });
     }
@@ -68,7 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final isCustomerApp = widget.config.flavor == AppFlavor.customer;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7FAF9),
+      backgroundColor: context.mutedSurface,
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -107,10 +111,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.white),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'تسجيل الدخول',
+                    Text(
+                      context.tr('login_title'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 14, color: Colors.white70, fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontSize: 14, color: Colors.white70, fontWeight: FontWeight.w700),
                     ),
                   ],
                 ),
@@ -138,21 +142,33 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
                     textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(labelText: 'رقم الجوال', hintText: '01xxxxxxxxx'),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'أدخل رقم الجوال' : null,
+                    decoration: InputDecoration(labelText: context.tr('login_phone_label'), hintText: context.tr('login_phone_hint')),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? context.tr('login_phone_required') : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _passwordController,
                     obscureText: _obscurePassword,
                     decoration: InputDecoration(
-                      labelText: 'كلمة المرور',
+                      labelText: context.tr('login_password_label'),
                       suffixIcon: IconButton(
                         icon: Icon(_obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                         onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                       ),
                     ),
-                    validator: (v) => (v == null || v.isEmpty) ? 'أدخل كلمة المرور' : null,
+                    validator: (v) => (v == null || v.isEmpty) ? context.tr('login_password_required') : null,
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () async {
+                        final resultPhone = await Navigator.of(context).push<String>(
+                          MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+                        );
+                        if (resultPhone != null) _phoneController.text = resultPhone;
+                      },
+                      child: Text(context.tr('login_forgot_password')),
+                    ),
                   ),
                   Row(
                     children: [
@@ -162,7 +178,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       GestureDetector(
                         onTap: () => setState(() => _rememberMe = !_rememberMe),
-                        child: const Text('تذكرني', style: TextStyle(fontWeight: FontWeight.w700)),
+                        child: Text(context.tr('login_remember_me'), style: const TextStyle(fontWeight: FontWeight.w700)),
                       ),
                     ],
                   ),
@@ -175,16 +191,27 @@ class _LoginScreenState extends State<LoginScreen> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
-                        : const Text('دخول'),
+                        : Text(context.tr('login_submit')),
                   ),
                   const SizedBox(height: 16),
-                  if (isCustomerApp)
+                  if (isCustomerApp) ...[
                     TextButton(
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const RegisterScreen()),
                       ),
-                      child: const Text('ليس لديك حساب؟ سجّل الآن'),
-                    )
+                      child: Text(context.tr('login_no_account')),
+                    ),
+                    // Phase 1 of the real-auth migration (db/security-88) —
+                    // real Supabase-Auth OTP login, offered alongside the
+                    // existing password flow rather than replacing it yet.
+                    TextButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => OtpLoginScreen(config: widget.config)),
+                      ),
+                      icon: const Icon(Icons.sms_outlined, size: 18),
+                      label: Text(context.tr('login_otp_alternative')),
+                    ),
+                  ]
                   else
                     // Account creation (name/phone/password/city, +
                     // personal photo for drivers) happens natively —
@@ -202,8 +229,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         child: Text(
                           widget.config.flavor == AppFlavor.driver
-                              ? '📝 سجّل كسائق الآن'
-                              : '📝 سجّل كتاجر الآن',
+                              ? context.tr('login_register_driver')
+                              : context.tr('login_register_merchant'),
                         ),
                       ),
                     ),

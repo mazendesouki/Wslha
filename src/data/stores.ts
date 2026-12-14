@@ -728,7 +728,3 @@ export const STORES: Store[] = [
     ],
   },
 ];
-
-export function getStore(id: string): Store | undefined {
-  return STORES.find(s => s.id === id);
-}

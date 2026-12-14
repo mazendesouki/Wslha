@@ -177,10 +177,6 @@ export async function verifyLogin(phone: string, password: string): Promise<Logi
   return { ok: true, account };
 }
 
-export function findAccount(phone: string): Account | undefined {
-  return lsAll().find(a => a.phone === normalizeEgyptianPhone(phone));
-}
-
 // ── Look up a single account by exact phone via the narrow lookup RPC.
 //    Replaces direct `accounts?phone=eq....&select=...` reads everywhere —
 //    the anon key can no longer SELECT the accounts table at all.

@@ -51,7 +51,8 @@ import PageHero from '../../components/PageHero.astro';
 </Layout>
 
 <script>
-  import { fetchMyItems, updateOwnItemStatus, type MarketItem } from '../../utils/marketplaceApi';
+  import { fetchMyItems, type MarketItem } from '../../utils/marketplaceApi';
+  import { getValidAccessToken } from '../../utils/clientSession';
 
   let user: any = null;
   try { user = JSON.parse(localStorage.getItem('wslha_user') || 'null'); } catch {}
@@ -74,7 +75,7 @@ import PageHero from '../../components/PageHero.astro';
     }
     el.innerHTML = `<div class="mine-list">${items.map(i => `
       <div class="mine-item" data-id="${i.id}">
-        <div class="mine-item__cover">${i.images?.[0] ? `<img src="${i.images[0]}" alt="">` : '📦'}</div>
+        <div class="mine-item__cover">${i.images?.[0] ? `<img src="${escapeHtml(i.images[0])}" alt="">` : '📦'}</div>
         <div class="mine-item__body">
           <div class="mine-item__title">${escapeHtml(i.title)}</div>
           <div class="mine-item__meta">👁️ ${i.views || 0} مشاهدة</div>
@@ -100,7 +101,18 @@ import PageHero from '../../components/PageHero.astro';
 
   async function updateStatus(itemId: string, status: 'sold' | 'removed', btn: HTMLButtonElement) {
     btn.disabled = true;
-    const ok = await updateOwnItemStatus(user.phone, itemId, status);
+    let ok = false;
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const res = await fetch('/api/marketplace/update-item', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ item_id: itemId, status }),
+        });
+        ok = res.ok;
+      }
+    } catch {}
     if (ok) {
       const it = items.find(x => x.id === itemId);
       if (it) it.status = status;

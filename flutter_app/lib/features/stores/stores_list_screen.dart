@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../core/i18n.dart';
+import '../../core/service_controls.dart';
+import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/branded_header.dart';
+import '../orders/orders_repository.dart';
 import 'store_detail_screen.dart';
 import 'stores_models.dart';
 import 'stores_repository.dart';
@@ -15,6 +20,7 @@ class StoresListScreen extends StatefulWidget {
 
 class _StoresListScreenState extends State<StoresListScreen> {
   final _repo = StoresRepository();
+  final _ordersRepo = OrdersRepository();
   List<StoreRow>? _stores;
   bool _loading = true;
   String? _error;
@@ -31,11 +37,20 @@ class _StoresListScreenState extends State<StoresListScreen> {
       _loading = true;
       _error = null;
     });
-    try {
-      final stores = await _repo.fetchStores();
+    if (!await ServiceControls.isActive('stores_directory')) {
       if (!mounted) return;
       setState(() {
-        _stores = stores;
+        _loading = false;
+        _error = context.tr('stores_list_service_unavailable');
+      });
+      return;
+    }
+    try {
+      final stores = await _repo.fetchStores();
+      final orderCounts = await _fetchOrderCounts();
+      if (!mounted) return;
+      setState(() {
+        _stores = _rankedByOrderHistory(stores, orderCounts);
         _loading = false;
       });
     } catch (e) {
@@ -47,6 +62,44 @@ class _StoresListScreenState extends State<StoresListScreen> {
     }
   }
 
+  /// store_id -> this customer's own completed-or-active order count —
+  /// used only to rank the directory below, never shown or sent anywhere
+  /// else. Returns {} (directory stays in its normal alphabetical order)
+  /// for a guest session or on any fetch failure; a logged-in customer
+  /// with no order history yet also naturally gets {} here, same result.
+  Future<Map<String, int>> _fetchOrderCounts() async {
+    try {
+      final session = await SessionStore.load();
+      if (session == null) return const {};
+      final history = await _ordersRepo.fetchHistory(session.phone);
+      final counts = <String, int>{};
+      for (final item in history) {
+        if (item.kind != 'order' || item.storeId == null) continue;
+        counts[item.storeId!] = (counts[item.storeId!] ?? 0) + 1;
+      }
+      return counts;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Puts stores this customer has actually ordered from before ahead of
+  /// ones they haven't — more past orders first, ties broken by name so
+  /// the result stays deterministic (Dart's List.sort isn't guaranteed
+  /// stable). A store with zero orders keeps its normal alphabetical
+  /// position relative to other zero-order stores. Every store stays
+  /// visible either way — this only ever reorders, never filters.
+  List<StoreRow> _rankedByOrderHistory(List<StoreRow> stores, Map<String, int> orderCounts) {
+    if (orderCounts.isEmpty) return stores;
+    final ranked = [...stores];
+    ranked.sort((a, b) {
+      final countCmp = (orderCounts[b.id] ?? 0).compareTo(orderCounts[a.id] ?? 0);
+      if (countCmp != 0) return countCmp;
+      return a.name.compareTo(b.name);
+    });
+    return ranked;
+  }
+
   @override
   Widget build(BuildContext context) {
     final filtered = _stores?.where((s) {
@@ -56,21 +109,22 @@ class _StoresListScreenState extends State<StoresListScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7FAF9),
-      appBar: AppBar(title: const Text('🛍️ خدمة دليفري')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: const InputDecoration(
-                hintText: 'دوّر على متجر أو قسم...',
-                prefixIcon: Icon(Icons.search),
+      backgroundColor: context.mutedSurface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            BrandedHeader(title: context.tr('stores_list_appbar_title')),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: TextField(
+                onChanged: (v) => setState(() => _query = v),
+                decoration: InputDecoration(
+                  hintText: context.tr('stores_list_search_hint'),
+                  prefixIcon: const Icon(Icons.search),
+                ),
               ),
             ),
-          ),
-          Expanded(
+            Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
@@ -84,7 +138,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
                               const SizedBox(height: 12),
                               Text(_error!, style: const TextStyle(fontSize: 11, color: AppColors.error), textAlign: TextAlign.center),
                               const SizedBox(height: 16),
-                              OutlinedButton(onPressed: _load, child: const Text('إعادة المحاولة')),
+                              OutlinedButton(onPressed: _load, child: Text(context.tr('stores_list_retry'))),
                             ],
                           ),
                         ),
@@ -97,7 +151,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
                                 const Text('🏪', style: TextStyle(fontSize: 48)),
                                 const SizedBox(height: 12),
                                 Text(
-                                  _query.isEmpty ? 'لا يوجد متاجر متاحة الآن' : 'لا يوجد نتائج بحث',
+                                  _query.isEmpty ? context.tr('stores_list_empty_no_stores') : context.tr('stores_list_empty_no_results'),
                                   style: const TextStyle(color: AppColors.textFaint),
                                 ),
                               ],
@@ -112,8 +166,9 @@ class _StoresListScreenState extends State<StoresListScreen> {
                               itemBuilder: (context, i) => _StoreCard(store: filtered[i]),
                             ),
                           ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -126,7 +181,7 @@ class _StoreCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.surfaceColor,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -162,7 +217,7 @@ class _StoreCard extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(color: AppColors.error.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(99)),
-                            child: const Text('مغلق', style: TextStyle(fontSize: 10, color: AppColors.error, fontWeight: FontWeight.w800)),
+                            child: Text(context.tr('stores_list_closed_badge'), style: const TextStyle(fontSize: 10, color: AppColors.error, fontWeight: FontWeight.w800)),
                           ),
                       ],
                     ),

@@ -18,6 +18,17 @@ class AppNotifications {
   static final AppNotifications instance = AppNotifications._();
 
   static const _notifPrefKey = 'wslha_notif';
+  // "الإشعارات الأذكى" — تحكم أدق من مفتاح واحد بيشغّل/يطفي كل حاجة:
+  // تصنيف لكل قناة (الطلبات مقابل باقي التحديثات: عروض السائقين، الشات،
+  // تذكيرات الكاش...) + نافذة "ساعات هدوء" تكتم القناتين دول بس — تنبيه
+  // اقتراب السائق (wslha_proximity_v3) دايمًا شغال، لأنه بيحصل بس وقت
+  // رحلة فعلية شغالة والعميل مستني فيها، فكتمه وقت الهدوء غير منطقي
+  // وممكن يضر بدل ما يفيد.
+  static const _ordersEnabledKey = 'wslha_notif_orders';
+  static const _ridesEnabledKey = 'wslha_notif_rides';
+  static const _quietEnabledKey = 'wslha_quiet_enabled';
+  static const _quietStartKey = 'wslha_quiet_start'; // "HH:mm", Cairo local
+  static const _quietEndKey = 'wslha_quiet_end';
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
   int _nextId = 1000;
@@ -59,21 +70,82 @@ class AppNotifications {
       importance: Importance.high,
       enableVibration: true,
     ));
+    // Custom tone for the "السائق قرّب منك" proximity alert only — bundled
+    // audio file at android/app/src/main/res/raw/proximity_alert.mp3
+    // (user-provided). Android locks a channel's sound permanently once
+    // created, so this can't be a config tweak on 'wslha_rides'; it needs
+    // its own channel id. THIRD id here — 'wslha_proximity' (system-URI
+    // experiment) and 'wslha_proximity_v2' (first real-audio attempt) are
+    // both burned: testing showed 'wslha_proximity_v2' got permanently
+    // locked to a device-default fallback tone (confirmed via the
+    // system notification settings showing a built-in tone name, not our
+    // file) on at least one test device — almost certainly because the
+    // very first time that channel id was created on it, the raw
+    // resource lookup didn't resolve yet, and Android locked in whatever
+    // fallback it picked right then. Re-encoding the audio file (done in
+    // a previous commit) can never fix this on that device: the channel
+    // id itself is poisoned. Only a fresh id actually picks up the file.
+    await androidImpl?.createNotificationChannel(const AndroidNotificationChannel(
+      'wslha_proximity_v3',
+      'تنبيه اقتراب السائق',
+      description: 'نغمة تنبيه اقتراب السائق من العميل',
+      importance: Importance.high,
+      enableVibration: true,
+      sound: RawResourceAndroidNotificationSound('proximity_alert'),
+    ));
   }
 
-  Future<bool> _enabled() async {
+  Future<bool> _enabled(String channelId) async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_notifPrefKey) ?? true;
+    if (!(prefs.getBool(_notifPrefKey) ?? true)) return false;
+
+    if (channelId == 'wslha_proximity_v3') return true; // never muted, see field doc above
+
+    final categoryKey = channelId == 'wslha_orders' ? _ordersEnabledKey : _ridesEnabledKey;
+    if (!(prefs.getBool(categoryKey) ?? true)) return false;
+
+    if (prefs.getBool(_quietEnabledKey) ?? false) {
+      final start = _parseHm(prefs.getString(_quietStartKey)) ?? const (hour: 22, minute: 0);
+      final end = _parseHm(prefs.getString(_quietEndKey)) ?? const (hour: 8, minute: 0);
+      if (_withinQuietWindow(DateTime.now(), start, end)) return false;
+    }
+    return true;
+  }
+
+  ({int hour, int minute})? _parseHm(String? raw) {
+    if (raw == null) return null;
+    final parts = raw.split(':');
+    if (parts.length != 2) return null;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null) return null;
+    return (hour: h, minute: m);
+  }
+
+  /// Handles a window that wraps past midnight (e.g. 22:00 → 08:00) the
+  /// same way it handles a same-day one (e.g. 13:00 → 14:00).
+  bool _withinQuietWindow(DateTime now, ({int hour, int minute}) start, ({int hour, int minute}) end) {
+    final nowMin = now.hour * 60 + now.minute;
+    final startMin = start.hour * 60 + start.minute;
+    final endMin = end.hour * 60 + end.minute;
+    if (startMin == endMin) return false;
+    if (startMin < endMin) return nowMin >= startMin && nowMin < endMin;
+    return nowMin >= startMin || nowMin < endMin;
   }
 
   Future<void> show(String title, String body, {String channelId = 'wslha_rides'}) async {
-    if (!await _enabled()) return;
+    if (!await _enabled(channelId)) return;
     await init();
+    final (channelName, channelDesc) = switch (channelId) {
+      'wslha_orders' => ('الطلبات الجديدة', 'إشعار فوري عند وصول طلب جديد'),
+      'wslha_proximity_v3' => ('تنبيه اقتراب السائق', 'نغمة تنبيه اقتراب السائق من العميل'),
+      _ => ('تحديثات المشاوير والطلبات', 'إشعارات تغيّر حالة المشاوير والطلبات'),
+    };
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
         channelId,
-        channelId == 'wslha_orders' ? 'الطلبات الجديدة' : 'تحديثات المشاوير والطلبات',
-        channelDescription: 'إشعارات تغيّر حالة المشاوير والطلبات',
+        channelName,
+        channelDescription: channelDesc,
         importance: Importance.max,
         priority: Priority.high,
         enableVibration: true,
@@ -91,7 +163,7 @@ class AppNotifications {
   /// `inexactAllowWhileIdle` deliberately trades a few minutes of precision
   /// for not requiring Android 12+'s "exact alarm" permission.
   Future<void> scheduleAt(int id, String title, String body, DateTime whenLocal, {String channelId = 'wslha_rides'}) async {
-    if (!await _enabled()) return;
+    if (!await _enabled(channelId)) return;
     await init();
     if (whenLocal.isBefore(DateTime.now())) return;
     final scheduled = tz.TZDateTime.from(whenLocal, tz.local);
@@ -113,6 +185,4 @@ class AppNotifications {
       uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
-
-  Future<void> cancelScheduled(int id) => _plugin.cancel(id);
 }

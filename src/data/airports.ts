@@ -69,7 +69,7 @@ export const VEHICLE_TYPES: VehicleType[] = [
 // المستخدم في تسجيل السائقين) — العميل يختار موديل وسنة من المسجّل فقط.
 export interface VehicleModel {
   id: string;
-  category: 'sedan' | 'suv' | 'van';
+  category: 'sedan' | 'suv' | 'van' | 'motorcycle';
   name: string;       // الماركة والموديل
   yearFrom: number;
   yearTo: number;
@@ -112,6 +112,10 @@ export const VEHICLE_MODELS: VehicleModel[] = [
   { id: 'carnival',   category: 'van', name: 'كيا كارنيفال',        yearFrom: 2019, yearTo: 2027 },
   { id: 'traveller',  category: 'van', name: 'بيجو ترافيلر',        yearFrom: 2018, yearTo: 2027 },
   { id: 'sprinter',   category: 'van', name: 'مرسيدس سبرينتر',      yearFrom: 2015, yearTo: 2027 },
+  // دراجة نارية — توصيل فقط (لا تدخل حجوزات المشاوير/المطار)
+  { id: 'cg125',      category: 'motorcycle', name: 'هوندا CG 125',   yearFrom: 2015, yearTo: 2027 },
+  { id: 'bajaj',      category: 'motorcycle', name: 'باجاج بوكسر',    yearFrom: 2015, yearTo: 2027 },
+  { id: 'tvs',        category: 'motorcycle', name: 'TVS ستار سيتي',  yearFrom: 2015, yearTo: 2027 },
 ];
 
 // Year adjustment: continuous per-year gradient (not fixed bands), so each model
@@ -126,18 +130,20 @@ export function yearMultiplier(year: number): number {
 // ─── كتالوج السيارات المسجّلة فعليًا (سائقون معتمدون فقط) ────────────────────
 // بدل قائمة موديلات ثابتة — العميل يختار بس من عربيات سائقين معتمدين فعليًا
 // في قاعدة البيانات (نفس فئة/موديل/سنة اللي سجّلها السائق في طلبه).
+// driver_applications SELECT is locked down (security-122) — this now goes
+// through get_available_driver_vehicles (a POST RPC), not a raw REST GET.
 export function registeredVehicleFetchUrl(): string {
-  return 'https://vtikgyiopkjnrwlqnmfx.supabase.co/rest/v1/driver_applications' +
-    '?status=eq.approved&select=vehicle_category,vehicle_model,vehicle_year';
+  return 'https://vtikgyiopkjnrwlqnmfx.supabase.co/rest/v1/rpc/get_available_driver_vehicles';
 }
 export const REGISTERED_VEHICLE_HEADERS = {
   apikey: 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4',
   Authorization: 'Bearer sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4',
+  'Content-Type': 'application/json',
 };
 
 export async function fetchRegisteredVehicles(): Promise<VehicleModel[]> {
   try {
-    const res = await fetch(registeredVehicleFetchUrl(), { headers: REGISTERED_VEHICLE_HEADERS });
+    const res = await fetch(registeredVehicleFetchUrl(), { method: 'POST', headers: REGISTERED_VEHICLE_HEADERS, body: '{}' });
     if (!res.ok) return [];
     const rows: { vehicle_category: string; vehicle_model: string; vehicle_year: number | null }[] = await res.json();
     const byKey = new Map<string, VehicleModel>();

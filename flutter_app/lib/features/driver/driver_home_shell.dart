@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/flavor.dart';
+import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../core/update_check_controller.dart';
+import '../../core/update_checker.dart';
+import '../../shared/widgets/update_required_screen.dart';
+import '../promotions/promotion_popup.dart';
 import '../settings/settings_screen.dart';
 import '../wallet/wallet_screen.dart';
 import 'driver_home_screen.dart';
@@ -28,11 +34,34 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
   final _profileKey = GlobalKey<DriverProfileScreenState>();
   bool _loadingStatus = true;
   String? _status;
+  UpdateInfo? _requiredUpdate;
+  late final _updateCheck = UpdateCheckController(
+    flavor: AppFlavor.driver,
+    onUpdateFound: (info) {
+      if (mounted) setState(() => _requiredUpdate = info);
+    },
+  );
 
   @override
   void initState() {
     super.initState();
     _loadStatus();
+    // Checked independently of (and rendered ahead of) the approval-status
+    // gate below — see update_required_screen.dart's doc comment for why
+    // that gate alone isn't a safe place to surface this. Re-checked on
+    // every resume + periodically (UpdateCheckController), not just here
+    // at cold start — see its doc comment for why that one-shot check
+    // used to miss a build published while the app stayed open.
+    _updateCheck.start();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowPromotion(context, 'driver');
+    });
+  }
+
+  @override
+  void dispose() {
+    _updateCheck.dispose();
+    super.dispose();
   }
 
   static const _statusCacheKey = 'wslha_driver_status_cache';
@@ -80,15 +109,18 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
   }
 
   late final List<Widget> _tabs = [
-    DriverHomeScreen(session: widget.session),
-    const WalletScreen(),
+    DriverHomeScreen(session: widget.session, onNavigateTab: _goToTab),
+    const WalletScreen(isDriver: true),
     DriverProfileScreen(key: _profileKey, session: widget.session),
     DriverOrdersScreen(onNavigateTab: _goToTab),
-    SettingsScreen(onNavigateTab: _goToTab),
+    SettingsScreen(onNavigateTab: _goToTab, flavor: AppFlavor.driver),
   ];
 
   @override
   Widget build(BuildContext context) {
+    if (_requiredUpdate != null) {
+      return UpdateRequiredScreen(info: _requiredUpdate!);
+    }
     if (_loadingStatus) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -104,17 +136,33 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
     }
     return Scaffold(
       body: IndexedStack(index: _index, children: _tabs),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
-        onTap: _goToTab,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(icon: Text('🚗', style: TextStyle(fontSize: 20)), label: 'الرئيسية'),
-          BottomNavigationBarItem(icon: Text('💳', style: TextStyle(fontSize: 20)), label: 'المحفظة'),
-          BottomNavigationBarItem(icon: Text('👤', style: TextStyle(fontSize: 20)), label: 'حسابي'),
-          BottomNavigationBarItem(icon: Text('📦', style: TextStyle(fontSize: 20)), label: 'الطلبات'),
-          BottomNavigationBarItem(icon: Text('⚙️', style: TextStyle(fontSize: 20)), label: 'الإعدادات'),
-        ],
+      // Wrapped in the same brand gradient as BrandedHeader's top ribbon
+      // (core/theme.dart's kBottomNavGradient), rounded on the top corners
+      // so it reads as the bottom half of the same bracket the header forms
+      // at the top — matches home_shell.dart's customer-app bottom bar.
+      bottomNavigationBar: ClipRRect(
+        borderRadius: const BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: kBottomNavGradient,
+            boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, -2))],
+          ),
+          child: BottomNavigationBar(
+            currentIndex: _index,
+            onTap: _goToTab,
+            type: BottomNavigationBarType.fixed,
+            items: [
+              BottomNavigationBarItem(icon: const Text('🚗', style: TextStyle(fontSize: 20)), label: context.tr('nav_home')),
+              BottomNavigationBarItem(icon: const Text('💳', style: TextStyle(fontSize: 20)), label: context.tr('nav_wallet')),
+              BottomNavigationBarItem(icon: const Text('👤', style: TextStyle(fontSize: 20)), label: context.tr('nav_account')),
+              BottomNavigationBarItem(icon: const Text('📦', style: TextStyle(fontSize: 20)), label: context.tr('nav_orders')),
+              BottomNavigationBarItem(
+                icon: const Text('⚙️', style: TextStyle(fontSize: 20)),
+                label: context.tr('nav_settings'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -139,20 +187,18 @@ class _PendingApprovalScreen extends StatelessWidget {
                 Text(rejected ? '❌' : '⏳', style: const TextStyle(fontSize: 48)),
                 const SizedBox(height: 16),
                 Text(
-                  rejected ? 'تم رفض طلب انضمامك' : 'حسابك قيد المراجعة',
+                  rejected ? context.tr('driver_shell_rejected_title') : context.tr('driver_shell_pending_title'),
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  rejected
-                      ? 'تواصل مع الدعم لمعرفة السبب أو لإعادة التقديم.'
-                      : 'لسه ما اتراجعش طلبك من الإدارة — مش هتقدر تستقبل رحلات لحد ما يتم الاعتماد.',
+                  rejected ? context.tr('driver_shell_rejected_body') : context.tr('driver_shell_pending_body'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: AppColors.textFaint),
                 ),
                 const SizedBox(height: 24),
-                ElevatedButton(onPressed: onRefresh, child: const Text('🔄 تحديث الحالة')),
+                ElevatedButton(onPressed: onRefresh, child: Text(context.tr('driver_shell_refresh_status'))),
               ],
             ),
           ),

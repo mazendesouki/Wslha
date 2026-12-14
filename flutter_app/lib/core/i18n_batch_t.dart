@@ -1,0 +1,62 @@
+// driver_performance_screen.dart's "Daily Work Summary & Performance
+// Analytics" (db/security-268). Kept as its own file per the established
+// parallel-batch pattern (see i18n.dart's merge comment).
+const Map<String, Map<String, String>> batchTStrings = {
+  'driver_perf_screen_title': {'ar': '📊 ملخص الأداء', 'en': '📊 Performance summary'},
+  'driver_perf_tab_daily': {'ar': 'يومي', 'en': 'Daily'},
+  'driver_perf_tab_weekly': {'ar': 'أسبوعي', 'en': 'Weekly'},
+  'driver_perf_tab_monthly': {'ar': 'شهري', 'en': 'Monthly'},
+  'driver_perf_today_label': {'ar': 'اليوم', 'en': 'Today'},
+  'driver_perf_empty': {'ar': 'لا توجد بيانات لهذه الفترة بعد', 'en': 'No data for this period yet'},
+  'driver_perf_eval_excellent': {'ar': 'ممتاز 🏆', 'en': 'Excellent 🏆'},
+  'driver_perf_eval_good': {'ar': 'جيد 👍', 'en': 'Good 👍'},
+  'driver_perf_eval_average': {'ar': 'متوسط', 'en': 'Average'},
+  'driver_perf_eval_poor': {'ar': 'يحتاج تحسين', 'en': 'Needs improvement'},
+  'driver_perf_eval_insufficient_data': {'ar': 'بيانات غير كافية للتقييم', 'en': 'Not enough data to evaluate'},
+  'driver_perf_section_time': {'ar': '⏱️ الوقت', 'en': '⏱️ Time'},
+  'driver_perf_section_activity': {'ar': '🚗 النشاط', 'en': '🚗 Activity'},
+  'driver_perf_section_earnings': {'ar': '💰 الأرباح', 'en': '💰 Earnings'},
+  'driver_perf_online_label': {'ar': 'ساعات الاتصال', 'en': 'Online hours'},
+  'driver_perf_active_label': {'ar': 'وقت النشاط الفعلي', 'en': 'Active (on-trip) time'},
+  'driver_perf_idle_label': {'ar': 'وقت الانتظار', 'en': 'Idle time'},
+  'driver_perf_utilization_label': {'ar': 'نسبة الاستغلال', 'en': 'Utilization rate'},
+  'driver_perf_rides_label': {'ar': 'رحلات مكتملة', 'en': 'Completed rides'},
+  'driver_perf_orders_label': {'ar': 'طلبات توصيل مكتملة', 'en': 'Completed deliveries'},
+  'driver_perf_accepted_label': {'ar': 'طلبات مقبولة', 'en': 'Accepted offers'},
+  'driver_perf_rejected_label': {'ar': 'طلبات مرفوضة', 'en': 'Rejected offers'},
+  'driver_perf_expired_label': {'ar': 'طلبات منتهية', 'en': 'Expired offers'},
+  'driver_perf_cancellations_label': {'ar': 'إلغاءات بعد القبول', 'en': 'Cancellations after accepting'},
+  'driver_perf_gross_label': {'ar': 'إجمالي الأرباح (قبل العمولة)', 'en': 'Gross earnings (before commission)'},
+  'driver_perf_commission_label': {'ar': 'عمولة التطبيق', 'en': 'App commission'},
+  'driver_perf_net_label': {'ar': 'صافي أرباحك', 'en': 'Your net earnings'},
+  'driver_perf_expenses_label': {'ar': 'مصاريف مسجّلة (وقود/صيانة)', 'en': 'Registered expenses (fuel/maintenance)'},
+  'driver_perf_per_hour_label': {'ar': 'متوسط الربح/ساعة', 'en': 'Avg earnings/hour'},
+  'driver_perf_per_trip_label': {'ar': 'متوسط الربح/رحلة', 'en': 'Avg earnings/trip'},
+  'driver_perf_recommendations_title': {'ar': '💡 نصائح لتحسين أدائك', 'en': '💡 Tips to improve'},
+  'driver_perf_view_sessions': {'ar': 'عرض سجل جلسات الاتصال بالتفصيل', 'en': 'View detailed session log'},
+  'driver_perf_sessions_title': {'ar': 'جلسات الاتصال في هذا اليوم', 'en': "This day's online sessions"},
+  'driver_perf_tip_insufficient': {
+    'ar': 'لم يصلك عدد كافٍ من الطلبات اليوم لتقييم أدائك بإنصاف — هذا غالبًا بسبب قلة الطلب، مش أداءك.',
+    'en': "You didn't get enough requests today to fairly evaluate performance — usually low demand, not your performance.",
+  },
+  'driver_perf_tip_low_utilization': {
+    'ar': 'وقت انتظارك أطول من وقت عملك الفعلي — جرّب التواجد في مناطق الذروة لتقليل وقت الانتظار.',
+    'en': 'Your idle time is much longer than your active time — try busier areas at peak times to cut down waiting.',
+  },
+  'driver_perf_tip_high_cancellations': {
+    'ar': 'عدد إلغاءاتك بعد قبول الطلب مرتفع — تجنّب قبول طلبات لا يمكنك إتمامها، فهذا يقلل أرباحك وتقييمك.',
+    'en': "You're cancelling a lot after accepting — avoid accepting requests you can't complete, it costs you earnings and rating.",
+  },
+  'driver_perf_tip_high_rejection': {
+    'ar': 'نسبة رفضك للطلبات مرتفعة — قبول المزيد من الطلبات المتاحة يرفع أرباحك وساعات نشاطك.',
+    'en': 'Your rejection rate is high — accepting more of the offers you get raises both your earnings and active hours.',
+  },
+  'driver_perf_tip_low_rate': {
+    'ar': 'متوسط ربحك لكل ساعة منخفض رغم نشاطك — راجع مناطق وأوقات عملك، أو جرّب خدمات أعلى سعرًا.',
+    'en': 'Your earnings-per-hour are low despite being active — reconsider your working areas/times, or try higher-paying services.',
+  },
+  'driver_perf_tip_good': {
+    'ar': 'أداء رائع اليوم! استمر على نفس الوتيرة.',
+    'en': 'Great performance today! Keep it up.',
+  },
+};

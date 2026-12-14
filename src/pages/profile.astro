@@ -740,6 +740,12 @@ import Layout from '../components/layout.astro';
                   <input class="form-input" id="edit-city" type="text" placeholder="مثال: دمياط الجديدة">
                 </div>
               </div>
+              <div class="form-row" id="edit-email-password-row" hidden>
+                <div class="form-group">
+                  <label class="form-label" for="edit-email-password">كلمة مرور حسابك (لتأكيد تغيير البريد)</label>
+                  <input class="form-input" id="edit-email-password" type="password" placeholder="••••••••">
+                </div>
+              </div>
               <div style="display:flex;gap:var(--sp-3);align-items:center;flex-wrap:wrap">
                 <button class="btn-save" type="submit">💾 حفظ التغييرات</button>
                 <button class="btn-save" type="button" id="edit-cancel-btn" style="background:#F5F5FF;color:var(--color-text);border:1.5px solid #C9DEDC">إلغاء</button>
@@ -1012,7 +1018,8 @@ import Layout from '../components/layout.astro';
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script is:inline>
+<script>
+import { endServerSession, getValidAccessToken } from '../utils/clientSession';
 (function () {
   /* ── Constants ─────────────────────────────────────────────── */
   function escapeHtml(s) {
@@ -1103,21 +1110,46 @@ import Layout from '../components/layout.astro';
       .then(r => { clearTimeout(tid); return r.ok ? r.json() : null; })
       .catch(() => null);
   }
+  // Access-token-first, phone-trust-fallback — same shape as
+  // wallet.astro's loadWallet()/loadLog(). The new endpoints match on
+  // the token's own phone regardless of role, so no role param is sent.
   async function fetchOrders(phone, role) {
-    const intl  = intlPhone(phone);
-    const local = localPhone(phone);
-    const col = role === 'driver' ? 'driver_phone' : 'customer_phone';
-    const filter = 'or=(' + col + '.eq.' + encodeURIComponent(intl) + ',' + col + '.eq.' + encodeURIComponent(local) + ')';
-    const data = await sbFetch(SB_URL + '/rest/v1/orders?' + filter + '&order=created_at.desc&limit=100');
-    return Array.isArray(data) ? data : [];
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const res = await fetch('/api/history/orders', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.ok) {
+          const { orders } = await res.json();
+          if (Array.isArray(orders)) return orders;
+        }
+      }
+    } catch {}
+    // db/security-244 — orders lost its open SELECT grant; get_my_orders
+    // does the same own-phone lookup instead, for this no-token fallback.
+    const res = await fetch(SB_URL + '/rest/v1/rpc/get_my_orders', {
+      method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+    }).catch(() => null);
+    const data = res && res.ok ? await res.json() : null;
+    return Array.isArray(data) ? data.slice(0, 100) : [];
   }
   async function fetchRides(phone, role) {
-    const intl  = intlPhone(phone);
-    const local = localPhone(phone);
-    const col = role === 'driver' ? 'driver_phone' : 'customer_phone';
-    const filter = 'or=(' + col + '.eq.' + encodeURIComponent(intl) + ',' + col + '.eq.' + encodeURIComponent(local) + ')';
-    const data = await sbFetch(SB_URL + '/rest/v1/rides?' + filter + '&order=created_at.desc&limit=100');
-    return Array.isArray(data) ? data : [];
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const res = await fetch('/api/history/rides', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.ok) {
+          const { rides } = await res.json();
+          if (Array.isArray(rides)) return rides;
+        }
+      }
+    } catch {}
+    // db/security-244 — rides lost its open SELECT grant; get_my_rides
+    // does the same own-phone lookup instead, for this no-token fallback.
+    const res = await fetch(SB_URL + '/rest/v1/rpc/get_my_rides', {
+      method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+    }).catch(() => null);
+    const data = res && res.ok ? await res.json() : null;
+    return Array.isArray(data) ? data.slice(0, 100) : [];
   }
   function localPhone(phone) {
     return phone.startsWith('+20') ? '0' + phone.slice(3) : phone;
@@ -1142,17 +1174,40 @@ import Layout from '../components/layout.astro';
       return Array.isArray(rows) ? (rows[0] || null) : null;
     } catch { return null; }
   }
+  // get_my_wallet_balance (security-49) — direct SELECT on wallets is
+  // closed since it had no filter and dumped every user's balance.
   async function fetchWallet(phone) {
-    const intl  = intlPhone(phone);
-    const local = localPhone(phone);
-    const data  = await sbFetch(SB_URL + '/rest/v1/wallets?or=(phone.eq.' + encodeURIComponent(intl) + ',phone.eq.' + encodeURIComponent(local) + ')&select=balance&limit=1');
-    return Array.isArray(data) && data[0] ? data[0] : null;
+    try {
+      const res = await fetch(SB_URL + '/rest/v1/rpc/get_my_wallet_balance', {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+      });
+      if (!res.ok) return null;
+      const balance = await res.json();
+      return { balance };
+    } catch { return null; }
   }
+  // IDOR fix Phase 2 (security-157 scoping plan, api/profile/driver-
+  // application.ts) — token-verified proxy first, raw RPC fallback for a
+  // session without a token yet, same pattern as this file's wallet fetch above.
   async function fetchDriverApp(phone) {
-    const data = await sbFetch(
-      SB_URL + '/rest/v1/driver_applications?' + phoneOrFilter(phone) +
-      '&select=status,rejection_reason&order=created_at.desc&limit=1');
-    return Array.isArray(data) ? (data[0] || null) : null;
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/profile/driver-application', { headers: { Authorization: 'Bearer ' + token } });
+        if (r.ok) {
+          const { application } = await r.json();
+          return application || null;
+        }
+      }
+    } catch {}
+    try {
+      const res = await fetch(SB_URL + '/rest/v1/rpc/get_my_driver_application', {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return Array.isArray(data) ? (data[0] || null) : null;
+    } catch { return null; }
   }
 
   /* ── Status labels ─────────────────────────────────────────── */
@@ -1262,6 +1317,7 @@ import Layout from '../components/layout.astro';
     $('edit-name').value     = name !== '—' ? name : '';
     $('edit-username').value = acc.username || '';
     $('edit-email').value    = acc.email    || '';
+    $('edit-email').dataset.original = acc.email || '';
     $('edit-city').value     = city;
   }
 
@@ -1297,10 +1353,16 @@ import Layout from '../components/layout.astro';
   }
 
   /* ── My ratings (as rated by drivers after a trip) ────────────── */
+  // db/security-246 — ratings lost its open SELECT grant on
+  // customer_phone (anyone could dump every phone/name tied to every
+  // review); get_my_customer_received_notes does the same own-phone
+  // lookup server-side instead.
   async function loadCustomerRatings(phone) {
     try {
-      const rts = await sbFetch(SB_URL + '/rest/v1/ratings?customer_phone=eq.' + encodeURIComponent(phone) +
-        '&rated_by=eq.driver&select=rating,comment,service_type,created_at&order=created_at.desc&limit=10');
+      const r = await fetch(SB_URL + '/rest/v1/rpc/get_my_customer_received_notes', {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone, p_limit: 10 }),
+      });
+      const rts = r.ok ? await r.json() : null;
       if (!Array.isArray(rts) || !rts.length) return;
       const avg = rts.reduce((s, r) => s + r.rating, 0) / rts.length;
       $('cust-rating-avg').textContent   = avg.toFixed(1);
@@ -1318,10 +1380,13 @@ import Layout from '../components/layout.astro';
 
   /* ── My reviews of drivers (the ones this customer submitted), with the
      driver's reply if they left one via their dashboard's "رد" feature ─── */
+  // db/security-246 — same as loadCustomerRatings above.
   async function loadMyDriverReviews(phone) {
     try {
-      const rts = await sbFetch(SB_URL + '/rest/v1/ratings?customer_phone=eq.' + encodeURIComponent(phone) +
-        '&rated_by=eq.customer&select=rating,comment,driver_reply,service_type,created_at&order=created_at.desc&limit=10');
+      const r = await fetch(SB_URL + '/rest/v1/rpc/get_my_customer_given_reviews', {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone, p_limit: 10 }),
+      });
+      const rts = r.ok ? await r.json() : null;
       if (!Array.isArray(rts) || !rts.length) return;
       $('my-driver-reviews-card').hidden = false;
       $('my-driver-reviews-list').innerHTML = rts.map(r => {
@@ -1657,16 +1722,43 @@ import Layout from '../components/layout.astro';
     $('save-success-msg').style.display = 'none';
   });
 
+  // Changing the email needs an extra password check (update_account_email,
+  // security-47) since an unverified email change would let someone hijack
+  // the account via "forgot password" — only show that field when the
+  // email actually differs from what's saved.
+  $('edit-email').addEventListener('input', () => {
+    const changed = $('edit-email').value.trim().toLowerCase() !== ($('edit-email').dataset.original || '').toLowerCase();
+    $('edit-email-password-row').hidden = !changed;
+  });
+
   $('profile-edit-form').addEventListener('submit', async e => {
     e.preventDefault();
     const name     = $('edit-name').value.trim();
     const username = $('edit-username').value.trim().toLowerCase();
-    const email    = $('edit-email').value.trim().toLowerCase();
+    const email     = $('edit-email').value.trim().toLowerCase();
+    const emailChanged = email !== ($('edit-email').dataset.original || '').toLowerCase();
     const city     = $('edit-city').value.trim();
     if (!name) { showToast('الاسم مطلوب'); return; }
 
+    if (emailChanged) {
+      const pass = $('edit-email-password').value;
+      if (!pass) { showToast('أدخل كلمة مرور حسابك لتأكيد تغيير البريد الإلكتروني'); return; }
+      try {
+        const res = await fetch(SB_URL + '/rest/v1/rpc/update_account_email', {
+          method: 'POST',
+          headers: { ...SB_H, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_phone: user.phone, p_password: pass, p_new_email: email }),
+        });
+        const ok = res.ok ? await res.json() : false;
+        if (!ok) { showToast('كلمة المرور غير صحيحة — لم يتم تغيير البريد الإلكتروني'); return; }
+        $('edit-email').dataset.original = email;
+        $('edit-email-password').value = '';
+        $('edit-email-password-row').hidden = true;
+      } catch { showToast('تعذّر تغيير البريد الإلكتروني'); return; }
+    }
+
     try {
-      const patch = { name, city: city || null, email: email || null, username: username || null };
+      const patch = { name, city: city || null, username: username || null };
       await fetch(SB_URL + '/rest/v1/accounts?' + phoneOrFilter(user.phone), {
         method: 'PATCH',
         headers: { ...SB_H, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
@@ -1704,6 +1796,7 @@ import Layout from '../components/layout.astro';
 
   /* ── Logout ────────────────────────────────────────────────── */
   $('logout-btn').addEventListener('click', () => {
+    endServerSession();
     localStorage.removeItem('wslha_user');
     window.location.href = '/';
   });

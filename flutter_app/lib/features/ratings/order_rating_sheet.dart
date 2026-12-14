@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/i18n.dart';
 import '../../core/theme.dart';
 import 'ratings_repository.dart';
 
@@ -45,10 +46,33 @@ class _OrderRatingSheetState extends State<OrderRatingSheet> {
     super.dispose();
   }
 
-  List<String> get _activeTags {
+  static final Set<String> _allStoreTags = {...positiveStoreTags, ...negativeStoreTags};
+  static final Set<String> _allDriverTags = {...positiveDriverTags, ...negativeDriverTags};
+
+  List<String> get _activeStoreTags {
     if (_storeMood == null) return const [];
     return _storeMood! >= 3 ? positiveStoreTags : negativeStoreTags;
   }
+
+  List<String> get _activeDriverTags {
+    if (_driverMood == null) return const [];
+    return _driverMood! >= 3 ? positiveDriverTags : negativeDriverTags;
+  }
+
+  Widget _tagsWrap(List<String> tags) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: tags.map((tag) {
+          final selected = _tags.contains(tag);
+          return ChoiceChip(
+            label: Text(tag, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? Colors.white : Colors.black87)),
+            selected: selected,
+            selectedColor: AppColors.primary,
+            backgroundColor: const Color(0xFFF3F4F6),
+            onSelected: (_) => setState(() => selected ? _tags.remove(tag) : _tags.add(tag)),
+          );
+        }).toList(),
+      );
 
   Widget _moodRow(String label, int? selected, ValueChanged<int> onPick) {
     return Column(
@@ -81,50 +105,54 @@ class _OrderRatingSheetState extends State<OrderRatingSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
+      // Same fix as rate_sheet.dart — SafeArea(top: false) so the sheet's
+      // buttons don't render flush against the phone's system navigation
+      // bar.
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: Container(
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-        child: SingleChildScrollView(
+      child: SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(color: context.surfaceColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFE5E7EB), borderRadius: BorderRadius.circular(99)))),
               const SizedBox(height: 16),
-              const Text('قيّم طلبك', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+              Text(context.tr('order_rating_title'), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
               const SizedBox(height: 18),
               _moodRow('${widget.storeName} 🏪', _storeMood, (i) => setState(() {
                     _storeMood = i;
-                    _tags.clear();
+                    // Only this target's own tags stop making sense once its
+                    // mood changes (e.g. "تجهيز بطيء" no longer fits after
+                    // switching from a bad store rating to a good one) — the
+                    // driver's already-picked tags are a separate rating and
+                    // shouldn't be wiped just because the store one changed.
+                    _tags.removeWhere(_allStoreTags.contains);
                   })),
+              if (_activeStoreTags.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _tagsWrap(_activeStoreTags),
+              ],
               if (widget.hasDriver) ...[
                 const SizedBox(height: 18),
-                _moodRow('السائق 🚖', _driverMood, (i) => setState(() => _driverMood = i)),
-              ],
-              if (_activeTags.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _activeTags.map((tag) {
-                    final selected = _tags.contains(tag);
-                    return ChoiceChip(
-                      label: Text(tag, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? Colors.white : Colors.black87)),
-                      selected: selected,
-                      selectedColor: AppColors.primary,
-                      backgroundColor: const Color(0xFFF3F4F6),
-                      onSelected: (_) => setState(() => selected ? _tags.remove(tag) : _tags.add(tag)),
-                    );
-                  }).toList(),
-                ),
+                _moodRow(context.tr('order_rating_driver_label'), _driverMood, (i) => setState(() {
+                      _driverMood = i;
+                      _tags.removeWhere(_allDriverTags.contains);
+                    })),
+                if (_activeDriverTags.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _tagsWrap(_activeDriverTags),
+                ],
               ],
               const SizedBox(height: 14),
-              TextField(controller: _commentCtrl, maxLines: 2, decoration: const InputDecoration(hintText: 'تعليق (اختياري)')),
+              TextField(controller: _commentCtrl, maxLines: 2, decoration: InputDecoration(hintText: context.tr('order_rating_comment_hint'))),
               const SizedBox(height: 18),
               Row(
                 children: [
-                  Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('تخطي'))),
+                  Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.tr('order_rating_skip')))),
                   const SizedBox(width: 10),
                   Expanded(
                     flex: 2,
@@ -137,13 +165,14 @@ class _OrderRatingSheetState extends State<OrderRatingSheet> {
                                 tags: _tags.toList(),
                                 comment: _commentCtrl.text.trim().isEmpty ? null : _commentCtrl.text.trim(),
                               )),
-                      child: const Text('إرسال التقييم'),
+                      child: Text(context.tr('order_rating_submit')),
                     ),
                   ),
                 ],
               ),
             ],
           ),
+        ),
         ),
       ),
     );
