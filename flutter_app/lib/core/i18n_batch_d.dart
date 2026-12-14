@@ -1,0 +1,135 @@
+const Map<String, Map<String, String>> batchDStrings = {
+  // checkout_sheet.dart
+  'checkout_appbar_title': {'ar': 'إتمام الطلب', 'en': 'Checkout'},
+  'checkout_saved_addresses_title': {'ar': 'عناويني المحفوظة', 'en': 'My saved addresses'},
+  'checkout_subtotal_label': {'ar': 'المجموع الفرعي', 'en': 'Subtotal'},
+  'checkout_delivery_fee_label': {'ar': 'رسوم التوصيل', 'en': 'Delivery fee'},
+  'checkout_total_label': {'ar': 'الإجمالي', 'en': 'Total'},
+  'checkout_name_label': {'ar': 'اسم المستلم', 'en': 'Recipient name'},
+  'checkout_phone_label': {'ar': 'رقم الجوال', 'en': 'Mobile number'},
+  'checkout_pick_saved_address': {'ar': 'اختر من عناويني المحفوظة', 'en': 'Choose from my saved addresses'},
+  'checkout_area_label': {'ar': 'المنطقة', 'en': 'Area'},
+  'checkout_address_label': {'ar': 'العنوان بالتفصيل', 'en': 'Detailed address'},
+  'checkout_payment_method_label': {'ar': 'طريقة الدفع', 'en': 'Payment method'},
+  'checkout_payment_cash': {'ar': 'كاش', 'en': 'Cash'},
+  'checkout_payment_bank_transfer': {'ar': 'تحويل بنكي', 'en': 'Bank transfer'},
+  'checkout_payment_wallet': {'ar': 'محفظة', 'en': 'Wallet'},
+  'checkout_error_wallet_provider': {'ar': 'اختار محفظة الدفع الأول.', 'en': 'Please choose a wallet provider first.'},
+  'checkout_wallet_unavailable': {'ar': '⛔ المتجر ده مش قابل الدفع بالمحفظة حاليًا — اختار طريقة تانية.', 'en': "⛔ This store doesn't accept wallet payment right now — please choose another method."},
+  'checkout_wallet_number_copied': {'ar': '✅ تم نسخ الرقم', 'en': '✅ Number copied'},
+  'checkout_error_name': {'ar': 'يرجى إدخال اسم المستلم.', 'en': 'Please enter the recipient name.'},
+  'checkout_error_address': {'ar': 'يرجى إدخال العنوان بالتفصيل.', 'en': 'Please enter the detailed address.'},
+  'checkout_error_min_order': {'ar': 'الحد الأدنى للطلب', 'en': 'Minimum order is'},
+  'checkout_error_submit': {'ar': 'حصل خطأ في إرسال الطلب — حاول تاني.', 'en': 'Something went wrong sending your order — please try again.'},
+  'checkout_error_store_closed': {'ar': '⛔ المتجر مغلق دلوقتي، جرّب متجر تاني أو حاول تاني بعد شوية.', 'en': '⛔ This store is closed right now — try another store or check back later.'},
+  'checkout_service_unavailable': {'ar': '⛔ خدمة التوصيل غير متاحة حاليًا، حاول تاني بعد شوية', 'en': '⛔ Delivery is unavailable right now, please try again later'},
+  'checkout_success_title': {'ar': '✅ تم إرسال طلبك', 'en': '✅ Your order was sent'},
+  'checkout_success_order_number_label': {'ar': 'رقم الطلب', 'en': 'Order number'},
+  'checkout_success_update_note': {'ar': 'هيوصلك تحديث لحظة ما المتجر يقبل طلبك.', 'en': "You'll get an update as soon as the store accepts your order."},
+  'checkout_ok_button': {'ar': 'تمام', 'en': 'OK'},
+  'checkout_confirm_order_button': {'ar': 'تأكيد الطلب', 'en': 'Confirm order'},
+
+  // store_detail_screen.dart
+  'store_detail_cart_from_other_store_title': {'ar': 'سلة من متجر تاني', 'en': 'Cart from another store'},
+  'store_detail_cart_conflict_prefix': {'ar': 'عندك عناصر في سلتك من', 'en': 'You have items in your cart from'},
+  'store_detail_cart_conflict_suffix': {'ar': '— لو أضفت من هنا هتتفضّى السلة القديمة. تكمل؟', 'en': '— adding from here will clear your old cart. Continue?'},
+  'store_detail_cancel': {'ar': 'إلغاء', 'en': 'Cancel'},
+  'store_detail_replace_cart': {'ar': 'استبدال السلة', 'en': 'Replace cart'},
+  'store_detail_retry': {'ar': 'إعادة المحاولة', 'en': 'Retry'},
+  'store_detail_no_products': {'ar': 'لسه مفيش منتجات في المتجر ده', 'en': 'No products in this store yet'},
+  'store_detail_closed_title': {'ar': 'المتجر مغلق', 'en': 'Store closed'},
+  'store_detail_closed_body': {'ar': 'المتجر ده مغلق دلوقتي ومش بيستقبل طلبات جديدة.', 'en': "This store is closed right now and isn't taking new orders."},
+  'store_detail_closed_banner': {'ar': 'المتجر ده مغلق دلوقتي — مش هتقدر تكمل طلب.', 'en': "This store is closed right now — you won't be able to complete an order."},
+  'store_detail_other_items_section': {'ar': 'أصناف أخرى', 'en': 'Other items'},
+  'store_detail_delivery_fee_label': {'ar': 'رسوم التوصيل', 'en': 'Delivery fee'},
+  'store_detail_top_rated_badge': {'ar': '🏆 الأكثر تفضيلاً', 'en': '🏆 Most preferred'},
+  'store_detail_add_button': {'ar': '+ أضف', 'en': '+ Add'},
+  'store_detail_cart_items_suffix': {'ar': 'عناصر', 'en': 'items'},
+  'store_detail_cart_label': {'ar': 'السلة', 'en': 'Cart'},
+
+  // stores_list_screen.dart
+  'stores_list_appbar_title': {'ar': '🛍️ خدمة دليفري', 'en': '🛍️ Delivery service'},
+  'stores_list_search_hint': {'ar': 'دوّر على متجر أو قسم...', 'en': 'Search for a store or category...'},
+  'stores_list_retry': {'ar': 'إعادة المحاولة', 'en': 'Retry'},
+  'stores_list_empty_no_stores': {'ar': 'لا يوجد متاجر متاحة الآن', 'en': 'No stores available right now'},
+  'stores_list_empty_no_results': {'ar': 'لا يوجد نتائج بحث', 'en': 'No search results'},
+  'stores_list_closed_badge': {'ar': 'مغلق', 'en': 'Closed'},
+  'stores_list_service_unavailable': {'ar': '⛔ خدمة المتاجر غير متاحة حاليًا — حاول تاني بعد شوية', 'en': '⛔ The stores service is unavailable right now — please try again later'},
+
+  // support_screen.dart
+  'support_appbar_title': {'ar': 'المساعدة والدعم', 'en': 'Help & support'},
+  'support_section_contact_us': {'ar': 'تواصل معنا', 'en': 'Contact us'},
+  'support_ai_assistant_title': {'ar': 'اسأل المساعد الآلي', 'en': 'Ask the AI assistant'},
+  'support_ai_assistant_subtitle': {'ar': 'رد فوري بالذكاء الاصطناعي، ٢٤ ساعة', 'en': 'Instant AI replies, 24 hours a day'},
+  'support_live_chat_title': {'ar': 'شات مباشر مع الدعم الفني', 'en': 'Live chat with support'},
+  'support_live_chat_subtitle': {'ar': 'تواصل مع فريقنا داخل التطبيق', 'en': 'Reach our team right inside the app'},
+  'support_call_us_title': {'ar': 'اتصل بنا', 'en': 'Call us'},
+  'support_whatsapp_title': {'ar': 'واتساب', 'en': 'WhatsApp'},
+  'support_whatsapp_subtitle': {'ar': 'راسلنا على واتساب', 'en': 'Message us on WhatsApp'},
+  'support_email_title': {'ar': 'إيميل', 'en': 'Email'},
+  'support_section_faq': {'ar': 'أسئلة شائعة', 'en': 'Frequently asked questions'},
+  'support_section_legal_links': {'ar': 'روابط قانونية', 'en': 'Legal links'},
+  'support_terms_title': {'ar': 'الشروط والأحكام', 'en': 'Terms & conditions'},
+  'support_privacy_title': {'ar': 'سياسة الخصوصية', 'en': 'Privacy policy'},
+
+  // db/security-247/248/249 — rewritten to cover the real current policy
+  // (grace period, fee, monthly cap) instead of just "there's a Cancel
+  // button"; full numbers live on CancellationPolicyScreen, linked from
+  // here rather than duplicated, since they're admin-adjustable.
+  'support_faq_cancel_ride_q': {'ar': 'إزاي ألغي مشوار بعد ما أحجزه، وهل في رسوم؟', 'en': 'How do I cancel a ride after booking it, and are there fees?'},
+  'support_faq_cancel_ride_a': {
+    'ar': 'قبل ما السائق يقبل الرحلة، الإلغاء مجاني تمامًا. بعد القبول فيه فترة سماح مجانية، وبعدها بتتطبّق رسوم إلغاء ثابتة بتروح للسائق كتعويض عن وقته. وفيه كمان حد أقصى لعدد مرات الإلغاء المجاني في الشهر — بعده الرسوم بتتطبّق حتى لو كان الإلغاء سريع. الأرقام الحالية بالظبط موجودة في "سياسة إلغاء الرحلات" من الإعدادات.',
+    'en': 'Before a driver accepts your ride, cancelling is completely free. After acceptance there\'s a free grace period, after which a flat cancellation fee applies, going to the driver as compensation for their time. There\'s also a monthly cap on free cancellations — past it, the fee applies even for a quick cancellation. The exact current numbers are in "Cancellation Policy" under Settings.',
+  },
+  'support_faq_driver_cancel_q': {'ar': 'السائق لغى عليا بعد ما قبل الرحلة، أعمل إيه؟', 'en': 'The driver cancelled on me after accepting — what happens now?'},
+  'support_faq_driver_cancel_a': {
+    'ar': 'هيوصلك إشعار فورًا، وهنبحث عن سائق تاني تلقائيًا من غير ما تحتاج تحجز الرحلة من جديد. لو السائق لغى بعد فترة السماح، بيتطبّق عليه هو غرامة — مش بتأثر على رسومك إنت.',
+    'en': 'You\'ll get a notification right away, and we automatically look for another driver — no need to rebook. If the driver cancelled past the grace period, they\'re the one charged a fee — it doesn\'t affect what you pay.',
+  },
+  'support_faq_driver_late_q': {'ar': 'السائق اتأخر، هل هيتحاسب؟', 'en': 'The driver is late — will they be penalized?'},
+  'support_faq_driver_late_a': {
+    'ar': 'أيوه، لو السائق اتأخر عن الميعاد بيتحصّل عليه خصم تلقائي عن كل دقيقة تأخير زيادة عن فترة السماح.',
+    'en': 'Yes, if the driver is late for the appointment an automatic deduction is applied for every minute of delay beyond the grace period.',
+  },
+  'support_faq_wallet_topup_q': {'ar': 'إزاي أضيف رصيد للمحفظة؟', 'en': 'How do I top up my wallet?'},
+  'support_faq_wallet_topup_a': {
+    'ar': 'من شاشة "المحفظة" اختار "إضافة رصيد" واختار طريقة الدفع اللي تناسبك (فودافون كاش / إنستاباي / تحويل بنكي).',
+    'en': 'From the "Wallet" screen choose "Add balance" and pick the payment method that suits you (Vodafone Cash / InstaPay / bank transfer).',
+  },
+  'support_faq_forgot_item_q': {'ar': 'نسيت حاجة في العربية، أعمل إيه؟', 'en': 'I forgot something in the car — what do I do?'},
+  'support_faq_forgot_item_a': {
+    'ar': 'تواصل مع السائق مباشرة من شاشة تفاصيل المشوار (اتصال/واتساب)، أو كلّمنا على الدعم وهنساعدك توصله.',
+    'en': 'Contact the driver directly from the ride details screen (call/WhatsApp), or reach out to our support and we\'ll help you get it back.',
+  },
+  'support_faq_item_substitution_q': {'ar': 'لو صنف في طلبي مش متوفر، هيحصل إيه؟', 'en': "What happens if an item in my order isn't available?"},
+  'support_faq_item_substitution_a': {
+    'ar': 'التاجر هيعرض عليك بديل مناسب جوه فاتورة الطلب، وتقدر توافق على البديل أو ترفضه وتكمّل الطلب من غيره — القرار ليك دايمًا.',
+    'en': 'The merchant will suggest a suitable alternative right in your order invoice — you can accept the substitute or decline it and have the order proceed without that item. The decision is always yours.',
+  },
+  'support_faq_loyalty_points_q': {'ar': 'إزاي أستخدم نقاط الولاء اللي بكسبها؟', 'en': 'How do I use the loyalty points I earn?'},
+  'support_faq_loyalty_points_a': {
+    'ar': 'بتكسب نقاط ولاء تلقائيًا مع رحلاتك وطلباتك، وتقدر تستبدلها برصيد في محفظتك في أي وقت من شاشة المحفظة.',
+    'en': 'You automatically earn loyalty points with your rides and orders, and you can redeem them for wallet balance any time from the Wallet screen.',
+  },
+  'support_faq_become_driver_merchant_q': {'ar': 'إزاي أبقى سائق أو تاجر على وصّلها؟', 'en': 'How do I become a driver or merchant on Wslha?'},
+  'support_faq_become_driver_merchant_a': {
+    'ar': 'من شاشة التسجيل اختار "سائق" أو "تاجر" بدل "عميل"، واملأ البيانات المطلوبة — طلبك بيتراجع خلال 24-48 ساعة.',
+    'en': 'From the sign-up screen choose "Driver" or "Merchant" instead of "Customer", and fill in the required details — your application is reviewed within 24-48 hours.',
+  },
+  'support_faq_price_difference_q': {
+    'ar': 'السعر اللي ظهرلي مختلف عن اللي اتحصّل فعليًا، ليه؟',
+    'en': 'The price shown to me differs from what was actually charged — why?',
+  },
+  'support_faq_price_difference_a': {
+    'ar': 'السعر المبدئي تقديري حسب المسافة؛ ممكن يتغيّر لو فيه انتظار زيادة عن المسموح أو توقف إضافي أثناء الرحلة — التفاصيل موجودة في فاتورة المشوار.',
+    'en': 'The initial price is an estimate based on distance; it may change if there is waiting time beyond the allowed limit or extra stops during the ride — details are available in the ride invoice.',
+  },
+
+  // support_chat_screen.dart
+  'support_chat_appbar_title': {'ar': '💬 شات مباشر مع الدعم الفني', 'en': '💬 Live chat with support'},
+  'support_chat_empty_state': {'ar': 'اكتب رسالتك وفريق الدعم هيرد عليك من هنا', 'en': 'Write your message and our support team will reply here'},
+  'support_chat_send_error': {'ar': 'تعذّر إرسال الرسالة، حاول تاني', 'en': 'Could not send the message, please try again'},
+  'support_chat_ai_label': {'ar': '🤖 مساعد آلي', 'en': '🤖 AI assistant'},
+  'support_chat_support_label': {'ar': '🎧 الدعم الفني', 'en': '🎧 Support'},
+  'support_chat_input_hint': {'ar': 'اكتب رسالتك للدعم الفني...', 'en': 'Write your message to support...'},
+};

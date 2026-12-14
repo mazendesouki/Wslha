@@ -1,17 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/flavor.dart';
+import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
-import '../account/account_screen.dart';
+import '../../core/update_check_controller.dart';
+import '../../core/update_checker.dart';
+import '../../shared/widgets/update_required_screen.dart';
+import '../promotions/promotion_popup.dart';
 import '../settings/settings_screen.dart';
 import '../wallet/wallet_screen.dart';
 import 'driver_home_screen.dart';
 import 'driver_orders_screen.dart';
+import 'driver_profile_screen.dart';
 import 'driver_repository.dart';
 
 /// Matches the customer HomeShell's pattern (IndexedStack + bottom nav) —
 /// driver-dashboard.astro's own tab bar (رحلات/حساب/سجل) inspired the tab
-/// set, reusing the already-built AccountScreen/WalletScreen/SettingsScreen
-/// since none of those are customer-specific.
+/// set. The حسابي tab uses DriverProfileScreen (driver-specific, with
+/// ratings/level/vehicle info) instead of the generic AccountScreen that
+/// customer/merchant still use; WalletScreen/SettingsScreen stay shared.
 class DriverHomeShell extends StatefulWidget {
   final UserSession session;
   const DriverHomeShell({super.key, required this.session});
@@ -23,36 +31,96 @@ class DriverHomeShell extends StatefulWidget {
 class _DriverHomeShellState extends State<DriverHomeShell> {
   int _index = 0;
   final _repo = DriverRepository();
+  final _profileKey = GlobalKey<DriverProfileScreenState>();
   bool _loadingStatus = true;
   String? _status;
+  UpdateInfo? _requiredUpdate;
+  late final _updateCheck = UpdateCheckController(
+    flavor: AppFlavor.driver,
+    onUpdateFound: (info) {
+      if (mounted) setState(() => _requiredUpdate = info);
+    },
+  );
 
   @override
   void initState() {
     super.initState();
     _loadStatus();
-  }
-
-  Future<void> _loadStatus() async {
-    final status = await _repo.fetchApprovalStatus(widget.session.phone);
-    if (!mounted) return;
-    setState(() {
-      _status = status;
-      _loadingStatus = false;
+    // Checked independently of (and rendered ahead of) the approval-status
+    // gate below — see update_required_screen.dart's doc comment for why
+    // that gate alone isn't a safe place to surface this. Re-checked on
+    // every resume + periodically (UpdateCheckController), not just here
+    // at cold start — see its doc comment for why that one-shot check
+    // used to miss a build published while the app stayed open.
+    _updateCheck.start();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowPromotion(context, 'driver');
     });
   }
 
-  void _goToTab(int i) => setState(() => _index = i);
+  @override
+  void dispose() {
+    _updateCheck.dispose();
+    super.dispose();
+  }
+
+  static const _statusCacheKey = 'wslha_driver_status_cache';
+
+  Future<void> _loadStatus() async {
+    // An already-approved driver's status essentially never changes, so
+    // making them stare at a blank spinner on every single cold start —
+    // purely waiting on a network round-trip to re-confirm something
+    // already known — reads as the app "freezing" for a few seconds.
+    // Show the last-known status immediately, then quietly re-verify.
+    final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString(_statusCacheKey);
+    if (cached != null && mounted) {
+      setState(() {
+        _status = cached;
+        _loadingStatus = false;
+      });
+    }
+    try {
+      final status = await _repo.fetchApprovalStatus(widget.session.phone);
+      if (!mounted) return;
+      if (status != null) {
+        await prefs.setString(_statusCacheKey, status);
+      } else {
+        await prefs.remove(_statusCacheKey);
+      }
+      setState(() {
+        _status = status;
+        _loadingStatus = false;
+      });
+    } catch (_) {
+      // A flaky connection on cold start used to leave this screen spinning
+      // forever (setState never ran) — fall back to whatever's already
+      // known (cached status, or null on a genuine first launch) instead.
+      if (mounted) setState(() => _loadingStatus = false);
+    }
+  }
+
+  void _goToTab(int i) {
+    setState(() => _index = i);
+    // DriverProfileScreen lives inside the IndexedStack below, so switching
+    // back to it doesn't re-run initState() — refresh its trip totals/
+    // ratings explicitly whenever the driver taps "حسابي".
+    if (i == 2) _profileKey.currentState?.refresh();
+  }
 
   late final List<Widget> _tabs = [
-    DriverHomeScreen(session: widget.session),
-    const WalletScreen(),
-    const AccountScreen(),
-    const DriverOrdersScreen(),
-    SettingsScreen(onNavigateTab: _goToTab),
+    DriverHomeScreen(session: widget.session, onNavigateTab: _goToTab),
+    const WalletScreen(isDriver: true),
+    DriverProfileScreen(key: _profileKey, session: widget.session),
+    DriverOrdersScreen(onNavigateTab: _goToTab),
+    SettingsScreen(onNavigateTab: _goToTab, flavor: AppFlavor.driver),
   ];
 
   @override
   Widget build(BuildContext context) {
+    if (_requiredUpdate != null) {
+      return UpdateRequiredScreen(info: _requiredUpdate!);
+    }
     if (_loadingStatus) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -68,17 +136,33 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
     }
     return Scaffold(
       body: IndexedStack(index: _index, children: _tabs),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(icon: Text('🚗', style: TextStyle(fontSize: 20)), label: 'الرئيسية'),
-          BottomNavigationBarItem(icon: Text('💳', style: TextStyle(fontSize: 20)), label: 'المحفظة'),
-          BottomNavigationBarItem(icon: Text('👤', style: TextStyle(fontSize: 20)), label: 'حسابي'),
-          BottomNavigationBarItem(icon: Text('📦', style: TextStyle(fontSize: 20)), label: 'الطلبات'),
-          BottomNavigationBarItem(icon: Text('⚙️', style: TextStyle(fontSize: 20)), label: 'الإعدادات'),
-        ],
+      // Wrapped in the same brand gradient as BrandedHeader's top ribbon
+      // (core/theme.dart's kBottomNavGradient), rounded on the top corners
+      // so it reads as the bottom half of the same bracket the header forms
+      // at the top — matches home_shell.dart's customer-app bottom bar.
+      bottomNavigationBar: ClipRRect(
+        borderRadius: const BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: kBottomNavGradient,
+            boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, -2))],
+          ),
+          child: BottomNavigationBar(
+            currentIndex: _index,
+            onTap: _goToTab,
+            type: BottomNavigationBarType.fixed,
+            items: [
+              BottomNavigationBarItem(icon: const Text('🚗', style: TextStyle(fontSize: 20)), label: context.tr('nav_home')),
+              BottomNavigationBarItem(icon: const Text('💳', style: TextStyle(fontSize: 20)), label: context.tr('nav_wallet')),
+              BottomNavigationBarItem(icon: const Text('👤', style: TextStyle(fontSize: 20)), label: context.tr('nav_account')),
+              BottomNavigationBarItem(icon: const Text('📦', style: TextStyle(fontSize: 20)), label: context.tr('nav_orders')),
+              BottomNavigationBarItem(
+                icon: const Text('⚙️', style: TextStyle(fontSize: 20)),
+                label: context.tr('nav_settings'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -103,20 +187,18 @@ class _PendingApprovalScreen extends StatelessWidget {
                 Text(rejected ? '❌' : '⏳', style: const TextStyle(fontSize: 48)),
                 const SizedBox(height: 16),
                 Text(
-                  rejected ? 'تم رفض طلب انضمامك' : 'حسابك قيد المراجعة',
+                  rejected ? context.tr('driver_shell_rejected_title') : context.tr('driver_shell_pending_title'),
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  rejected
-                      ? 'تواصل مع الدعم لمعرفة السبب أو لإعادة التقديم.'
-                      : 'لسه ما اتراجعش طلبك من الإدارة — مش هتقدر تستقبل رحلات لحد ما يتم الاعتماد.',
+                  rejected ? context.tr('driver_shell_rejected_body') : context.tr('driver_shell_pending_body'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: AppColors.textFaint),
                 ),
                 const SizedBox(height: 24),
-                ElevatedButton(onPressed: onRefresh, child: const Text('🔄 تحديث الحالة')),
+                ElevatedButton(onPressed: onRefresh, child: Text(context.tr('driver_shell_refresh_status'))),
               ],
             ),
           ),

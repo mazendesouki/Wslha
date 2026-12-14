@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import 'location_confirm_screen.dart';
 import 'places_service.dart';
 
 class AddressField extends StatefulWidget {
@@ -15,6 +17,22 @@ class AddressField extends StatefulWidget {
   /// Passed through to PlacesService.autocomplete's `types` — e.g.
   /// 'airport' for the airport picker (airport.astro's #airport-input).
   final String? placesTypes;
+  /// Leading icon distinguishing this field at a glance (e.g. a start pin
+  /// vs. a flag for the destination) — optional so callers that don't set
+  /// one keep the plain look.
+  final IconData? prefixIcon;
+  /// Pre-fills both the text field and the value reported via onSelected —
+  /// used by "احجز تاني" (rebook) so a reused past trip's address shows up
+  /// immediately instead of an empty field the customer has to retype.
+  final PlaceResult? initialValue;
+  /// Shows LocationConfirmScreen's draggable-pin map after every
+  /// autocomplete pick, since a broad suggestion (a neighborhood/district
+  /// name) resolves to that whole area's centroid — genuinely far from the
+  /// customer's real spot, and was reported live as booking a wrong
+  /// distance/fare. Left true by default; off for the airport picker
+  /// (placesTypes: 'airport'), which already only returns precise
+  /// individual-airport points, not broad areas.
+  final bool confirmOnMap;
 
   const AddressField({
     super.key,
@@ -23,6 +41,9 @@ class AddressField extends StatefulWidget {
     required this.onSelected,
     this.showLocationButton = false,
     this.placesTypes,
+    this.prefixIcon,
+    this.initialValue,
+    this.confirmOnMap = true,
   });
 
   @override
@@ -30,7 +51,7 @@ class AddressField extends StatefulWidget {
 }
 
 class _AddressFieldState extends State<AddressField> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initialValue?.name ?? '');
   final _places = PlacesService();
   Timer? _debounce;
   List<PlaceSuggestion> _suggestions = [];
@@ -71,18 +92,44 @@ class _AddressFieldState extends State<AddressField> {
       if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
         setState(() {
           _locLoading = false;
-          _locError = 'محتاجين إذن الموقع عشان نحدد نقطة انطلاقك';
+          _locError = context.tr('address_field_location_permission_needed');
         });
         return;
       }
       if (!await Geolocator.isLocationServiceEnabled()) {
         setState(() {
           _locLoading = false;
-          _locError = 'خدمة تحديد الموقع (GPS) مقفولة على جهازك';
+          _locError = context.tr('address_field_location_service_disabled');
         });
         return;
       }
-      final pos = await Geolocator.getCurrentPosition();
+      // Reported bug: the spinner span forever with no way out — a GPS fix
+      // can simply never arrive (weak signal, indoors, a device/emulator
+      // with no real GPS) and getCurrentPosition() has no timeout of its
+      // own, so it just hangs. A bounded wait here means _locLoading always
+      // gets reset one way or another. Medium accuracy (city-block, not
+      // lane-level) resolves noticeably faster than high/best on weak
+      // signal, which is most of why the fresh fix was timing out at all.
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        ).timeout(const Duration(seconds: 12));
+      } on TimeoutException {
+        // A fresh fix is slow — fall back to the device's last known fix
+        // (from this app or any other) rather than failing outright. It's
+        // stale by seconds to minutes, close enough to start a pickup from,
+        // and the customer can still drag the pin on the next screen.
+        pos = await Geolocator.getLastKnownPosition();
+      }
+      if (pos == null) {
+        if (!mounted) return;
+        setState(() {
+          _locLoading = false;
+          _locError = context.tr('address_field_location_timeout');
+        });
+        return;
+      }
       final name = await _places.reverseGeocode(pos.latitude, pos.longitude);
       if (!mounted) return;
       _controller.text = name;
@@ -92,7 +139,7 @@ class _AddressFieldState extends State<AddressField> {
       if (!mounted) return;
       setState(() {
         _locLoading = false;
-        _locError = 'تعذّر تحديد موقعك، حاول تاني';
+        _locError = context.tr('address_field_location_failed');
       });
     }
   }
@@ -101,7 +148,20 @@ class _AddressFieldState extends State<AddressField> {
     setState(() => _suggestions = []);
     _controller.text = s.description;
     final detail = await _places.details(s.placeId);
-    if (detail != null) widget.onSelected(detail);
+    if (detail == null) return;
+    var result = detail;
+    if (widget.confirmOnMap && mounted) {
+      final confirmed = await Navigator.of(context).push<PlaceResult>(
+        MaterialPageRoute(builder: (_) => LocationConfirmScreen(initial: detail)),
+      );
+      // A null result (system back button, no explicit cancel action on
+      // that screen) falls back to the raw suggestion rather than leaving
+      // the field with nothing selected.
+      if (confirmed != null) result = confirmed;
+    }
+    if (!mounted) return;
+    _controller.text = result.name;
+    widget.onSelected(result);
   }
 
   @override
@@ -122,6 +182,7 @@ class _AddressFieldState extends State<AddressField> {
           decoration: InputDecoration(
             labelText: widget.label,
             hintText: widget.hint,
+            prefixIcon: widget.prefixIcon == null ? null : Icon(widget.prefixIcon),
             suffixIcon: _loading || _locLoading
                 ? const Padding(
                     padding: EdgeInsets.all(12),
@@ -130,7 +191,7 @@ class _AddressFieldState extends State<AddressField> {
                 : widget.showLocationButton
                     ? IconButton(
                         icon: const Icon(Icons.my_location, color: AppColors.primary),
-                        tooltip: 'استخدم موقعي الحالي',
+                        tooltip: context.tr('address_field_use_current_location'),
                         onPressed: _useMyLocation,
                       )
                     : null,

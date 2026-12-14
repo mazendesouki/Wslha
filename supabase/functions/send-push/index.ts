@@ -79,9 +79,12 @@ async function getFcmAccessToken(): Promise<string | null> {
   }
 }
 
-async function sendFcm(token: string, title: string, body: string, url: string, tag: string): Promise<boolean> {
+async function sendFcm(
+  token: string, title: string, body: string, url: string, tag: string,
+  type: string, channel: string,
+): Promise<{ ok: boolean; dead: boolean }> {
   const accessToken = await getFcmAccessToken();
-  if (!accessToken || !FCM_SERVICE_ACCOUNT) return false;
+  if (!accessToken || !FCM_SERVICE_ACCOUNT) return { ok: false, dead: false };
   const projectId = JSON.parse(FCM_SERVICE_ACCOUNT).project_id;
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
     method: 'POST',
@@ -90,13 +93,27 @@ async function sendFcm(token: string, title: string, body: string, url: string, 
       message: {
         token,
         notification: { title, body },
-        data: { url, tag },
-        android: { priority: 'high', notification: { tag, channel_id: 'wslha_orders' } },
+        // `type` lets the app react the instant a foreground message
+        // arrives (e.g. re-check for a driver's dispatch offer) instead of
+        // only showing a tray notification — see PushRegistrar.onMessage.
+        // `channel` in data (not just android.notification.channel_id) lets
+        // the foreground handler (PushRegistrar.onMessage) show the exact
+        // same channel — otherwise a foregrounded merchant app would show
+        // new-order alerts on the default low-vibration channel while a
+        // backgrounded one correctly used 'wslha_orders'.
+        data: { url, tag, type, channel },
+        android: { priority: 'high', notification: { tag, channel_id: channel } },
       },
     }),
   });
-  if (!res.ok) console.error('[fcm] send failed', res.status, await res.text().catch(() => ''));
-  return res.ok;
+  if (res.ok) return { ok: true, dead: false };
+  const errText = await res.text().catch(() => '');
+  console.error('[fcm] send failed', res.status, errText);
+  // UNREGISTERED/NOT_FOUND = the token no longer exists (app uninstalled,
+  // reinstalled with a fresh token, etc.) — safe to delete permanently,
+  // unlike a network/quota error which is worth retrying next time.
+  const dead = res.status === 404 || errText.includes('UNREGISTERED') || errText.includes('NOT_FOUND');
+  return { ok: false, dead };
 }
 
 Deno.serve(async (req) => {
@@ -105,13 +122,15 @@ Deno.serve(async (req) => {
     return new Response('forbidden', { status: 403 });
   }
 
-  let payload: { target?: string; phone?: string; title?: string; body?: string; url?: string; tag?: string };
+  let payload: { target?: string; phone?: string; title?: string; body?: string; url?: string; tag?: string; type?: string; channel?: string };
   try { payload = await req.json(); } catch { return new Response('bad json', { status: 400 }); }
 
-  const title = payload.title || 'وصّلها';
-  const body  = payload.body  || '';
-  const url   = payload.url   || '/';
-  const tag   = payload.tag   || 'wslha';
+  const title   = payload.title   || 'وصّلها';
+  const body    = payload.body    || '';
+  const url     = payload.url     || '/';
+  const tag     = payload.tag     || 'wslha';
+  const type    = payload.type    || '';
+  const channel = payload.channel || 'wslha_orders';
 
   // target: 'drivers' → كل السائقين المشتركين • phone محدد → شخص واحد
   let query = admin.from('push_subscriptions').select('id, phone, subscription');
@@ -120,6 +139,22 @@ Deno.serve(async (req) => {
 
   const { data: subs, error } = await query;
   if (error) return new Response('db error: ' + error.message, { status: 500 });
+
+  // صندوق الإشعارات الدائم (security-116) — نسخة من كل إشعار بنبعته
+  // تتخزن في public.notifications عشان تظهر في "سجل الإشعارات" داخل
+  // التطبيق حتى لو العميل مقفل التطبيق وقت الإرسال أو مسح الـ push
+  // subscription بتاعته، وتفضل متزامنة بين أجهزته. مش معتمدة على نجاح
+  // إرسال الـ push نفسه — لو الـ push فشل (توكن قديم مثلاً) السجل يفضل
+  // موجود في الـ inbox.
+  const recipientPhones: string[] = payload.phone
+    ? [payload.phone]
+    : (await admin.from('accounts').select('phone').eq('role', payload.target || 'driver'))
+        .data?.map((r) => r.phone).filter(Boolean) ?? [];
+  if (recipientPhones.length) {
+    await admin.from('notifications').insert(
+      recipientPhones.map((phone) => ({ phone, title, body, url, type, tag })),
+    );
+  }
 
   const message = JSON.stringify({ title, body, url, tag });
   let sent = 0;
@@ -143,24 +178,17 @@ Deno.serve(async (req) => {
   // أرقام أصحاب الدور ده من accounts الأول.
   let fcmSent = 0;
   let fcmTokens: { id: string; token: string }[] = [];
-  if (payload.phone) {
-    const { data } = await admin.from('device_tokens').select('id, token').eq('phone', payload.phone);
+  if (recipientPhones.length) {
+    const { data } = await admin.from('device_tokens').select('id, token').in('phone', recipientPhones);
     fcmTokens = data || [];
-  } else {
-    const role = payload.target || 'driver';
-    const { data: roleAccounts } = await admin.from('accounts').select('phone').eq('role', role);
-    const phones = (roleAccounts || []).map((r) => r.phone).filter(Boolean);
-    if (phones.length) {
-      const { data } = await admin.from('device_tokens').select('id, token').in('phone', phones);
-      fcmTokens = data || [];
-    }
   }
+  const deadTokens: string[] = [];
   await Promise.allSettled(fcmTokens.map(async (d) => {
-    if (await sendFcm(d.token, title, body, url, tag)) fcmSent++;
-    // ملاحظة: مش بنمسح التوكن الفاشل هنا — فشل FCM ممكن يكون مؤقت
-    // (شبكة/انتهاء صلاحية access token)، مش بالضرورة توكن ميت زي
-    // إشعارات المتصفح؛ تنظيف التوكنات المنتهية محتاج كود خطأ FCM محدد.
+    const result = await sendFcm(d.token, title, body, url, tag, type, channel);
+    if (result.ok) fcmSent++;
+    else if (result.dead) deadTokens.push(d.id);
   }));
+  if (deadTokens.length) await admin.from('device_tokens').delete().in('id', deadTokens);
 
-  return Response.json({ sent, cleaned: dead.length, fcmSent });
+  return Response.json({ sent, cleaned: dead.length, fcmSent, fcmCleaned: deadTokens.length });
 });

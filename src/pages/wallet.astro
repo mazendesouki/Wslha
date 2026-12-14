@@ -48,6 +48,19 @@ import Layout from '../components/layout.astro';
     font-size: .78rem; color: #16a34a; font-weight: 700; margin-top: 14px;
   }
   .connected-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+  .spend-card {
+    background: #fff; margin: 0 14px 14px; border-radius: 16px;
+    padding: 18px 16px; box-shadow: 0 2px 12px rgba(0,0,0,.07);
+  }
+  .spend-card__header { font-size: .95rem; font-weight: 900; color: #111; margin-bottom: 12px; }
+  .period-row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .period-btn {
+    flex: 1; min-width: 60px; padding: 9px 6px;
+    border: 1.5px solid #e5e7eb; border-radius: 10px;
+    background: none; cursor: pointer; font-family: var(--font-body);
+    font-size: .825rem; font-weight: 700; color: #6b7280; text-align: center; transition: all .15s;
+  }
+  .period-btn.sel { border-color: #1a2340; background: #1a2340; color: #fff; }
   .tx-section { margin: 0 14px; }
   .tx-section__header {
     display: flex; align-items: center; justify-content: space-between;
@@ -177,6 +190,16 @@ import Layout from '../components/layout.astro';
           <div class="connected-dot"></div><span>متصل</span>
         </div>
       </div>
+      <div class="spend-card" id="spend-card">
+        <div class="spend-card__header">📊 إنفاقك حسب الفترة والخدمة</div>
+        <div class="period-row" id="spend-periods">
+          <button class="period-btn" data-period="day" type="button">اليوم</button>
+          <button class="period-btn" data-period="week" type="button">الأسبوع</button>
+          <button class="period-btn sel" data-period="month" type="button">الشهر</button>
+          <button class="period-btn" data-period="year" type="button">السنة</button>
+        </div>
+        <div id="spend-list"><div class="tx-empty">جاري التحميل...</div></div>
+      </div>
       <div class="tx-section">
         <div class="tx-section__header">
           <span>المعاملات</span>
@@ -229,6 +252,8 @@ import Layout from '../components/layout.astro';
       <input type="tel" id="withdraw-dest" class="s-input" placeholder="01xxxxxxxxxx" />
       <label class="s-label">ملاحظة (اختياري)</label>
       <input type="text" id="withdraw-note" class="s-input" placeholder="سبب السحب..." />
+      <label class="s-label">كلمة مرور حسابك (تأكيد)</label>
+      <input type="password" id="withdraw-password" class="s-input" placeholder="••••••••" />
       <button class="s-btn" id="withdraw-btn" type="button">طلب سحب</button>
     </div>
   </div>
@@ -248,6 +273,8 @@ import Layout from '../components/layout.astro';
       <input type="number" id="transfer-amount" class="s-input" placeholder="أدخل المبلغ" min="1" />
       <label class="s-label">ملاحظة (اختياري)</label>
       <input type="text" id="transfer-note" class="s-input" placeholder="سبب التحويل..." />
+      <label class="s-label">كلمة مرور حسابك (للتأكيد)</label>
+      <input type="password" id="transfer-password" class="s-input" placeholder="••••••••" />
       <button class="s-btn" id="transfer-btn" type="button">تحويل الآن</button>
     </div>
   </div>
@@ -257,14 +284,47 @@ import Layout from '../components/layout.astro';
   <div class="w-toast" id="w-toast"></div>
 </Layout>
 
-<script is:inline>
+<script>
+  import { getValidAccessToken } from '../utils/clientSession';
+  import { checkServiceActive } from '../utils/serviceControls';
   const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
   const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
   const SB_H = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' };
   var user = null;
   try { var raw = localStorage.getItem('wslha_user'); user = raw ? JSON.parse(raw) : null; } catch {}
   if (!user) { document.getElementById('auth-box').style.display = ''; }
-  else { document.getElementById('wallet-main').style.display = 'block'; loadWallet(); loadLog(); }
+  else { document.getElementById('wallet-main').style.display = 'block'; loadWallet(); loadLog(); loadSpending(); subscribeWalletUpdates(); }
+
+  // db/security-241 — add_wallet_balance broadcasts here on every wallet
+  // change (deposit approved, withdrawal processed, transfer, etc.), so
+  // this page refreshes itself instead of only updating on next reload —
+  // "harmonize the data... real-time". Can't use postgres_changes —
+  // wallet_transactions has no SELECT grant (security-124) — so this is a
+  // broadcast channel, filtered client-side by this customer's own phone.
+  function subscribeWalletUpdates() {
+    if (!user?.phone) return;
+    var variants = new Set([
+      user.phone,
+      user.phone.indexOf('+20') === 0 ? '0' + user.phone.slice(3) : user.phone,
+      user.phone.indexOf('0') === 0 ? '+2' + user.phone : user.phone,
+    ]);
+    function withSdk(cb) {
+      if (window.supabase) { cb(); return; }
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+      s.onload = cb;
+      document.head.appendChild(s);
+    }
+    withSdk(function() {
+      var sbRealtime = window.supabase.createClient(SB_URL, SB_KEY);
+      sbRealtime.channel('wallet-updates')
+        .on('broadcast', { event: 'update' }, function(msg) {
+          if (!variants.has(msg?.payload?.phone)) return;
+          loadWallet(); loadLog(); loadSpending();
+        })
+        .subscribe();
+    });
+  }
 
   function toast(msg, ok) {
     var t = document.getElementById('w-toast');
@@ -277,6 +337,17 @@ import Layout from '../components/layout.astro';
     document.getElementById(id).addEventListener('click', function(e) { if (e.target === this) closeSheet(id); });
   });
   document.getElementById('btn-deposit').addEventListener('click', function() { openSheet('sheet-deposit'); });
+  // db/security-127 — request_deposit (both the manual-transfer and the
+  // Paymob online path, which reuses it server-side) already rejects
+  // this when 'wallet_deposit' is off; disable the entry button too so
+  // the customer doesn't open the sheet just to hit that at the end.
+  checkServiceActive('wallet_deposit').then(function(active) {
+    if (active) return;
+    var btn = document.getElementById('btn-deposit');
+    btn.disabled = true;
+    btn.title = 'الخدمة غير متاحة حاليًا';
+    btn.style.opacity = '.5';
+  });
   document.getElementById('btn-withdraw-open').addEventListener('click', function() { openSheet('sheet-withdraw'); });
   document.getElementById('btn-transfer-open').addEventListener('click', function() { openSheet('sheet-transfer'); });
 
@@ -291,22 +362,70 @@ import Layout from '../components/layout.astro';
     document.querySelectorAll('.quick-btn').forEach(function(b) { b.classList.remove('sel'); });
   });
 
+  function renderBalance(bal) {
+    document.getElementById('balance-val').textContent = Number(bal).toLocaleString('ar-EG');
+    document.getElementById('withdraw-avail').textContent = Number(bal).toLocaleString('ar-EG');
+  }
+
   async function loadWallet() {
     if (!user) return;
+
+    // First choice: the new access-token-verified endpoint (security
+    // system, security-50) — the server reads the phone from the signed
+    // token itself, never from anything this page sends. Only reachable
+    // if this browser has an active session (logged in/registered since
+    // that system shipped); falls through to the old phone-trust RPC
+    // otherwise so nothing breaks for existing sessions.
     try {
-      var res = await fetch(SB_URL + '/rest/v1/wallets?phone=eq.' + encodeURIComponent(user.phone) + '&select=balance', { headers: SB_H });
-      var rows = await res.json();
-      var bal = (Array.isArray(rows) && rows[0]) ? (rows[0].balance || 0) : 0;
-      document.getElementById('balance-val').textContent = Number(bal).toLocaleString('ar-EG');
-      document.getElementById('withdraw-avail').textContent = Number(bal).toLocaleString('ar-EG');
+      const token = await getValidAccessToken();
+      if (token) {
+        const res = await fetch('/api/wallet/balance', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.ok) {
+          const { balance } = await res.json();
+          renderBalance(balance || 0);
+          return;
+        }
+      }
     } catch {}
+
+    try {
+      // get_my_wallet_balance (security-49) — direct SELECT on wallets is
+      // closed since it had no filter and dumped every user's balance.
+      var res = await fetch(SB_URL + '/rest/v1/rpc/get_my_wallet_balance', {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_phone: user.phone }),
+      });
+      var bal = res.ok ? (await res.json()) || 0 : 0;
+      renderBalance(bal);
+    } catch {}
+  }
+
+  async function fetchTransactions() {
+    // Same access-token-first, phone-trust-RPC-fallback shape as
+    // loadWallet() above — see that function's comment for why.
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const res = await fetch('/api/wallet/transactions', { headers: { Authorization: 'Bearer ' + token } });
+        if (res.ok) {
+          const { transactions } = await res.json();
+          if (Array.isArray(transactions)) return transactions;
+        }
+      }
+    } catch {}
+    // wallet_transactions SELECT is locked down (security-124) — only
+    // the phone's own rows, via get_my_wallet_transactions.
+    var res = await fetch(SB_URL + '/rest/v1/rpc/get_my_wallet_transactions', {
+      method: 'POST', headers: Object.assign({}, SB_H, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ p_phone: user.phone, p_limit: 50 }),
+    });
+    return await res.json();
   }
 
   async function loadLog() {
     if (!user) return;
     try {
-      var res = await fetch(SB_URL + '/rest/v1/wallet_transactions?phone=eq.' + encodeURIComponent(user.phone) + '&select=amount,type,note,created_at&order=created_at.desc&limit=50', { headers: SB_H });
-      var txs = await res.json();
+      var txs = await fetchTransactions();
       var el = document.getElementById('tx-list');
       if (!Array.isArray(txs) || !txs.length) { el.innerHTML = '<div class="tx-empty">لا توجد معاملات بعد</div>'; return; }
       var labels = { topup:'إيداع', deposit:'إيداع', earning:'أرباح', refund:'استرداد', transfer_in:'تحويل وارد', commission:'عمولة', payment:'مدفوعات', withdrawal:'سحب', transfer_out:'تحويل صادر', admin_credit:'شحن يدوي', admin_debit:'خصم يدوي' };
@@ -333,6 +452,35 @@ import Layout from '../components/layout.astro';
     } catch { document.getElementById('tx-list').innerHTML = '<div class="tx-empty">تعذّر تحميل المعاملات</div>'; }
   }
 
+  // ── Spending-by-category (db/security-237) — mirrors the Flutter
+  //    customer wallet screen's new stats section. Reads rides/orders
+  //    directly server-side, not wallet_transactions (see that migration's
+  //    header comment for why).
+  var CATEGORY_LABELS_C = { ride_local:'🚗 رحلات داخلية', ride_external:'🚕 رحلات خارجية', ride_airport:'✈️ رحلات مطار', order_store:'🏪 طلبات متاجر', order_delivery:'📦 توصيل عام', other:'📋 أخرى' };
+  var _spendPeriod = 'month';
+  document.querySelectorAll('#spend-periods .period-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#spend-periods .period-btn').forEach(function(b) { b.classList.remove('sel'); });
+      btn.classList.add('sel');
+      _spendPeriod = btn.dataset.period;
+      loadSpending();
+    });
+  });
+  async function loadSpending() {
+    if (!user) return;
+    var list = document.getElementById('spend-list');
+    list.innerHTML = '<div class="tx-empty">جاري التحميل...</div>';
+    try {
+      var rows = await callRpc('get_customer_spending_by_category', { p_customer_phone: user.phone, p_period: _spendPeriod });
+      if (!Array.isArray(rows) || !rows.length) { list.innerHTML = '<div class="tx-empty">لا يوجد إنفاق في هذه الفترة</div>'; return; }
+      list.innerHTML = rows.map(function(r) {
+        return '<div class="tx-item"><div class="tx-item__left"><div class="tx-item__type">' + (CATEGORY_LABELS_C[r.service_category] || r.service_category) + '</div><div class="tx-item__date">' + r.trips + ' رحلة/طلب</div></div><div class="tx-item__amount">' + Math.round(r.total_spent).toLocaleString('ar-EG') + ' ج.م</div></div>';
+      }).join('');
+    } catch (ex) {
+      list.innerHTML = '<div class="tx-empty">تعذّر تحميل بيانات الإنفاق</div>';
+    }
+  }
+
   // Map RPC error codes → friendly Arabic messages
   function rpcError(txt) {
     if (/insufficient_funds/.test(txt))     return 'رصيدك غير كافٍ';
@@ -340,6 +488,7 @@ import Layout from '../components/layout.astro';
     if (/destination_required/.test(txt))   return 'أدخل رقم التحويل';
     if (/recipient_not_found/.test(txt))    return 'لم يُعثر على هذا المستخدم';
     if (/same_account/.test(txt))           return 'لا يمكن التحويل لنفس الحساب';
+    if (/invalid_credentials/.test(txt))    return 'كلمة المرور غير صحيحة';
     return 'حدث خطأ، حاول مرة أخرى';
   }
   async function callRpc(name, payload) {
@@ -399,6 +548,16 @@ import Layout from '../components/layout.astro';
   // Polls the wallet_requests row while the Paymob sheet is open so we can
   // close it and refresh the balance the moment paymob-webhook marks it
   // done/rejected — the client never decides this itself.
+  //
+  // db/security-265: wallet_requests has RLS enabled with no SELECT policy
+  // for anon/authenticated, so the raw REST read this used to do
+  // (`/rest/v1/wallet_requests?id=eq....&select=status`) was silently
+  // returning zero rows the whole time — not an error, so the try/catch
+  // below never caught it either. The deposit still completed (the
+  // webhook credits via the service role, which bypasses RLS); this sheet
+  // just never found out and sat there until the 100-try cap gave up with
+  // no toast. get_my_wallet_request_status is the same phone-scoped
+  // security-definer pattern as every other read on this page.
   function pollPaymobRequest(requestId) {
     var tries = 0;
     var timer = setInterval(async function() {
@@ -407,9 +566,7 @@ import Layout from '../components/layout.astro';
         clearInterval(timer); return;
       }
       try {
-        var res = await fetch(SB_URL + '/rest/v1/wallet_requests?id=eq.' + encodeURIComponent(requestId) + '&select=status', { headers: SB_H });
-        var rows = await res.json();
-        var status = rows && rows[0] && rows[0].status;
+        var status = await callRpc('get_my_wallet_request_status', { p_phone: user.phone, p_request_id: requestId });
         if (status === 'done' || status === 'rejected') {
           clearInterval(timer);
           closeSheet('sheet-paymob');
@@ -428,14 +585,17 @@ import Layout from '../components/layout.astro';
     var amt = parseFloat(document.getElementById('withdraw-amount').value);
     var dest = document.getElementById('withdraw-dest').value.trim();
     var note = document.getElementById('withdraw-note').value.trim();
+    var password = document.getElementById('withdraw-password').value;
     if (!amt || amt < 10) { toast('أدخل مبلغاً لا يقل عن 10 جنيه', false); return; }
     if (!dest) { toast('أدخل رقم فودافون كاش أو إنستاباي', false); return; }
+    if (!password) { toast('أدخل كلمة مرور حسابك لتأكيد السحب', false); return; }
     var btn = this; btn.disabled = true; btn.textContent = 'جاري المعالجة...';
     try {
-      await callRpc('request_withdrawal', { p_phone:user.phone, p_amount:amt, p_dest:dest, p_note:note || null });
+      await callRpc('request_withdrawal', { p_phone:user.phone, p_amount:amt, p_dest:dest, p_password:password, p_note:note || null });
       document.getElementById('withdraw-amount').value = '';
       document.getElementById('withdraw-dest').value = '';
       document.getElementById('withdraw-note').value = '';
+      document.getElementById('withdraw-password').value = '';
       closeSheet('sheet-withdraw');
       toast('✅ تم طلب سحب ' + amt + ' ج.م — قيد المراجعة');
       loadWallet(); loadLog();
@@ -470,9 +630,11 @@ import Layout from '../components/layout.astro';
     var toPhone = document.getElementById('transfer-phone').value.trim();
     var amt = parseFloat(document.getElementById('transfer-amount').value);
     var note = document.getElementById('transfer-note').value.trim();
+    var password = document.getElementById('transfer-password').value;
     if (!toPhone) { toast('أدخل رقم المستلم', false); return; }
     if (toPhone === user.phone) { toast('لا يمكن التحويل لنفس الحساب', false); return; }
     if (!amt || amt < 1) { toast('أدخل مبلغاً صحيحاً', false); return; }
+    if (!password) { toast('أدخل كلمة مرور حسابك لتأكيد التحويل', false); return; }
 
     // Resolve the recipient to their canonical stored phone via the narrow lookup RPC.
     var rRes = await fetch(SB_URL+'/rest/v1/rpc/lookup_account', {
@@ -485,10 +647,11 @@ import Layout from '../components/layout.astro';
 
     var btn = this; btn.disabled = true; btn.textContent = 'جاري التحويل...';
     try {
-      await callRpc('wallet_transfer', { p_from:user.phone, p_to:recipientPhone, p_amount:amt, p_note:note || null });
+      await callRpc('wallet_transfer', { p_from:user.phone, p_from_password:password, p_to:recipientPhone, p_amount:amt, p_note:note || null });
       document.getElementById('transfer-phone').value = '';
       document.getElementById('transfer-amount').value = '';
       document.getElementById('transfer-note').value = '';
+      document.getElementById('transfer-password').value = '';
       document.getElementById('transfer-recipient').classList.remove('visible');
       closeSheet('sheet-transfer');
       toast('✅ تم تحويل ' + amt + ' ج.م بنجاح!');

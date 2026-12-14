@@ -15,14 +15,33 @@
          flutter_local_notifications requestNotificationsPermission() call
          in core/notifications.dart prompts the user for it at runtime. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Auto-granted, no runtime prompt — lets the notification channel's
+         vibrationPattern actually run (merchant new-order alert needs to be
+         felt, not just heard, over kitchen/counter noise). -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- Driver flavor: capturing the personal photo on the native
          registration screen (features/auth/driver_register_screen.dart)
          via image_picker's camera source. -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Lets this app's own "تحديث الآن" flow (core/app_updater.dart)
+         hand a freshly-downloaded APK straight to Android's package
+         installer, instead of only being able to open it via a browser
+         download. Android still shows its own install-confirmation
+         prompt every time regardless of this permission — no app can
+         silently self-update, this only unlocks requesting that prompt
+         from inside the app rather than from a Downloads-folder tap. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="${appName}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- google_maps_flutter (live tracking map) — same Android-app-
+             restricted key already used for Static Maps/Places (see
+             core/maps_launcher.dart); needs "Maps SDK for Android" enabled
+             on it in Google Cloud Console. -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="AIzaSyCSJQuStVvhhNhbAZF1tuwO_IacicXqyhM"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"

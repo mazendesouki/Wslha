@@ -37,24 +37,6 @@ export function validateFullName(input: string): { valid: boolean; message: stri
   return { valid: true, message: '' };
 }
 
-// ── Username ─────────────────────────────────────────────────
-export function validateUsername(input: string): { valid: boolean; message: string } {
-  const u = (input || '').trim();
-  if (u.length < 3 || u.length > 20)
-    return { valid: false, message: 'اسم المستخدم من 3 إلى 20 حرفاً.' };
-  if (!/^[a-zA-Z0-9_.]+$/.test(u))
-    return { valid: false, message: 'اسم المستخدم: أحرف إنجليزية وأرقام و _ . فقط.' };
-  return { valid: true, message: '' };
-}
-
-// ── Email (optional field, validated only when present) ──────
-export function validateEmail(input: string): { valid: boolean; message: string } {
-  const e = (input || '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
-    return { valid: false, message: 'يرجى إدخال بريد إلكتروني صحيح.' };
-  return { valid: true, message: '' };
-}
-
 // ── National ID (Egyptian, 14 digits) ───────────────────────
 // First digit = century (2=1900s, 3=2000s+), followed by a real
 // YYMMDD birth date — rejects random 14-digit strings, not just
@@ -77,13 +59,6 @@ export function isFutureDate(v: string): boolean {
   if (isNaN(d.getTime())) return false;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   return d >= today;
-}
-
-// ── Phone ────────────────────────────────────────────────────
-// Canonical = local 01XXXXXXXXX. Returns '' when invalid.
-export function canonicalPhone(input: string): string {
-  const v = normalizeEgyptianPhone(input);
-  return isEgyptianMobile(v) ? v : '';
 }
 
 // Supabase `or=` filter matching BOTH the local (01…) and legacy

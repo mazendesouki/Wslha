@@ -27,6 +27,3 @@ export function validatePassword(pw: string): PasswordResult {
     return { valid: false, message: 'يجب أن تحتوي كلمة المرور على رقم واحد على الأقل.' };
   return { valid: true };
 }
-
-export const PASSWORD_HINT =
-  'كلمة المرور: 8 أحرف على الأقل، تحتوي على حرف كبير وحرف صغير ورقم، بدون مسافات أو رموز.';

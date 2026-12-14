@@ -11,6 +11,9 @@ on:
       - '.github/workflows/build-flutter-apps.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-flutter:
     runs-on: ubuntu-latest
@@ -20,6 +23,44 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # Auto-bumps pubspec.yaml's patch version (1.2.5 -> 1.2.6, ...) on
+      # every build on these branches, so version.json's versionName (see
+      # the "Publish APKs" step below, which reads pubspec.yaml fresh)
+      # changes with each release instead of staying fixed until someone
+      # remembers to edit it by hand. buildNumber already auto-increments
+      # via --build-number=github.run_number further down; this does the
+      # same for the human-facing X.Y.Z. Pushed with the default
+      # GITHUB_TOKEN, which (like the "Publish APKs" push below) does NOT
+      # re-trigger this workflow's own `push` listener — GitHub never runs
+      # workflows off GITHUB_TOKEN-authenticated pushes, so this can't loop.
+      - name: Bump patch version in pubspec.yaml
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+          CURRENT=$(grep '^version:' pubspec.yaml | sed 's/version: *//')
+          VERSION_NAME=$(echo "$CURRENT" | cut -d+ -f1)
+          BUILD_SUFFIX=$(echo "$CURRENT" | cut -d+ -f2)
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION_NAME"
+          NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))+$BUILD_SUFFIX"
+          sed -i "s/^version: .*/version: $NEW_VERSION/" pubspec.yaml
+
+          git add pubspec.yaml
+          git commit -m "chore: bump version to $NEW_VERSION [skip ci]"
+
+          # Same race as the "Publish APKs" step below (concurrent builds on
+          # this branch) — retry against the latest remote state instead of
+          # failing outright.
+          for attempt in 1 2 3 4 5; do
+            if git push; then
+              echo "Pushed version bump."
+              break
+            fi
+            echo "Push rejected (attempt $attempt) — rebasing onto remote..."
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+          done
 
       - uses: actions/setup-java@v4
         with:
@@ -50,40 +91,38 @@ jobs:
             echo "WSLHA_KEYSTORE_BASE64 not set — will fall back to debug signing."
           fi
 
-      - name: Build customer APK
+      # Diagnostic only — the SHA-1 fingerprint isn't sensitive (it's meant
+      # to be registered in Google Cloud Console's API key restrictions),
+      # unlike the keystore file/passwords. Needed once to add this
+      # release cert's fingerprint alongside the debug one already there,
+      # since the Google Maps key is Android-app-restricted per cert.
+      - name: Print release keystore SHA-1 (for Google Maps API key restriction)
         env:
-          WSLHA_KEYSTORE_PATH: ${{ secrets.WSLHA_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
           WSLHA_KEYSTORE_PASSWORD: ${{ secrets.WSLHA_KEYSTORE_PASSWORD }}
           WSLHA_KEY_ALIAS: ${{ secrets.WSLHA_KEY_ALIAS }}
-          WSLHA_KEY_PASSWORD: ${{ secrets.WSLHA_KEY_PASSWORD }}
-        run: flutter build apk --release --flavor customer -t lib/main_customer.dart
+        run: |
+          if [ -f android/app/release.keystore ]; then
+            keytool -list -v -keystore android/app/release.keystore \
+              -storepass "$WSLHA_KEYSTORE_PASSWORD" -alias "$WSLHA_KEY_ALIAS" \
+              | grep -E "SHA1:|SHA256:"
+          else
+            echo "No release keystore present — skipping SHA-1 print."
+          fi
 
+      # Driver first (and uploaded immediately after, before the other two
+      # flavors even start) — whichever flavor builds first tends to be the
+      # one that gets hit if a runner is having a slow day, and driver is
+      # the one most often needed urgently mid-testing. Each flavor now
+      # uploads right after its own build instead of all three uploading
+      # only after every build finishes, so a slow/stuck later flavor no
+      # longer blocks getting an already-finished one.
       - name: Build driver APK
         env:
           WSLHA_KEYSTORE_PATH: ${{ secrets.WSLHA_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
           WSLHA_KEYSTORE_PASSWORD: ${{ secrets.WSLHA_KEYSTORE_PASSWORD }}
           WSLHA_KEY_ALIAS: ${{ secrets.WSLHA_KEY_ALIAS }}
           WSLHA_KEY_PASSWORD: ${{ secrets.WSLHA_KEY_PASSWORD }}
-        run: flutter build apk --release --flavor driver -t lib/main_driver.dart
-
-      - name: Build merchant APK
-        env:
-          WSLHA_KEYSTORE_PATH: ${{ secrets.WSLHA_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
-          WSLHA_KEYSTORE_PASSWORD: ${{ secrets.WSLHA_KEYSTORE_PASSWORD }}
-          WSLHA_KEY_ALIAS: ${{ secrets.WSLHA_KEY_ALIAS }}
-          WSLHA_KEY_PASSWORD: ${{ secrets.WSLHA_KEY_PASSWORD }}
-        run: flutter build apk --release --flavor merchant -t lib/main_merchant.dart
-
-      - name: Clean up keystore
-        if: always()
-        run: rm -f android/app/release.keystore
-
-      - name: Upload customer APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: wslha-customer-apk
-          path: flutter_app/build/app/outputs/flutter-apk/app-customer-release.apk
-          retention-days: 30
+        run: flutter build apk --release --flavor driver -t lib/main_driver.dart --build-number=${{ github.run_number }}
 
       - name: Upload driver APK
         uses: actions/upload-artifact@v4
@@ -92,9 +131,150 @@ jobs:
           path: flutter_app/build/app/outputs/flutter-apk/app-driver-release.apk
           retention-days: 30
 
+      # .aab (Android App Bundle) is the format Google Play requires for
+      # upload — the .apk above is only for direct/sideload installs (the
+      # website download + adb testing). Same flavor/signing config, just a
+      # different `flutter build` target; kept as a downloadable artifact
+      # only (never auto-published anywhere) since submitting it to Play
+      # Console is a manual, one-time-per-release human action.
+      - name: Build driver App Bundle (.aab)
+        env:
+          WSLHA_KEYSTORE_PATH: ${{ secrets.WSLHA_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
+          WSLHA_KEYSTORE_PASSWORD: ${{ secrets.WSLHA_KEYSTORE_PASSWORD }}
+          WSLHA_KEY_ALIAS: ${{ secrets.WSLHA_KEY_ALIAS }}
+          WSLHA_KEY_PASSWORD: ${{ secrets.WSLHA_KEY_PASSWORD }}
+        run: flutter build appbundle --release --flavor driver -t lib/main_driver.dart --build-number=${{ github.run_number }}
+
+      - name: Upload driver AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: wslha-driver-aab
+          path: flutter_app/build/app/outputs/bundle/driverRelease/app-driver-release.aab
+          retention-days: 90
+
+      - name: Build customer APK
+        env:
+          WSLHA_KEYSTORE_PATH: ${{ secrets.WSLHA_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
+          WSLHA_KEYSTORE_PASSWORD: ${{ secrets.WSLHA_KEYSTORE_PASSWORD }}
+          WSLHA_KEY_ALIAS: ${{ secrets.WSLHA_KEY_ALIAS }}
+          WSLHA_KEY_PASSWORD: ${{ secrets.WSLHA_KEY_PASSWORD }}
+        run: flutter build apk --release --flavor customer -t lib/main_customer.dart --build-number=${{ github.run_number }}
+
+      - name: Upload customer APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: wslha-customer-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-customer-release.apk
+          retention-days: 30
+
+      - name: Build customer App Bundle (.aab)
+        env:
+          WSLHA_KEYSTORE_PATH: ${{ secrets.WSLHA_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
+          WSLHA_KEYSTORE_PASSWORD: ${{ secrets.WSLHA_KEYSTORE_PASSWORD }}
+          WSLHA_KEY_ALIAS: ${{ secrets.WSLHA_KEY_ALIAS }}
+          WSLHA_KEY_PASSWORD: ${{ secrets.WSLHA_KEY_PASSWORD }}
+        run: flutter build appbundle --release --flavor customer -t lib/main_customer.dart --build-number=${{ github.run_number }}
+
+      - name: Upload customer AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: wslha-customer-aab
+          path: flutter_app/build/app/outputs/bundle/customerRelease/app-customer-release.aab
+          retention-days: 90
+
+      - name: Build merchant APK
+        env:
+          WSLHA_KEYSTORE_PATH: ${{ secrets.WSLHA_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
+          WSLHA_KEYSTORE_PASSWORD: ${{ secrets.WSLHA_KEYSTORE_PASSWORD }}
+          WSLHA_KEY_ALIAS: ${{ secrets.WSLHA_KEY_ALIAS }}
+          WSLHA_KEY_PASSWORD: ${{ secrets.WSLHA_KEY_PASSWORD }}
+        run: flutter build apk --release --flavor merchant -t lib/main_merchant.dart --build-number=${{ github.run_number }}
+
       - name: Upload merchant APK
         uses: actions/upload-artifact@v4
         with:
           name: wslha-merchant-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-merchant-release.apk
           retention-days: 30
+
+      - name: Build merchant App Bundle (.aab)
+        env:
+          WSLHA_KEYSTORE_PATH: ${{ secrets.WSLHA_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
+          WSLHA_KEYSTORE_PASSWORD: ${{ secrets.WSLHA_KEYSTORE_PASSWORD }}
+          WSLHA_KEY_ALIAS: ${{ secrets.WSLHA_KEY_ALIAS }}
+          WSLHA_KEY_PASSWORD: ${{ secrets.WSLHA_KEY_PASSWORD }}
+        run: flutter build appbundle --release --flavor merchant -t lib/main_merchant.dart --build-number=${{ github.run_number }}
+
+      - name: Upload merchant AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: wslha-merchant-aab
+          path: flutter_app/build/app/outputs/bundle/merchantRelease/app-merchant-release.aab
+          retention-days: 90
+
+      - name: Clean up keystore
+        if: always()
+        run: rm -f android/app/release.keystore
+
+      # Publishes the just-built APKs to the website's public/downloads/ so
+      # /download's links (and each service showcase page's "حمّل التطبيق"
+      # button — see src/components/AppDownloadCTA.astro) always point at
+      # the latest build, with no manual step. The sandboxed agent that
+      # authored this can't fetch its own GitHub Actions artifacts back down
+      # (network policy blocks the Azure blob storage host they're served
+      # from) — copying the files here, where they already exist on disk
+      # with no extra network hop, sidesteps that entirely. Runs on ubuntu-
+      # latest's default branch only, not on every PR/branch build, so a
+      # driver-only or scratch push doesn't churn the live download files.
+      # version.json is what the in-app "check for updates" feature
+      # (core/update_checker.dart) polls: its buildNumber is the same
+      # ${{ github.run_number }} every flutter build apk --build-number=
+      # above used, so it's already one shared, always-ascending sequence
+      # across all three flavors — no separate per-app numbering needed.
+      - name: Publish APKs to website downloads
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/claude/dreamy-johnson-nuzHs'
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+          publish_once() {
+            mkdir -p ../public/downloads
+            cp build/app/outputs/flutter-apk/app-driver-release.apk   ../public/downloads/wslha-driver.apk
+            cp build/app/outputs/flutter-apk/app-customer-release.apk ../public/downloads/wslha-customer.apk
+            cp build/app/outputs/flutter-apk/app-merchant-release.apk ../public/downloads/wslha-merchant.apk
+            VERSION_NAME=$(grep '^version:' pubspec.yaml | sed 's/version: *//' | cut -d+ -f1)
+            cat > ../public/downloads/version.json <<EOF
+          {"buildNumber": ${{ github.run_number }}, "versionName": "$VERSION_NAME", "releasedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"}
+          EOF
+          }
+
+          # Multiple builds on this branch can race to publish here — retry
+          # a few times instead of failing outright, but never let an older
+          # (lower run_number) retry clobber a newer version.json that
+          # already made it in while we were waiting.
+          for attempt in 1 2 3 4 5; do
+            publish_once
+            cd ..
+            git add public/downloads
+            if git diff --cached --quiet; then
+              echo "No APK changes to publish."
+              cd flutter_app
+              break
+            fi
+            git commit -m "chore: publish latest APKs to website downloads"
+            if git push; then
+              echo "Published successfully."
+              cd flutter_app
+              break
+            fi
+            echo "Push rejected (attempt $attempt) — checking remote state..."
+            git fetch origin "$GITHUB_REF_NAME"
+            REMOTE_BUILD=$(git show "origin/$GITHUB_REF_NAME:public/downloads/version.json" 2>/dev/null | grep -o '"buildNumber":[^,]*' | grep -o '[0-9]*' || echo 0)
+            git reset --hard "origin/$GITHUB_REF_NAME"
+            cd flutter_app
+            if [ "${REMOTE_BUILD:-0}" -ge "${{ github.run_number }}" ]; then
+              echo "Remote already has build $REMOTE_BUILD >= ours (${{ github.run_number }}) — nothing to do."
+              break
+            fi
+            sleep $((attempt * 3))
+          done

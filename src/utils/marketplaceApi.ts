@@ -1,5 +1,7 @@
 // سوق المستعمل — Supabase-backed marketplace API
 
+export { checkServiceActive } from './serviceControls';
+
 const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
 const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
 const SB_H   = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' };
@@ -110,7 +112,12 @@ export async function createItem(payload: {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      const m = text.match(/insufficient_wallet_balance:needs=([\d.]+):has=([\d.]+)/);
+      // has= can be negative (a seller who owes the platform from elsewhere,
+      // e.g. unpaid commissions) — [\d.]+ alone can't match the minus sign,
+      // which silently dropped this into the generic "حدث خطأ" fallback
+      // below instead of the real "insufficient balance" message (reported
+      // live: a seller with balance -93.50 got the generic error).
+      const m = text.match(/insufficient_wallet_balance:needs=(-?[\d.]+):has=(-?[\d.]+)/);
       if (m) return { reason: 'insufficient_balance', needs: Number(m[1]), has: Number(m[2]) };
       return null;
     }
@@ -133,15 +140,6 @@ export async function reportItem(itemId: string, reporterPhone: string, reason: 
     body: JSON.stringify({ p_item_id: itemId, p_reporter_phone: reporterPhone || null, p_reason: reason }),
   });
   return res.ok;
-}
-
-export async function updateOwnItemStatus(phone: string, itemId: string, status: 'sold' | 'removed'): Promise<boolean> {
-  const res = await fetch(`${SB_URL}/rest/v1/rpc/update_own_marketplace_item`, {
-    method: 'POST', headers: SB_H,
-    body: JSON.stringify({ p_phone: phone, p_item_id: itemId, p_status: status }),
-  });
-  if (!res.ok) return false;
-  return (await res.json()) === true;
 }
 
 export async function requestDelivery(itemId: string, buyer: { phone: string; name: string; address: string }): Promise<boolean> {

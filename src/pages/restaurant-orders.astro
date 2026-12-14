@@ -643,6 +643,7 @@
 <div id="toast"></div>
 
 <script>
+import { getValidAccessToken } from '../utils/clientSession';
 (function() {
   'use strict';
 
@@ -663,8 +664,6 @@
   let currentStore    = null;
   let currentUser     = null;
   let knownPendingIds = new Set();
-  let ordersChannel   = null;
-  let _sb             = null;
   let pollTimer       = null;
   let audioCtx        = null;
   let soundEnabled    = true;
@@ -690,6 +689,35 @@
     return res.json();
   }
 
+  async function sbPost(path, body) {
+    const res = await fetch(SB_URL + '/rest/v1/' + path, {
+      method: 'POST',
+      headers: { ...SB_H, 'Prefer': 'return=representation' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  }
+
+  // Token-verified proxy first (phone comes from the signed token, not
+  // currentStore.owner_phone, which a tampered client could have altered),
+  // raw RPC fallback for a session without a token yet — same pattern used
+  // in merchant-dashboard.astro.
+  async function merchantOrderAction(apiPath, apiBody, rpcPath, rpcBody) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch(apiPath, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(apiBody),
+        });
+        if (r.ok) return await r.json();
+      }
+    } catch {}
+    return sbPost(rpcPath, rpcBody);
+  }
+
   /* ══════════════════════════════════════════════
      AUTH CHECK
   ══════════════════════════════════════════════ */
@@ -702,75 +730,28 @@
   }
 
   /* ══════════════════════════════════════════════
-     LOAD SUPABASE SDK
-  ══════════════════════════════════════════════ */
-  function loadSupabaseSDK() {
-    return new Promise((resolve, reject) => {
-      if (window.supabase) { resolve(window.supabase); return; }
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
-      s.onload = () => resolve(window.supabase);
-      s.onerror = reject;
-      document.head.appendChild(s);
-    });
-  }
-
-  /* ══════════════════════════════════════════════
      REALTIME SUBSCRIBE
   ══════════════════════════════════════════════ */
+  // db/security-244 — orders lost its open SELECT grant (RLS now only
+  // allows anon/authenticated to see the unassigned driver-dispatch pool,
+  // status='preparing'/driver_phone IS NULL — never this store's own
+  // orders). Realtime's postgres_changes only delivers a row event to a
+  // subscriber who could actually SELECT that row under RLS, so this
+  // channel would now silently never fire for this store's orders at all
+  // — not an error, just nothing, and the CHANNEL_ERROR/TIMED_OUT fallback
+  // below would never trigger since the subscribe itself still succeeds.
+  // A per-store RLS policy isn't safely possible here (no verified
+  // per-request identity — see docs/auth-migration-plan.md), so this
+  // always polls instead now; loadOrders(true) already does its own new-
+  // pending-order chime/notification detection (see below), so nothing
+  // that handleRealtimeEvent did is lost.
   async function subscribeOrders() {
-    try {
-      const sdk = await loadSupabaseSDK();
-      _sb = sdk.createClient(SB_URL, SB_KEY);
-
-      ordersChannel = _sb
-        .channel('orders-changes')
-        .on('postgres_changes', {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'orders',
-          filter: 'store_id=eq.' + currentStore.id
-        }, (payload) => {
-          handleRealtimeEvent('INSERT', payload.new);
-        })
-        .on('postgres_changes', {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'orders',
-          filter: 'store_id=eq.' + currentStore.id
-        }, (payload) => {
-          handleRealtimeEvent('UPDATE', payload.new);
-        })
-        .subscribe((status) => {
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-            console.warn('[Wslha] Realtime error, falling back to polling');
-            startPolling();
-          }
-        });
-    } catch (err) {
-      console.warn('[Wslha] Could not load Supabase SDK, using polling', err);
-      startPolling();
-    }
-  }
-
-  function handleRealtimeEvent(event, order) {
-    if (event === 'INSERT' && order.status === 'pending') {
-      if (!knownPendingIds.has(order.id)) {
-        knownPendingIds.add(order.id);
-        playChime();
-        showBrowserNotification(
-          'طلب جديد! 🛎️',
-          'من ' + (order.customer_name || 'عميل') + ' — ' + formatCurrency(order.total)
-        );
-        showToast('🛎️ طلب جديد وصل من ' + (order.customer_name || 'عميل'), 'info');
-      }
-    }
-    loadOrders(false);
+    startPolling();
   }
 
   function startPolling() {
     if (pollTimer) return;
-    pollTimer = setInterval(() => loadOrders(false), 5000);
+    pollTimer = setInterval(() => loadOrders(true), 5000);
   }
 
   /* ══════════════════════════════════════════════
@@ -846,12 +827,12 @@
       todayStart.setHours(0,0,0,0);
       const isoStart = todayStart.toISOString();
 
-      const orders = await sbGet(
-        'orders?store_id=eq.' + currentStore.id +
-        '&created_at=gte.' + isoStart +
-        '&order=created_at.desc&limit=200'
-      );
-      allOrders = orders || [];
+      // db/security-244 — orders lost its open SELECT grant; get_my_store_orders
+      // does the same store-ownership check server-side, date filter applied client-side.
+      const orders = await sbPost('rpc/get_my_store_orders', {
+        p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_limit: 200,
+      });
+      allOrders = (orders || []).filter(o => o.created_at >= isoStart);
 
       const pending    = allOrders.filter(o => o.status === 'pending');
       const active     = allOrders.filter(o => o.status === 'preparing' || o.status === 'on_the_way');
@@ -1032,15 +1013,21 @@
   /* ══════════════════════════════════════════════
      ACTIONS
   ══════════════════════════════════════════════ */
+  // security-171 (orders): orders فقدت UPDATE المباشر (كانت مفتوحة
+  // بالكامل لأي حد) — الثلاث دوال دول بقوا يعدّوا من
+  // merchant_accept_order/merchant_reject_order/merchant_mark_order_ready
+  // الموجودين بالفعل (كانوا مستخدمين في merchant-dashboard.astro بس)،
+  // بيتحققوا إن currentStore.owner_phone فعلاً صاحب الطلب ده قبل أي
+  // تعديل، وبيعملوا raise exception لو لأ — sbPost هنا أصلاً بيرمي
+  // الخطأ ده زي ما هو، فمفيش تغيير مطلوب في منطق catch().
   window.acceptOrder = async function(id) {
     const btn = document.querySelector('.order-card[data-id="' + id + '"] .btn-accept');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ القبول…'; }
     try {
-      await sbPatch('orders?id=eq.' + id, {
-        status: 'preparing',
-        accepted_at: new Date().toISOString(),
-        store_name: currentStore.name
-      });
+      await merchantOrderAction(
+        '/api/orders/merchant-accept', { order_id: id },
+        'rpc/merchant_accept_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+      );
       showToast('✅ تم قبول الطلب بنجاح', 'success');
       await loadOrders(false);
     } catch (err) {
@@ -1054,10 +1041,10 @@
     const btn = document.querySelector('.order-card[data-id="' + id + '"] .btn-reject');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ الرفض…'; }
     try {
-      await sbPatch('orders?id=eq.' + id, {
-        status: 'rejected',
-        rejected_at: new Date().toISOString()
-      });
+      await merchantOrderAction(
+        '/api/orders/merchant-reject', { order_id: id },
+        'rpc/merchant_reject_order', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+      );
       showToast('🚫 تم رفض الطلب', 'info');
       await loadOrders(false);
     } catch (err) {
@@ -1070,7 +1057,10 @@
     const btn = document.querySelector('.order-card[data-id="' + id + '"] .btn-ready');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ التأكيد…'; }
     try {
-      await sbPatch('orders?id=eq.' + id, { ready_at: new Date().toISOString() });
+      await merchantOrderAction(
+        '/api/orders/merchant-ready', { order_id: id },
+        'rpc/merchant_mark_order_ready', { p_order_id: id, p_merchant_phone: currentStore.owner_phone },
+      );
       showToast('📦 تم تأكيد جاهزية الطلب', 'success');
       await loadOrders(false);
     } catch (err) {
@@ -1086,7 +1076,11 @@
     if (!currentStore) return;
     const newVal = !currentStore.is_open;
     try {
-      await sbPatch('stores?id=eq.' + currentStore.id, { is_open: newVal });
+      // security-171: stores فقدت UPDATE المباشر (كانت مفتوحة بالكامل لأي
+      // حد) — بقى التعديل لازم يعدي من merchant_set_store_open اللي
+      // بتتحقق إن owner_phone فعلاً بتاع صاحب الطلب.
+      const ok = await sbPost('rpc/merchant_set_store_open', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_open: newVal });
+      if (!ok) throw new Error('ownership check failed');
       currentStore.is_open = newVal;
       updateOpenBtn();
       showToast(newVal ? '🟢 المطعم مفتوح الآن' : '🔴 المطعم مغلق الآن', 'info');
@@ -1189,10 +1183,10 @@
     // whose business contact number differs from their account phone.
     // owner_phone is always the actual logged-in account's number.
     try {
-      const local = currentUser.phone.startsWith('+20') ? '0' + currentUser.phone.slice(3) : currentUser.phone;
-      const intl  = currentUser.phone.startsWith('01')  ? '+2' + currentUser.phone : currentUser.phone;
-      const orFilter = 'or=(owner_phone.eq.' + encodeURIComponent(intl) + ',owner_phone.eq.' + encodeURIComponent(local) + ')';
-      const stores = await sbGet('stores?' + orFilter + '&limit=1');
+      // db/security-243 — owner_phone filter no longer works directly
+      // (column-level lockdown on stores); get_my_store() does the same
+      // phone-variant ownership match server-side instead.
+      const stores = await sbPost('rpc/get_my_store', { p_merchant_phone: currentUser.phone });
       if (!stores || !stores.length) {
         document.getElementById('loader').style.display = 'none';
         const aw = document.getElementById('auth-wall');
