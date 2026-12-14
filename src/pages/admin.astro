@@ -37,7 +37,6 @@
     .num{font-family:var(--font-num);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 
     /* ── Layout ───────────────────────────────────────────── */
-    .admin-wrap{display:flex;min-height:100vh}
 
     /* Sidebar */
     .sidebar{width:258px;background:linear-gradient(185deg,var(--sb),var(--sb2));flex-shrink:0;display:flex;flex-direction:column;position:fixed;top:0;right:0;bottom:0;z-index:100;transition:transform .3s}
@@ -2547,63 +2546,8 @@ async function sbGet(path) {
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
-// Exact row count via PostgREST's Prefer: count=exact + a 1-row fetch —
-// for an "إجمالي..." KPI tile, never take `.length` off an sbGet() result
-// that has its own `&limit=N`: that silently reports N (the cap) instead
-// of the real total for anyone past it (e.g. a customer detail's "إجمالي
-// الرحلات" showed a frozen 200 for a customer with 236 real rides). Use
-// this instead wherever the UI claims to show a true total.
-async function sbCount(path) {
-  const pass = await getAdminPass();
-  if (!pass) return null;
-  const ctrl = new AbortController();
-  const tid  = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    const sep = path.includes('?') ? '&' : '?';
-    const r = await fetch(`${SB_URL}/rest/v1/${path}${sep}limit=1`, {
-      headers: { ...SB_H, Prefer: 'count=exact' }, signal: ctrl.signal,
-    });
-    clearTimeout(tid);
-    if (!r.ok) return null;
-    const range = r.headers.get('content-range'); // "0-0/1234"
-    return range ? (parseInt(range.split('/')[1], 10) || 0) : null;
-  } catch { return null; }
-}
-// Offset pagination on top of PostgREST's own Range/count support — no new
-// RPC needed since these tables are already read via direct sbGet() (see
-// the comment above sbGet about why, and security-171+ for the larger,
-// separate lockdown). Previously `limit=500` silently dropped anything
-// past the newest 500 rows with no way to reach it; this fetches one page
-// at a time and reports the real total so the UI can show "page X of Y".
-//
-// db/security-244 — orders/rides lost their open SELECT grant, so this no
-// longer applies to them (loadOrders/loadRides below use sbRpcPaged
-// instead); still used for other still-open tables.
-async function sbGetPaged(path, page = 1, pageSize = 50, withCount = true) {
-  const pass = await getAdminPass();
-  if (!pass) return { rows: [], total: 0 };
-  const from = (page - 1) * pageSize;
-  const ctrl = new AbortController();
-  const tid  = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    const sep = path.includes('?') ? '&' : '?';
-    const headers = { ...SB_H };
-    // The exact total costs Postgres a real count — worth it when the page
-    // or filter just changed (so the pager's "page X of Y" is accurate),
-    // skippable on the every-1-second background refresh these lists also
-    // use, which only needs fresh row data, not a recomputed total.
-    if (withCount) headers.Prefer = 'count=exact';
-    const r = await fetch(`${SB_URL}/rest/v1/${path}${sep}limit=${pageSize}&offset=${from}`, { headers, signal: ctrl.signal });
-    clearTimeout(tid);
-    if (!r.ok) return { rows: [], total: 0 };
-    const rows = await r.json();
-    const range = r.headers.get('content-range'); // "0-49/1234"
-    const total = range ? (parseInt(range.split('/')[1], 10) || 0) : (rows || []).length;
-    return { rows: rows || [], total };
-  } catch { return { rows: [], total: 0 }; }
-}
-// db/security-244 — same offset-pagination shape as sbGetPaged above, but
-// for an admin-gated RPC (orders/rides lost their open SELECT grant, so a
+// db/security-244 — offset pagination on top of PostgREST's own Range/count
+// support, for an admin-gated RPC (orders/rides lost their open SELECT grant, so a
 // raw path can't be used). PostgREST honors Range/Prefer:count=exact on a
 // POST to /rpc/<fn> exactly the same way it does on a table path — this
 // was verified live (content-range came back correctly scoped) before
@@ -2666,14 +2610,6 @@ async function sbPatch(path, body) {
   if (!pass) return false;
   try {
     const r = await _tablesFetch(path, { method:'PATCH', headers:{...SB_H,Prefer:'return=minimal'}, body:JSON.stringify(body) });
-    return r.ok;
-  } catch { return false; }
-}
-async function sbPost(path, body) {
-  const pass = await getAdminPass();
-  if (!pass) return false;
-  try {
-    const r = await _tablesFetch(path, { method:'POST', headers:{...SB_H,Prefer:'return=minimal'}, body:JSON.stringify(body) });
     return r.ok;
   } catch { return false; }
 }
@@ -4550,13 +4486,6 @@ document.getElementById('drivers-tabs').querySelectorAll('.tab-btn').forEach(btn
   });
 });
 
-// نفس رقم الهاتف ممكن يتسجل بصيغة محلية (01...) أو دولية (+201...) —
-// نطابق الاتنين بدل مطابقة نصية حرفية قد تفوّت الصف.
-function phoneOrFilter(p, col = 'phone') {
-  const intl  = p.startsWith('01') ? '+2' + p : p;
-  const local = p.startsWith('+20') ? '0' + p.slice(3) : p;
-  return `or=(${col}.eq.${encodeURIComponent(intl)},${col}.eq.${encodeURIComponent(local)})`;
-}
 async function openDriverModal(phone) {
   currentDriverPhone = phone;
   document.getElementById('driver-modal').classList.remove('hidden');
