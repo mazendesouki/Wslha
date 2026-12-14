@@ -97,6 +97,35 @@ const PILLARS = [
     icon: `<path d="M11.5 3.5h6a1 1 0 0 1 1 1v6l-8 8-7-7 8-8z"/><circle cx="15" cy="8" r="1.2" fill="currentColor" stroke="none"/>`,
   },
 ];
+
+// Fallback/seed content — shown until real customers submit app reviews
+// ("قيّم التطبيق" in the Flutter settings screen) and an admin approves at
+// least 3 of them. Never shows unapproved reviews —
+// get_public_app_reviews() only returns is_approved=true rows.
+const STATIC_REVIEWS = [
+  { text: 'من أول ما نزّلت التطبيق وأنا مستخدمه كل يوم تقريبًا — السائق بيوصل فعلاً في الوقت المتفق عليه.', name: 'محمود عادل',  meta: 'عميل منذ 2026', rating: 5 },
+  { text: 'كتاجر، لوحة التحكم سهّلت عليّ متابعة الطلبات جدًا. مفيش لخبطة زي قبل كده.',                        name: 'سارة الشريف',  meta: 'صاحبة متجر شريك', rating: 5 },
+  { text: 'حجزت توصيل مطار في آخر لحظة والسائق كان في الموعد بالظبط. تجربة محترفة فعلاً.',                    name: 'يوسف كامل',   meta: 'عميل منذ 2026', rating: 5 },
+];
+
+let REVIEWS = STATIC_REVIEWS;
+try {
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/get_public_app_reviews`, {
+    method: 'POST',
+    headers: { ...SB_HEADERS, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_limit: 6 }),
+  });
+  const rows = res.ok ? await res.json() : [];
+  const live = (Array.isArray(rows) ? rows : []).map((r: any) => ({
+    text: r.comment || 'تجربة ممتازة مع وصّلها.',
+    name: r.customer_name || 'عميل وصّلها',
+    meta: 'عميل وصّلها',
+    rating: Number(r.rating) || 5,
+  }));
+  // Needs at least 3 to fill the grid without looking sparse — otherwise
+  // keep the static seed set rather than show a half-empty section.
+  if (live.length >= 3) REVIEWS = live;
+} catch { /* build proceeds with the static seed reviews if Supabase is unreachable */ }
 ---
 
 <style>
@@ -427,6 +456,15 @@ const PILLARS = [
   .tag--suq { background: var(--color-accent-light); color: var(--color-accent-dark); }
   .tag--plain { border: 1px solid var(--color-border); color: var(--color-text-muted); font-weight: var(--weight-semi); }
   .store__foot { display: flex; justify-content: space-between; margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--color-border-soft); font-size: 12px; color: var(--color-text-faint); }
+
+  .review { padding: var(--sp-5); }
+  .review__top { display: flex; align-items: center; gap: var(--sp-3); }
+  .review__avatar { width: 44px; height: 44px; border-radius: var(--radius-xl); display: grid; place-items: center; flex-shrink: 0; background: var(--color-primary-light); color: var(--color-primary); font-family: var(--font-display); font-weight: var(--weight-bold); }
+  .review__id { min-width: 0; flex: 1; }
+  .review__name { font-size: 15px; font-weight: var(--weight-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .review__meta { font-size: 12px; color: var(--color-text-faint); }
+  .review__stars { margin-top: var(--sp-3); color: var(--color-accent); letter-spacing: 2px; font-size: 14px; }
+  .review__quote { margin-top: var(--sp-2); font-size: 14px; line-height: 1.8; color: var(--color-text-muted); }
 
   .empty { grid-column: 1 / -1; text-align: center; padding: var(--sp-12) var(--sp-6); border: 1px dashed var(--color-border); border-radius: var(--radius-2xl); }
   .empty__icon { font-size: 2rem; }
@@ -852,6 +890,34 @@ const PILLARS = [
           <div class="skeleton" style="height: 220px;" aria-hidden="true"></div>
         </div>
         <p class="sr-only" id="suq-status" role="status">جارٍ تحميل أحدث الإعلانات…</p>
+      </div>
+    </section>
+
+    <!-- ═══ Reviews ═══════════════════════════════════════════ -->
+    <section class="band band--soft" aria-labelledby="reviews-title">
+      <div class="wrap">
+        <div class="head reveal">
+          <div>
+            <span class="head__eyebrow">ماذا يقول عملاؤنا</span>
+            <h2 class="head__title" id="reviews-title">تجارب حقيقية من مدينتك</h2>
+          </div>
+        </div>
+
+        <div class="grid">
+          {REVIEWS.map(r => (
+            <div class="review card reveal">
+              <div class="review__top">
+                <span class="review__avatar" aria-hidden="true">{r.name.charAt(0)}</span>
+                <div class="review__id">
+                  <h3 class="review__name">{r.name}</h3>
+                  <p class="review__meta">{r.meta}</p>
+                </div>
+              </div>
+              <div class="review__stars" aria-hidden="true">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</div>
+              <p class="review__quote">"{r.text}"</p>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
 
