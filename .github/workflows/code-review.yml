@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run Claude backend security review
-        uses: anthropics/claude-code-action@main
+        uses: anthropics/claude-code-action@6c2372b6b0c497d390968f618bb5ca3ae83420f3 # main (pinned 2026-12-14)
         with:
           prompt: |
             Review only the backend files changed in this pull request:

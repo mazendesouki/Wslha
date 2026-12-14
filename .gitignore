@@ -37,9 +37,4 @@ dist/
 .firebase/
 *.bundle
 *.patch
-apply-all.ps1
-
-.firebase/
-*.bundle
-*.patch
-apply-all.ps1
+applyall.ps1
