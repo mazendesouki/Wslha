@@ -185,4 +185,10 @@ class AppNotifications {
       uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
+
+  /// Cancels a pending reminder scheduled via [scheduleAt] — call this when
+  /// the ride it was scheduled for is cancelled, so a stale "driver on the
+  /// way" / "flight soon" reminder doesn't fire for a ride that no longer
+  /// exists. A no-op if nothing with this id is currently scheduled.
+  Future<void> cancelScheduled(int id) => _plugin.cancel(id);
 }

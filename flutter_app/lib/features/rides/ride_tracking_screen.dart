@@ -612,6 +612,14 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.error!)));
                               return;
                             }
+                            // Cancel any airport pickup/flight-soon reminders
+                            // scheduled for this ride (airport_booking_
+                            // confirmation_screen._scheduleReminders) — the
+                            // ids are stable, derived from the ride id, so a
+                            // ride that never had reminders just no-ops here.
+                            final remId = widget.rideId.hashCode;
+                            AppNotifications.instance.cancelScheduled(remId);
+                            AppNotifications.instance.cancelScheduled(remId + 1);
                             if (result.feeCharged) {
                               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                                 content: Text('${context.tr('ride_cancel_fee_charged_snack')} '
@@ -661,6 +669,11 @@ class _RideTrackingScreenState extends State<RideTrackingScreen> {
                                     try {
                                       final (feeCharged, feeAmount) =
                                           await _driverRepo.cancelRide(widget.rideId, _myPhone!, reason: reason);
+                                      // Cancel this driver's own airport
+                                      // pickup reminder for this ride
+                                      // (driver_home_screen._scheduleAirportReminderIfNeeded)
+                                      // — a no-op if this wasn't an airport job.
+                                      AppNotifications.instance.cancelScheduled(widget.rideId.hashCode);
                                       if (!context.mounted) return;
                                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                                         content: Text(feeCharged

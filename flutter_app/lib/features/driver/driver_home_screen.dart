@@ -798,6 +798,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         widget.session.phone,
         reason: reason,
       );
+      // Cancel this driver's own airport pickup reminder for this ride
+      // (_scheduleAirportReminderIfNeeded above) — a no-op if this wasn't
+      // an airport job.
+      AppNotifications.instance.cancelScheduled(rideId.hashCode);
       if (!mounted) return;
       _jobs.clearActive();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -825,6 +829,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         rideId,
         widget.session.phone,
       );
+      // Ends the ride for this driver — cancel their own airport pickup
+      // reminder for it too (_scheduleAirportReminderIfNeeded above), a
+      // no-op if this wasn't an airport job.
+      AppNotifications.instance.cancelScheduled(rideId.hashCode);
       if (!mounted) return;
       _jobs.clearActive();
       ScaffoldMessenger.of(context).showSnackBar(
