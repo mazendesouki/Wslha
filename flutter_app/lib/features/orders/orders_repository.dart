@@ -365,10 +365,15 @@ class OrdersRepository {
     // db/security-244 — orders/rides lost their open SELECT grant;
     // get_my_orders/get_my_rides return this phone's own rows (full row,
     // already ordered newest-first), same 50-row cap applied client-side.
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why: driver_orders_screen.dart's _load() sets _loading =
+    // true and its catch block only ever fires on an actual error, never
+    // on a hung (not failed) connection, same bug as this method's
+    // customer-side sibling fetchHistory() above.
     final results = await Future.wait([
       sb.rpc('get_my_orders', params: {'p_phone': driverPhone}),
       sb.rpc('get_my_rides', params: {'p_phone': driverPhone}),
-    ]);
+    ]).timeout(const Duration(seconds: 15));
 
     final orders = (results[0] as List).take(50).map((o) => _driverOrderRowToItem(o as Map<String, dynamic>));
     final rides = (results[1] as List).take(50).map((r) => _driverRideRowToItem(r as Map<String, dynamic>));
@@ -384,10 +389,11 @@ class OrdersRepository {
   Future<List<HistoryItem>> fetchDriverHistoryForStats(String driverPhone) async {
     // db/security-244 — orders/rides lost their open SELECT grant;
     // get_my_orders/get_my_rides return this phone's own rows, uncapped.
+    // 15s timeout — see fetchDriverHistory() above for why.
     final results = await Future.wait([
       sb.rpc('get_my_orders', params: {'p_phone': driverPhone}),
       sb.rpc('get_my_rides', params: {'p_phone': driverPhone}),
-    ]);
+    ]).timeout(const Duration(seconds: 15));
 
     final orders = (results[0] as List).map((o) => _driverOrderRowToItem(o as Map<String, dynamic>));
     final rides = (results[1] as List).map((r) => _driverRideRowToItem(r as Map<String, dynamic>));

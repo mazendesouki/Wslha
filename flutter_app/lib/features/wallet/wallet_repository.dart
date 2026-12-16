@@ -13,7 +13,10 @@ class WalletRepository {
   Future<double> getBalance(String phone) async {
     final data = await ApiSession.getJson('/api/wallet/balance');
     if (data != null) return (data['balance'] as num?)?.toDouble() ?? 0;
-    final result = await sb.rpc('get_my_wallet_balance', params: {'p_phone': phone});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (a hung, not failed, sb.rpc() never throws, so
+    // wallet_screen.dart's _loading would otherwise never clear).
+    final result = await sb.rpc('get_my_wallet_balance', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     return (result as num?)?.toDouble() ?? 0;
   }
 
@@ -26,7 +29,10 @@ class WalletRepository {
       final list = data['transactions'];
       if (list is List) return List<Map<String, dynamic>>.from(list);
     }
-    final rows = await sb.rpc('get_my_wallet_transactions', params: {'p_phone': phone, 'p_limit': 50});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (otherwise wallet_transactions_screen.dart's
+    // _loading never clears on a hung connection).
+    final rows = await sb.rpc('get_my_wallet_transactions', params: {'p_phone': phone, 'p_limit': 50}).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -37,10 +43,13 @@ class WalletRepository {
   /// order). get_driver_earnings_by_category does its own phone-variant
   /// (+20/0) matching server-side, same as get_driver_earnings_breakdown.
   Future<List<Map<String, dynamic>>> getEarningsByCategory(String phone, String period) async {
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (otherwise earnings_stats_section.dart's
+    // _statsLoading never clears on a hung connection).
     final rows = await sb.rpc('get_driver_earnings_by_category', params: {
       'p_driver_phone': phone,
       'p_period': period,
-    });
+    }).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -50,7 +59,10 @@ class WalletRepository {
   /// should've been handed over), not yet settled. No password needed —
   /// driver-scoped, read-only.
   Future<List<Map<String, dynamic>>> getActiveCashReminders(String phone) async {
-    final rows = await sb.rpc('get_driver_active_cash_reminders', params: {'p_driver_phone': phone});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (otherwise company_dues_screen.dart's _loading
+    // never clears on a hung connection).
+    final rows = await sb.rpc('get_driver_active_cash_reminders', params: {'p_driver_phone': phone}).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -59,7 +71,9 @@ class WalletRepository {
   /// driver always has somewhere to see past dues and when they were paid,
   /// not just the active ones (which disappear once nothing is owed).
   Future<List<Map<String, dynamic>>> getCashRemindersHistory(String phone) async {
-    final rows = await sb.rpc('get_driver_cash_reminders_history', params: {'p_driver_phone': phone, 'p_limit': 50});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (same company_dues_screen.dart load as above).
+    final rows = await sb.rpc('get_driver_cash_reminders_history', params: {'p_driver_phone': phone, 'p_limit': 50}).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -90,10 +104,13 @@ class WalletRepository {
   /// wallet_transactions — most rides/orders are paid cash or a wallet
   /// transfer outside the app, never touching the in-app wallet ledger).
   Future<List<Map<String, dynamic>>> getSpendingByCategory(String phone, String period) async {
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (same earnings_stats_section.dart _statsLoading
+    // load as getEarningsByCategory above, customer side).
     final rows = await sb.rpc('get_customer_spending_by_category', params: {
       'p_customer_phone': phone,
       'p_period': period,
-    });
+    }).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -114,11 +131,15 @@ class WalletRepository {
   /// (day, category). Lets the UI show months under a year, weeks under
   /// a month, days under a week — each already broken down by service.
   Future<List<Map<String, dynamic>>> getEarningsCalendar(String phone, String period, DateTime periodStart) async {
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (otherwise earnings_stats_section.dart's
+    // _statsLoading never clears on a hung connection, same as the flat
+    // stats call above).
     final rows = await sb.rpc('get_driver_earnings_calendar', params: {
       'p_driver_phone': phone,
       'p_period': period,
       'p_period_start': periodStart.toIso8601String(),
-    });
+    }).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -126,11 +147,13 @@ class WalletRepository {
   /// Customer counterpart of getEarningsCalendar — same shape, reads
   /// rides/orders directly like getSpendingByCategory does.
   Future<List<Map<String, dynamic>>> getSpendingCalendar(String phone, String period, DateTime periodStart) async {
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (same drill-down load as getEarningsCalendar above).
     final rows = await sb.rpc('get_customer_spending_calendar', params: {
       'p_customer_phone': phone,
       'p_period': period,
       'p_period_start': periodStart.toIso8601String(),
-    });
+    }).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -237,7 +260,11 @@ class WalletRepository {
   Future<int> getLoyaltyPoints(String phone) async {
     final data = await ApiSession.getJson('/api/points/summary?limit=1');
     if (data != null) return (data['totalPoints'] as num?)?.toInt() ?? 0;
-    final result = await sb.rpc('get_my_points_balance', params: {'p_phone': phone});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why (this + getLoyaltyTier below are awaited together
+    // in wallet_screen.dart's _load, so either one hanging otherwise
+    // left its _loading stuck forever).
+    final result = await sb.rpc('get_my_points_balance', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     return (result as num?)?.toInt() ?? 0;
   }
 
@@ -247,7 +274,12 @@ class WalletRepository {
   /// Returns 'bronze' (the safe default) on any failure.
   Future<String> getLoyaltyTier(String phone) async {
     try {
-      final result = await sb.rpc('customer_loyalty_tier', params: {'p_customer_phone': phone});
+      // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+      // comment for why: this try/catch only ever catches a thrown
+      // error, never a Future that simply never resolves, which would
+      // otherwise leave wallet_screen.dart's _load (awaiting this
+      // alongside getLoyaltyPoints above) stuck forever.
+      final result = await sb.rpc('customer_loyalty_tier', params: {'p_customer_phone': phone}).timeout(const Duration(seconds: 15));
       if (result is Map && result['tier'] is String) return result['tier'] as String;
     } catch (_) {}
     return 'bronze';

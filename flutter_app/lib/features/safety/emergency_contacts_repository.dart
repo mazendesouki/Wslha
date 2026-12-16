@@ -25,7 +25,11 @@ class EmergencyContactsRepository {
       final list = data['contacts'];
       if (list is List) return list.map((r) => EmergencyContact.fromRow(Map<String, dynamic>.from(r as Map))).toList();
     }
-    final rows = await sb.rpc('list_emergency_contacts', params: {'p_phone': phone});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: this is the fallback path emergency_contacts_screen.dart's
+    // initial load falls into when ApiSession.getJson returns null, and a raw
+    // sb.rpc() call has no timeout of its own.
+    final rows = await sb.rpc('list_emergency_contacts', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     return (rows as List).map((r) => EmergencyContact.fromRow(Map<String, dynamic>.from(r as Map))).toList();
   }
 

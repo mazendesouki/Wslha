@@ -436,7 +436,11 @@ class DriverRepository {
   /// used to filter watchOpenAirportRides() client-side so a rejected
   /// ride doesn't keep resurfacing in this driver's own list.
   Future<Set<String>> fetchRejectedAirportRideIds(String phone) async {
-    final rows = await sb.from('airport_ride_rejections').select('ride_id').eq('driver_phone', phone);
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a raw Supabase query has no timeout of its own,
+    // same as a raw sb.rpc() call, and airport_ride_requests_screen.dart's
+    // `_rejectedIds == null` spinner has no other guard against a hang.
+    final rows = await sb.from('airport_ride_rejections').select('ride_id').eq('driver_phone', phone).timeout(const Duration(seconds: 15));
     return List<Map<String, dynamic>>.from(rows).map((r) => r['ride_id'].toString()).toSet();
   }
 

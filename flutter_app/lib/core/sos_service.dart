@@ -39,13 +39,17 @@ class SosService {
     } catch (_) {}
 
     try {
+      // 15s timeout -- without it a hung connection (not a thrown error)
+      // never reaches this catch, so the whole trigger() never resolves and
+      // SosButton never gets to load contacts or open the SMS app: a silent,
+      // permanent stall of the one flow that must never fail open this way.
       await sb.rpc('log_sos_alert', params: {
         'p_phone': phone,
         'p_role': role,
         if (rideId != null) 'p_ride_id': rideId,
         if (pos != null) 'p_lat': pos.latitude,
         if (pos != null) 'p_lng': pos.longitude,
-      });
+      }).timeout(const Duration(seconds: 15));
     } catch (_) {}
 
     List<EmergencyContact> contacts = [];

@@ -59,12 +59,17 @@ class NotificationsRepository {
     DateTime? afterCreatedAt,
     String? afterId,
   }) async {
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: notifications_screen.dart's initial load (and its
+    // pull-to-refresh/scroll-pagination re-calls) await this directly, so a
+    // hung (not failed) connection would otherwise leave its spinner stuck
+    // forever.
     final rows = await sb.rpc('list_notifications', params: {
       'p_phone': phone,
       'p_limit': limit,
       if (afterCreatedAt != null) 'p_after_created_at': afterCreatedAt.toUtc().toIso8601String(),
       if (afterId != null) 'p_after_id': afterId,
-    });
+    }).timeout(const Duration(seconds: 15));
     return (rows as List).map((r) => AppNotification.fromRow(r as Map<String, dynamic>)).toList();
   }
 

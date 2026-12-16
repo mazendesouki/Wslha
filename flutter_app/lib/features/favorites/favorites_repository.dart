@@ -15,7 +15,11 @@ class FavoriteDriver {
 /// goes through security-definer RPCs scoped to the customer's own phone.
 class FavoritesRepository {
   Future<List<FavoriteDriver>> list(String phone) async {
-    final rows = await sb.rpc('list_favorite_drivers', params: {'p_phone': phone});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a raw sb.rpc() call has no timeout of its own, so a
+    // hung (not failed) connection would leave favorite_drivers_screen.dart's
+    // loading spinner stuck forever.
+    final rows = await sb.rpc('list_favorite_drivers', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     return (rows as List).map((r) => FavoriteDriver.fromRow(Map<String, dynamic>.from(r as Map))).toList();
   }
 
