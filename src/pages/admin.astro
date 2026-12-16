@@ -2140,6 +2140,34 @@
             </div>
           </div>
         </div>
+        <!-- Driver daily performance evaluation thresholds (db/security-?? — Phase 1 of the daily work-summary feature, app_settings: driver_perf_*) -->
+        <div class="card">
+          <div class="card__head"><span class="card__title">📊 إعدادات تقييم أداء السائق اليومي</span></div>
+          <div class="card__body">
+            <p style="font-size:.8rem;color:#64748B;margin-bottom:1rem">تتحكم في تصنيف يوم السائق (ممتاز/جيد/متوسط/ضعيف) في شاشة "أداء اليوم" بتطبيق السائق — المقياس هو صافي الأرباح لكل ساعة اتصال. لو السائق اتصل أقل من الحد الأدنى في اليوم، هيظهر "بيانات غير كافية" بدل التقييم عشان المقارنة متبقاش ظالمة ليوم قصير.</p>
+            <div style="display:flex;flex-direction:column;gap:.85rem;margin-bottom:1rem">
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">أقل وقت اتصال في اليوم عشان يتقيّم (دقيقة)</label>
+                <input class="search-input" id="perf-min-minutes" type="number" min="1" step="5" value="60" style="width:100px;text-align:center;font-weight:700"/>
+              </div>
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">🟢 حد تقييم "ممتاز" (ج.م/ساعة اتصال)</label>
+                <input class="search-input" id="perf-excellent" type="number" min="0" step="5" value="100" style="width:100px;text-align:center;font-weight:700"/>
+              </div>
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">🔵 حد تقييم "جيد" (ج.م/ساعة اتصال)</label>
+                <input class="search-input" id="perf-good" type="number" min="0" step="5" value="60" style="width:100px;text-align:center;font-weight:700"/>
+              </div>
+              <div>
+                <label style="font-size:.78rem;font-weight:700;color:#64748B;display:block;margin-bottom:.3rem">🟡 حد تقييم "متوسط" (ج.م/ساعة اتصال)</label>
+                <input class="search-input" id="perf-average" type="number" min="0" step="5" value="30" style="width:100px;text-align:center;font-weight:700"/>
+                <p style="font-size:.72rem;color:#94A3B8;margin-top:.3rem">أي سائق أقل من الحد ده (بعد تخطي الحد الأدنى للاتصال) هيتصنّف "ضعيف".</p>
+              </div>
+              <button class="btn btn--primary" onclick="saveDriverPerfSettings()" id="save-perf-btn">💾 حفظ إعدادات التقييم</button>
+              <div id="perf-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px"></div>
+            </div>
+          </div>
+        </div>
         <!-- Create admin account -->
         <div class="card">
           <div class="card__head"><span class="card__title">➕ إنشاء حساب مشرف جديد</span></div>
@@ -7234,6 +7262,7 @@ async function loadSettingsSection() {
   await loadFeatureFlags();
   await loadFooterSettings();
   await loadCancellationAlertSettings();
+  await loadDriverPerfSettings();
   await loadReferralOverview();
 }
 
@@ -7375,6 +7404,64 @@ async function saveCancellationAlertSettings() {
     msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
   }
   btn.disabled = false; btn.textContent = '💾 حفظ الإعدادات';
+  setTimeout(() => { msg.style.display = 'none'; }, 4000);
+}
+
+/* ── تقييم أداء السائق اليومي (app_settings: driver_perf_*) ──
+   يقرأها get_driver_daily_summaries() فقط — مفيش تأثير على محرك
+   التوزيع (dispatch_find_and_offer) ولا نظرة جودة الخدمة، دول بياخدوا
+   من driver_performance_score() المنفصل. */
+async function loadDriverPerfSettings() {
+  try {
+    const rows = await sbGet('app_settings?key=in.(driver_perf_min_online_minutes,driver_perf_excellent_per_hour,driver_perf_good_per_hour,driver_perf_average_per_hour)&select=key,value');
+    const map = {}; (rows||[]).forEach(r => { map[r.key] = r.value; });
+    if (map.driver_perf_min_online_minutes !== undefined) document.getElementById('perf-min-minutes').value = map.driver_perf_min_online_minutes;
+    if (map.driver_perf_excellent_per_hour !== undefined) document.getElementById('perf-excellent').value = map.driver_perf_excellent_per_hour;
+    if (map.driver_perf_good_per_hour !== undefined) document.getElementById('perf-good').value = map.driver_perf_good_per_hour;
+    if (map.driver_perf_average_per_hour !== undefined) document.getElementById('perf-average').value = map.driver_perf_average_per_hour;
+  } catch {}
+}
+
+async function saveDriverPerfSettings() {
+  const btn = document.getElementById('save-perf-btn');
+  const msg = document.getElementById('perf-msg');
+  const pass = await getAdminPass();
+  if (!pass) { msg.textContent='مطلوب كلمة مرور المشرف'; msg.style.cssText='display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px'; return; }
+  const minMinutes = Number(document.getElementById('perf-min-minutes').value);
+  const excellent  = Number(document.getElementById('perf-excellent').value);
+  const good       = Number(document.getElementById('perf-good').value);
+  const average    = Number(document.getElementById('perf-average').value);
+  if (![minMinutes, excellent, good, average].every(n => Number.isFinite(n) && n >= 0)) {
+    msg.textContent = '⚠️ القيم لازم تكون أرقام موجبة'; msg.style.cssText='display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px'; return;
+  }
+  if (!(excellent > good && good > average)) {
+    msg.textContent = '⚠️ ترتيب الحدود لازم يكون: ممتاز > جيد > متوسط'; msg.style.cssText='display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px'; return;
+  }
+  btn.disabled = true; btn.textContent = 'جاري الحفظ...';
+  const pairs = [
+    { key: 'driver_perf_min_online_minutes', value: String(minMinutes) },
+    { key: 'driver_perf_excellent_per_hour', value: String(excellent) },
+    { key: 'driver_perf_good_per_hour', value: String(good) },
+    { key: 'driver_perf_average_per_hour', value: String(average) },
+  ];
+  try {
+    const results = await Promise.all(pairs.map(p =>
+      sbRpc('admin_set_setting', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_key: p.key, p_value: p.value })
+    ));
+    if (results.every(Boolean)) {
+      msg.textContent = '✅ تم حفظ إعدادات التقييم';
+      msg.style.cssText = 'display:block;background:#DCFCE7;color:#14532D;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
+      showToast('✅ تم حفظ إعدادات تقييم الأداء', '#16A34A');
+    } else {
+      clearAdminPass();
+      msg.textContent = '❌ فشل — تحقق من كلمة مرور المشرف';
+      msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
+    }
+  } catch {
+    msg.textContent = 'حدث خطأ، حاول مرة أخرى';
+    msg.style.cssText = 'display:block;background:#FEE2E2;color:#991B1B;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
+  }
+  btn.disabled = false; btn.textContent = '💾 حفظ إعدادات التقييم';
   setTimeout(() => { msg.style.display = 'none'; }, 4000);
 }
 
