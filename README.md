@@ -1,47 +1,37 @@
-![Netlify examples](netlify-badge-examples.png)
+# وصّلها (WSLHA)
 
-# Netlify Feature Tour
+A ride-hailing, delivery, and local-marketplace super-app for Damietta, Egypt — one account and one wallet across rides, airport transfers, food/goods delivery, and a second-hand marketplace, for customers, drivers, and merchants alike.
 
-**Access this demo site**: https://feature-tour.netlify.app
+**Live site:** https://wslha.co
 
-[![Netlify Status](https://api.netlify.com/api/v1/badges/fad6792e-1c44-44db-bd79-ea74b42b0f89/deploy-status)](https://app.netlify.com/sites/feature-tour/deploys)
+## What's in this repo
 
-## About this example site
+- **`src/`** — the Astro web app: the public marketing/booking site, the customer/driver/merchant web dashboards, and the admin control panel (`src/pages/admin.astro`), plus `/api/*` server routes for session-token-verified actions.
+- **`flutter_app/`** — the native customer, driver, and merchant mobile apps (Flutter), distributed as direct APK downloads (see `public/downloads/`).
+- **`db/`** — every schema change as a standalone, numbered SQL migration (`security-N-*.sql`), applied directly to the Supabase Postgres project. There's no ORM — `db/` is the schema's source of truth.
+- **`design/`** — Tailwind-based design source for the marketing pages.
 
-This site provides a path to get started learning about Netlify features.
+## Tech stack
 
-- 📚 [Docs Getting Started Tutorial](https://docs.netlify.com/get-started/?utm_medium=social&utm_source=github&utm_campaign=devex-ph&utm_content=devex-examples)
+- **Web:** [Astro](https://astro.build) + [Preact](https://preactjs.com), deployed on [Vercel](https://vercel.com)
+- **Mobile:** [Flutter](https://flutter.dev)
+- **Backend:** [Supabase](https://supabase.com) (Postgres, a custom phone + password + email-OTP auth flow, Storage, Realtime)
 
-## Speedily deploy your own version
+## Local development
 
-Deploy your own version of this example site by selecting the Deploy to Netlify Button below. This will automatically:
-
-- Clone a copy of this repo to your own GitHub account
-- Create a new project in your [Netlify account](https://app.netlify.com/?utm_medium=social&utm_source=github&utm_campaign=devex&utm_content=devex-examples), linked to your new repo
-- Create an automated deployment pipeline to watch for changes on your repo
-- Build and deploy your new site
-
-[![Deploy To Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/netlify/netlify-feature-tour&utm_medium=social&utm_source=github&utm_campaign=devex&utm_content=devex-examples)
-
-## Install and run this example locally
-
-You can clone this example repo to explore its features and implementation and to run it locally.
-
-```shell
-
-# 1. Clone the repository to your local development environment
-git clone git@github.com:netlify/feature-tour.git
-
-# 2. Move into the project directory
-cd feature-tour
-
-# 3. Install code dependencies
+```bash
 npm install
-
-# 4. Install the Netlify CLI to let you locally serve your site using Netlify's features
-npm install -g netlify-cli
-
-# 5. Serve your site using Netlify Dev
-netlify dev
-
+npm run dev       # astro dev — the web app at localhost:4321
+npm run build     # production build
 ```
+
+You'll need a `.env` with `PUBLIC_SB_URL` / `PUBLIC_SB_KEY` pointing at a Supabase project with the `db/` migrations applied, in order.
+
+For the mobile apps, see `MOBILE_APP.md`.
+
+## More docs
+
+- `MOBILE_APP.md` — building and running the Flutter apps
+- `ADMIN_DASHBOARD.md` — using the admin control panel
+- `DEPLOYMENT.md` / `COMPLETE_SETUP.md` — deployment & environment setup (predates the move to Vercel — some steps reference Firebase, which is no longer the web deploy target)
+- `EMAIL_SETUP.md`, `PAYMOB_SETUP.md` — integration-specific setup
