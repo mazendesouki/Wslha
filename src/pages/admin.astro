@@ -4049,8 +4049,14 @@ async function openUserProfile(phone) {
     result = await sbRpcJson('admin_get_account_detail', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_target_phone: phone });
   } catch { result = null; }
   if (!result || result.ok !== true) { clearAdminPass(); showToast('❌ فشل التحقق — أعد المحاولة', '#DC2626'); closeUserProfile(); return; }
-  const acc = result.account;
+  let acc = result.account;
   if (!acc || !acc.phone) { showToast('❌ لم يتم العثور على المستخدم', '#DC2626'); closeUserProfile(); return; }
+  // Same "private:driver-docs:<path>" marker every other document image in
+  // this file resolves before rendering (see resolvePrivateDocUrls) — an
+  // avatar is normally in the public `avatars` bucket, but nothing stops
+  // one from ending up in the private bucket, and an unresolved marker
+  // rendered straight into <img src> is a broken image with no fallback.
+  acc = await resolvePrivateDocUrls(acc, pass);
 
   document.getElementById('up-name').textContent = acc.name || '—';
   document.getElementById('up-phone').textContent = '📞 ' + (acc.phone || phone);
