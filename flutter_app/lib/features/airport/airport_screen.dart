@@ -441,6 +441,7 @@ class _AirportScreenState extends State<AirportScreen> {
         });
       }
     }
+    if (!mounted) return;
 
     try {
       final directionLabel = _direction == 'departure' ? context.tr('airport_note_direction_departure') : context.tr('airport_note_direction_arrival');

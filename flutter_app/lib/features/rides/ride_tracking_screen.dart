@@ -748,28 +748,30 @@ Future<String?> _showCancelReasonDialog(
         return AlertDialog(
           title: Text(title),
           content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(feeNote, style: const TextStyle(color: AppColors.error, fontSize: 13)),
-                const SizedBox(height: 10),
-                ...reasonKeys.map((key) => RadioListTile<String>(
-                      contentPadding: EdgeInsets.zero,
-                      value: key,
-                      groupValue: selected,
-                      title: Text(dialogContext.tr(key)),
-                      onChanged: (v) => setState(() => selected = v),
-                    )),
-                if (selected == otherKey)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: TextField(
-                      controller: otherController,
-                      decoration: InputDecoration(hintText: dialogContext.tr('ride_cancel_reason_other_hint')),
+            child: RadioGroup<String>(
+              groupValue: selected,
+              onChanged: (v) => setState(() => selected = v),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(feeNote, style: const TextStyle(color: AppColors.error, fontSize: 13)),
+                  const SizedBox(height: 10),
+                  ...reasonKeys.map((key) => RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        value: key,
+                        title: Text(dialogContext.tr(key)),
+                      )),
+                  if (selected == otherKey)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: TextField(
+                        controller: otherController,
+                        decoration: InputDecoration(hintText: dialogContext.tr('ride_cancel_reason_other_hint')),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           actions: [

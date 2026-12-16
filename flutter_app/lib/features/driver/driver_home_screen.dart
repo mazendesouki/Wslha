@@ -723,44 +723,46 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           return AlertDialog(
             title: Text(context.tr('driver_cancel_reason_title')),
             content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${context.tr('ride_cancel_fee_warning_prefix')} '
-                    '(${PricingSettings.driverRideCancelFee.toStringAsFixed(0)} ج.م) — '
-                    '${context.tr('ride_cancel_free_window_note')} '
-                    '${PricingSettings.driverRideCancelGraceMinutes} '
-                    '${context.tr('ride_cancel_minutes_suffix')}',
-                    style: const TextStyle(
-                      color: AppColors.error,
-                      fontSize: 13,
+              child: RadioGroup<String>(
+                groupValue: selected,
+                onChanged: (v) => setState(() => selected = v),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${context.tr('ride_cancel_fee_warning_prefix')} '
+                      '(${PricingSettings.driverRideCancelFee.toStringAsFixed(0)} ج.م) — '
+                      '${context.tr('ride_cancel_free_window_note')} '
+                      '${PricingSettings.driverRideCancelGraceMinutes} '
+                      '${context.tr('ride_cancel_minutes_suffix')}',
+                      style: const TextStyle(
+                        color: AppColors.error,
+                        fontSize: 13,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  ...reasonKeys.map(
-                    (key) => RadioListTile<String>(
-                      contentPadding: EdgeInsets.zero,
-                      value: key,
-                      groupValue: selected,
-                      title: Text(dialogContext.tr(key)),
-                      onChanged: (v) => setState(() => selected = v),
+                    const SizedBox(height: 10),
+                    ...reasonKeys.map(
+                      (key) => RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        value: key,
+                        title: Text(dialogContext.tr(key)),
+                      ),
                     ),
-                  ),
-                  if (selected == otherKey)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: TextField(
-                        controller: otherController,
-                        decoration: InputDecoration(
-                          hintText: dialogContext.tr(
-                            'ride_cancel_reason_other_hint',
+                    if (selected == otherKey)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: TextField(
+                          controller: otherController,
+                          decoration: InputDecoration(
+                            hintText: dialogContext.tr(
+                              'ride_cancel_reason_other_hint',
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
             actions: [

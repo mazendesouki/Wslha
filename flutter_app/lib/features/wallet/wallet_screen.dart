@@ -211,17 +211,21 @@ class _WalletScreenState extends State<WalletScreen> {
                           _showToast(context.tr('wallet_min_amount_error'), ok: false);
                           return;
                         }
-                        if (!await ServiceControls.isActive('wallet_deposit')) {
+                        final serviceActive = await ServiceControls.isActive('wallet_deposit');
+                        if (!mounted) return;
+                        if (!serviceActive) {
                           _showToast(context.tr('wallet_deposit_service_unavailable'), ok: false);
                           return;
                         }
                         setSheetState(() => busy = true);
                         try {
                           await _walletRepo.requestDeposit(_session!.phone, amount, method, '${context.tr('wallet_deposit_request_note')} $method');
+                          if (!mounted) return;
                           if (ctx.mounted) Navigator.pop(ctx);
                           _showToast(context.tr('wallet_deposit_success'));
                           _load();
                         } catch (e) {
+                          if (!mounted) return;
                           _showToast(walletErrorMessage(e), ok: false);
                           if (ctx.mounted) setSheetState(() => busy = false);
                         }
@@ -240,7 +244,9 @@ class _WalletScreenState extends State<WalletScreen> {
                           _showToast(context.tr('wallet_min_amount_error'), ok: false);
                           return;
                         }
-                        if (!await ServiceControls.isActive('wallet_deposit')) {
+                        final serviceActive = await ServiceControls.isActive('wallet_deposit');
+                        if (!mounted) return;
+                        if (!serviceActive) {
                           _showToast(context.tr('wallet_deposit_service_unavailable'), ok: false);
                           return;
                         }
@@ -251,6 +257,7 @@ class _WalletScreenState extends State<WalletScreen> {
                           final requestId = data['request_id']?.toString();
                           if (iframeUrl == null || requestId == null) throw Exception('bad_response');
                           final opened = await launchUrl(Uri.parse(iframeUrl), mode: LaunchMode.inAppBrowserView);
+                          if (!mounted) return;
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (!opened) {
                             _showToast(context.tr('wallet_deposit_online_cant_open'), ok: false);
@@ -258,6 +265,7 @@ class _WalletScreenState extends State<WalletScreen> {
                           }
                           _pollPaymobRequest(requestId);
                         } on FunctionException catch (e) {
+                          if (!mounted) return;
                           final details = e.details;
                           final code = details is Map ? details['error'] : null;
                           _showToast(
@@ -268,6 +276,7 @@ class _WalletScreenState extends State<WalletScreen> {
                           );
                           if (ctx.mounted) setSheetState(() => busy = false);
                         } catch (_) {
+                          if (!mounted) return;
                           _showToast(context.tr('wallet_deposit_online_start_failed'), ok: false);
                           if (ctx.mounted) setSheetState(() => busy = false);
                         }
@@ -344,6 +353,7 @@ class _WalletScreenState extends State<WalletScreen> {
                         setSheetState(() => busy = true);
                         try {
                           await _walletRepo.requestWithdrawal(_session!.phone, amount, destController.text.trim(), passwordController.text, null);
+                          if (!mounted) return;
                           if (ctx.mounted) Navigator.pop(ctx);
                           _showToast('${context.tr('wallet_withdraw_requested_prefix')} $amount ج.م ${context.tr('wallet_withdraw_requested_suffix')}');
                           _load();
@@ -451,6 +461,7 @@ class _WalletScreenState extends State<WalletScreen> {
                         setSheetState(() => busy = true);
                         try {
                           await _walletRepo.transfer(_session!.phone, passwordController.text, recipientPhone, amount, null);
+                          if (!mounted) return;
                           if (ctx.mounted) Navigator.pop(ctx);
                           _showToast('${context.tr('wallet_transfer_success_prefix')} $amount ج.م ${context.tr('wallet_transfer_success_suffix')}');
                           _load();
@@ -525,6 +536,7 @@ class _WalletScreenState extends State<WalletScreen> {
                         setSheetState(() => busy = true);
                         try {
                           final cash = await _walletRepo.redeemLoyaltyPoints(_session!.phone, points);
+                          if (!mounted) return;
                           if (ctx.mounted) Navigator.pop(ctx);
                           _showToast('${context.tr('wallet_redeem_success_prefix')} ${cash.toStringAsFixed(2)} ${context.tr('wallet_redeem_success_suffix')}');
                           _load();

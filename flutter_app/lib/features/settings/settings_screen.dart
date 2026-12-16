@@ -237,7 +237,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         } catch (e) {
                           if (ctx.mounted) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(content: Text('${context.tr('rate_app_failed_prefix')} $e'), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
+                              SnackBar(content: Text('${ctx.tr('rate_app_failed_prefix')} $e'), backgroundColor: AppColors.error, duration: const Duration(seconds: 6)),
                             );
                             setSheetState(() => busy = false);
                           }
