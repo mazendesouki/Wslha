@@ -135,7 +135,7 @@ class RatingsRepository {
   // review); get_my_customer_given_reviews does the same own-phone lookup
   // server-side instead.
   Future<List<Map<String, dynamic>>> customerGivenReviews(String customerPhone, {int limit = 30}) async {
-    final rows = await sb.rpc('get_my_customer_given_reviews', params: {'p_phone': customerPhone, 'p_limit': limit});
+    final rows = await sb.rpc('get_my_customer_given_reviews', params: {'p_phone': customerPhone, 'p_limit': limit}).timeout(const Duration(seconds: 15));
     return List<Map<String, dynamic>>.from(rows as List);
   }
 
@@ -164,7 +164,7 @@ class RatingsRepository {
   /// the customer wrote about drivers).
   // db/security-246 — same as customerGivenReviews above.
   Future<List<Map<String, dynamic>>> driverGivenReviews(String customerPhone, {int limit = 30}) async {
-    final rows = await sb.rpc('get_my_customer_received_notes', params: {'p_phone': customerPhone, 'p_limit': limit});
+    final rows = await sb.rpc('get_my_customer_received_notes', params: {'p_phone': customerPhone, 'p_limit': limit}).timeout(const Duration(seconds: 15));
     return List<Map<String, dynamic>>.from(rows as List);
   }
 
@@ -173,7 +173,7 @@ class RatingsRepository {
   /// just surfaced earlier (in the offer card) instead of after accepting.
   // Third-party aggregate only — see driverTrustBadge's comment above.
   Future<RatingSummary> customerReliability(String customerPhone) async {
-    final result = await sb.rpc('get_customer_reputation', params: {'p_phone': customerPhone});
+    final result = await sb.rpc('get_customer_reputation', params: {'p_phone': customerPhone}).timeout(const Duration(seconds: 15));
     final map = result as Map;
     return RatingSummary((map['avg'] as num).toDouble(), (map['count'] as num).toInt());
   }

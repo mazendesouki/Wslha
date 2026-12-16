@@ -14,7 +14,12 @@ import '../../core/supabase_client.dart';
 /// update_account_email() already did.
 class AccountRepository {
   Future<Map<String, dynamic>?> lookupAccount(String phone) async {
-    final rows = await sb.rpc('lookup_account', params: {'p_phone': phone});
+    // Same 15s timeout ApiSession's HTTP calls already use — a raw
+    // sb.rpc() call has no timeout of its own, so a hung (not failed)
+    // connection left account_screen.dart's loading spinner stuck
+    // forever; its Future.wait().catchError() only ever catches an
+    // actual error, never a Future that simply never resolves.
+    final rows = await sb.rpc('lookup_account', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     if (rows is List && rows.isNotEmpty) return Map<String, dynamic>.from(rows.first);
     return null;
   }
@@ -93,7 +98,7 @@ class AccountRepository {
       final list = data['addresses'];
       if (list is List) return List<Map<String, dynamic>>.from(list);
     }
-    final rows = await sb.rpc('list_saved_addresses', params: {'p_phone': phone});
+    final rows = await sb.rpc('list_saved_addresses', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     return List<Map<String, dynamic>>.from(rows as List);
   }
 

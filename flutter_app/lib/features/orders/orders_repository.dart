@@ -158,10 +158,14 @@ class OrdersRepository {
   Future<HistoryStats> fetchStats(String phone) async {
     // db/security-244 — orders/rides lost their open SELECT grant;
     // get_my_orders/get_my_rides return this phone's own rows instead.
+    // Timeout matches ApiSession's own 15s — a raw sb.rpc() call has none
+    // of its own, so a hung connection left account_screen.dart's loading
+    // spinner stuck forever (its catchError() only ever fires on an
+    // actual error, never on a Future that simply never resolves).
     final results = await Future.wait([
       sb.rpc('get_my_orders', params: {'p_phone': phone}),
       sb.rpc('get_my_rides', params: {'p_phone': phone}),
-    ]);
+    ]).timeout(const Duration(seconds: 15));
 
     final orders = results[0] as List;
     final rides = results[1] as List;
@@ -309,10 +313,14 @@ class OrdersRepository {
     // db/security-244 — orders/rides lost their open SELECT grant;
     // get_my_orders/get_my_rides return this phone's own rows, uncapped
     // (same reason this method exists — see its doc comment above).
+    // Timeout matches ApiSession's own 15s — a raw sb.rpc() call has none
+    // of its own, so a hung connection left orders_screen.dart's loading
+    // spinner stuck forever (its try/catch only ever fires on an actual
+    // error, never on a Future that simply never resolves).
     final results = await Future.wait([
       sb.rpc('get_my_orders', params: {'p_phone': phone}),
       sb.rpc('get_my_rides', params: {'p_phone': phone}),
-    ]);
+    ]).timeout(const Duration(seconds: 15));
 
     final orders = (results[0] as List).map((o) => _customerOrderRowToItem(o as Map<String, dynamic>));
     final rides = (results[1] as List).map((r) => _customerRideRowToItem(r as Map<String, dynamic>));

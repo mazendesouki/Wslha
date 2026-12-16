@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/error_messages.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -109,7 +110,7 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = isConnectivityError(e) ? context.tr('network_error_friendly') : e.toString();
         _loading = false;
       });
     }
