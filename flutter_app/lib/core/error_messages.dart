@@ -33,12 +33,22 @@ bool isConnectivityError(Object e) {
 /// before the user sees a failure at all. Only retries connectivity-class
 /// errors; anything else (an RLS denial, a real server/validation error)
 /// rethrows immediately so it isn't masked by a pointless retry.
+///
+/// [action] is wrapped in a 15s timeout (matching ApiSession's own HTTP
+/// calls) because a stalled connection -- one that never errors, never
+/// closes, just never responds -- would otherwise make `await action()`
+/// hang forever: `catch` only ever fires on an actual error, never on a
+/// Future that simply never completes. A timeout here turns that silent
+/// hang into a TimeoutException, which isConnectivityError() already
+/// recognizes, so it's retried once exactly like any other dropped
+/// connection instead of leaving the caller stuck indefinitely.
 Future<T> withConnectivityRetry<T>(Future<T> Function() action) async {
+  Future<T> attempt() => action().timeout(const Duration(seconds: 15));
   try {
-    return await action();
+    return await attempt();
   } catch (e) {
     if (!isConnectivityError(e)) rethrow;
     await Future.delayed(const Duration(milliseconds: 800));
-    return action();
+    return attempt();
   }
 }
