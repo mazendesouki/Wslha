@@ -90,7 +90,12 @@ class DriverRepository {
   Future<String?> fetchApprovalStatus(String phone) async {
     final data = await ApiSession.getJson('/api/profile/driver-application');
     if (data != null) return (data['application'] as Map<String, dynamic>?)?['status'] as String?;
-    final rows = await sb.rpc('get_my_driver_application', params: {'p_phone': phone});
+    // Same 15s timeout ApiSession's HTTP calls already use — a raw sb.rpc()
+    // call has no timeout of its own, so a hung (not failed) connection left
+    // driver_home_shell.dart's _loadingStatus spinner stuck forever (its
+    // catchError() only ever fires on an actual error, never on a Future
+    // that simply never resolves).
+    final rows = await sb.rpc('get_my_driver_application', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     if (rows is! List || rows.isEmpty) return null;
     return (rows.first as Map<String, dynamic>)['status'] as String?;
   }
@@ -134,7 +139,12 @@ class DriverRepository {
   /// contract as fetchPerformanceScore above).
   Future<int?> fetchTodayOnlineMinutes(String phone) async {
     try {
-      final result = await sb.rpc('get_driver_today_online_minutes', params: {'p_driver_phone': phone});
+      // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+      // comment for why: this sits in driver_home_screen.dart's _loadStats()
+      // Future.wait() alongside other stat fetches, and a hang here (not an
+      // error — this try/catch only ever catches a real one) would leave the
+      // whole stats row stuck at its initial blank values forever.
+      final result = await sb.rpc('get_driver_today_online_minutes', params: {'p_driver_phone': phone}).timeout(const Duration(seconds: 15));
       return (result as num?)?.toInt();
     } catch (_) {
       return null;
@@ -153,11 +163,15 @@ class DriverRepository {
   /// day's share. Omitted, behaves exactly as before (most recent N
   /// sessions overall) for the plain work-sessions log screen.
   Future<List<Map<String, dynamic>>> fetchOnlineSessions(String phone, {int limit = 30, DateTime? date}) async {
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung (not failed) connection here left
+    // driver_work_sessions_screen.dart's loading spinner stuck forever,
+    // since its catchError() only ever fires on an actual error.
     final rows = await sb.rpc('get_driver_online_sessions', params: {
       'p_driver_phone': phone,
       'p_limit': limit,
       if (date != null) 'p_date': '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-    });
+    }).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -169,7 +183,10 @@ class DriverRepository {
   /// ('excellent'/'good'/'average'/'poor'/'insufficient_data') computed
   /// server-side against app_settings-configurable thresholds.
   Future<List<Map<String, dynamic>>> fetchDailySummaries(String phone, {int days = 14}) async {
-    final rows = await sb.rpc('get_driver_daily_summaries', params: {'p_driver_phone': phone, 'p_days': days});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left driver_performance_
+    // screen.dart's loading spinner (_days == null) stuck forever.
+    final rows = await sb.rpc('get_driver_daily_summaries', params: {'p_driver_phone': phone, 'p_days': days}).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -184,7 +201,11 @@ class DriverRepository {
   /// instead of showing a wrong number.
   Future<int?> fetchPerformanceScore(String phone) async {
     try {
-      final result = await sb.rpc('driver_performance_score', params: {'p_driver_phone': phone});
+      // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+      // comment for why: this sits in driver_profile_screen.dart's _load()
+      // Future.wait(), and a hang (not an error — this try/catch only ever
+      // catches a real one) would leave that screen's loading spinner stuck.
+      final result = await sb.rpc('driver_performance_score', params: {'p_driver_phone': phone}).timeout(const Duration(seconds: 15));
       if (result is! Map) return null;
       final score = result['score'];
       return score is num ? score.round() : null;
@@ -550,7 +571,11 @@ class DriverRepository {
   /// Today/this-week completed trip+order counts (db/security-71) — a
   /// lightweight count query, unlike fetchTripStats' lifetime breakdown.
   Future<(int, int)> fetchProgress(String phone) async {
-    final result = await sb.rpc('get_driver_progress', params: {'p_driver_phone': phone});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: this sits in driver_profile_screen.dart's _load()
+    // Future.wait(), and a hang would leave that screen's loading spinner
+    // stuck forever.
+    final result = await sb.rpc('get_driver_progress', params: {'p_driver_phone': phone}).timeout(const Duration(seconds: 15));
     if (result is Map) {
       return (((result['today'] as num?) ?? 0).toInt(), ((result['week'] as num?) ?? 0).toInt());
     }
@@ -561,7 +586,11 @@ class DriverRepository {
   /// إحصائيات tab calls (see db/security-17-driver-trip-stats.sql, extended
   /// with a store_orders category by db/security-28-driver-profile.sql).
   Future<Map<String, dynamic>> fetchTripStats(String phone) async {
-    final result = await sb.rpc('get_driver_trip_stats', params: {'p_driver_phone': phone});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left driver_profile_screen.
+    // dart's loading spinner stuck forever (shared with driver_home_screen.
+    // dart's _loadStats() and ride_tracking_screen.dart).
+    final result = await sb.rpc('get_driver_trip_stats', params: {'p_driver_phone': phone}).timeout(const Duration(seconds: 15));
     if (result is Map) return Map<String, dynamic>.from(result);
     return {};
   }
@@ -575,11 +604,14 @@ class DriverRepository {
     String period = 'week',
     int periods = 8,
   }) async {
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left driver_profile_screen.
+    // dart's earnings card stuck on _earningsLoading forever.
     final rows = await sb.rpc('get_driver_earnings_breakdown', params: {
       'p_driver_phone': phone,
       'p_period': period,
       'p_periods': periods,
-    });
+    }).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return rows
         .map((r) => (
@@ -597,7 +629,10 @@ class DriverRepository {
   Future<List<({double lat, double lng, int rideCount, int orderCount, int demandCount})>> fetchDemandHotspots({
     int windowMinutes = 45,
   }) async {
-    final rows = await sb.rpc('get_demand_hotspots', params: {'p_window_minutes': windowMinutes});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left demand_hotspots_screen.
+    // dart's FutureBuilder spinner (connectionState != done) stuck forever.
+    final rows = await sb.rpc('get_demand_hotspots', params: {'p_window_minutes': windowMinutes}).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return rows
         .map((r) => (
@@ -616,7 +651,11 @@ class DriverRepository {
   Future<Map<String, dynamic>?> fetchVehicleInfo(String phone) async {
     final data = await ApiSession.getJson('/api/profile/driver-application');
     if (data != null) return data['application'] as Map<String, dynamic>?;
-    final rows = await sb.rpc('get_my_driver_application', params: {'p_phone': phone});
+    // Same 15s timeout ApiSession's HTTP calls already use — a raw sb.rpc()
+    // call has no timeout of its own, so a hung connection here left
+    // driver_profile_screen.dart's loading spinner stuck forever (its
+    // catchError() only ever fires on an actual error, not a hang).
+    final rows = await sb.rpc('get_my_driver_application', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     if (rows is! List || rows.isEmpty) return null;
     return Map<String, dynamic>.from(rows.first as Map);
   }
@@ -677,7 +716,10 @@ class DriverRepository {
   /// timed out before they ever saw it. Last 30 days; each row's
   /// stillAvailable says whether it can actually still be accepted.
   Future<List<MissedRequest>> fetchMissedRequests(String phone) async {
-    final rows = await sb.rpc('get_driver_missed_requests', params: {'p_driver_phone': phone});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left trip_log_screen.dart's
+    // FutureBuilder spinner (!snapshot.hasData) stuck forever.
+    final rows = await sb.rpc('get_driver_missed_requests', params: {'p_driver_phone': phone}).timeout(const Duration(seconds: 15));
     return (rows as List).cast<Map<String, dynamic>>().map(MissedRequest.fromRow).toList();
   }
 

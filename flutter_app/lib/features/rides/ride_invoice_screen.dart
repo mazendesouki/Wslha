@@ -41,7 +41,10 @@ class _RideInvoiceScreenState extends State<RideInvoiceScreen> {
     try {
       // db/security-244 — rides lost its open SELECT grant; get_ride_by_id
       // preserves the same "whoever has the link can view" behavior.
-      final rows = await sb.rpc('get_ride_by_id', params: {'p_ride_id': widget.rideId});
+      // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+      // comment for why: without it, a hung (not failed) connection left
+      // _loading stuck true forever, same bug as account_repository.dart's.
+      final rows = await sb.rpc('get_ride_by_id', params: {'p_ride_id': widget.rideId}).timeout(const Duration(seconds: 15));
       if (rows is! List || rows.isEmpty) throw Exception('ride_not_found');
       final row = Map<String, dynamic>.from(rows.first as Map);
       if (!mounted) return;

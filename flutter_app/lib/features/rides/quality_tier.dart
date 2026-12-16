@@ -61,7 +61,12 @@ class QualityTiersRepository {
 
   static Future<List<QualityTier>> refresh() async {
     try {
-      final rows = await sb.rpc('get_active_quality_tiers');
+      // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+      // comment for why: driver_profile_screen.dart's _load() awaits this
+      // inside a Future.wait() whose catchError() only ever fires on an
+      // actual error, never on a Future that simply never resolves, which
+      // would otherwise leave its _loading spinner stuck forever.
+      final rows = await sb.rpc('get_active_quality_tiers').timeout(const Duration(seconds: 15));
       if (rows is! List) return _cache = const [];
       final tiers = rows.map((r) => QualityTier.fromRow(r as Map<String, dynamic>)).toList();
       return _cache = tiers;
@@ -74,7 +79,8 @@ class QualityTiersRepository {
   /// driver_quality_tags), for the profile screen's dynamic checklist.
   static Future<List<String>> getDriverTags(String driverPhone) async {
     try {
-      final result = await sb.rpc('get_driver_quality_tags', params: {'p_driver_phone': driverPhone});
+      // 15s timeout — same reason as refresh() above.
+      final result = await sb.rpc('get_driver_quality_tags', params: {'p_driver_phone': driverPhone}).timeout(const Duration(seconds: 15));
       if (result is List) return result.cast<String>();
       return const [];
     } catch (_) {

@@ -9,7 +9,10 @@ import 'airport_fare.dart';
 /// approved drivers' real vehicles are offered, not a static catalog.
 class AirportRepository {
   Future<List<RegisteredVehicle>> fetchRegisteredVehicles() async {
-    final rows = await sb.rpc('get_available_driver_vehicles') as List;
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why: airport_screen.dart's _loadingVehicles spinner never
+    // leaves its loading state otherwise if this hangs instead of erroring.
+    final rows = await sb.rpc('get_available_driver_vehicles').timeout(const Duration(seconds: 15)) as List;
 
     final byKey = <String, RegisteredVehicle>{};
     for (final r in rows) {

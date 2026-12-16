@@ -9,7 +9,12 @@ class MerchantRepository {
   // longer works at all; get_my_store() does the same ownership lookup
   // server-side instead.
   Future<Map<String, dynamic>?> getStoreForOwner(String ownerPhone) async {
-    final rows = await sb.rpc('get_my_store', params: {'p_merchant_phone': ownerPhone});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: MerchantHomeScreen's initState() sets _loading =
+    // true before this await and only flips it back off in the .then()
+    // callback, so a hung (not failed) connection here left the screen
+    // spinning forever.
+    final rows = await sb.rpc('get_my_store', params: {'p_merchant_phone': ownerPhone}).timeout(const Duration(seconds: 15));
     if (rows is! List || rows.isEmpty) return null;
     return Map<String, dynamic>.from(rows.first as Map);
   }
@@ -50,10 +55,14 @@ class MerchantRepository {
   /// this is a deliberate "browse the past" view rather than the live
   /// kitchen board.
   Future<List<Map<String, dynamic>>> getOrderHistory(String merchantPhone, String storeId, {int limit = 200}) async {
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: MerchantOrderHistoryScreen's FutureBuilder blocks on
+    // this (initState() + RefreshIndicator pull-to-refresh both reassign
+    // _future from here), so a hung connection left it spinning forever.
     final rows = await sb.rpc('get_my_store_orders', params: {
       'p_merchant_phone': merchantPhone, 'p_store_id': storeId,
       'p_statuses': ['delivered', 'rejected', 'cancelled'], 'p_limit': limit,
-    });
+    }).timeout(const Duration(seconds: 15));
     return List<Map<String, dynamic>>.from(rows as List);
   }
 

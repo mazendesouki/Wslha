@@ -229,7 +229,10 @@ class RideRepository {
     // returns this phone's own rows, filtered/sorted client-side.
     final local = normalizeEgyptianPhone(phone);
     final intl = toIntlEgyptianPhone(phone);
-    final rows = await sb.rpc('get_my_rides', params: {'p_phone': phone});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why: ScheduledRidesScreen's FutureBuilder never leaves
+    // its spinner state otherwise if this hangs instead of erroring.
+    final rows = await sb.rpc('get_my_rides', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     final list = (rows as List)
         .cast<Map<String, dynamic>>()
         .where((r) => (r['customer_phone'] == local || r['customer_phone'] == intl) && r['status'] == 'scheduled')
@@ -297,7 +300,10 @@ class RideRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchMyRecurringSchedules(String phone) async {
-    final rows = await sb.rpc('list_my_recurring_schedules', params: {'p_customer_phone': phone});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why: RecurringRideSchedulesScreen's FutureBuilder never
+    // leaves its spinner state otherwise if this hangs instead of erroring.
+    final rows = await sb.rpc('list_my_recurring_schedules', params: {'p_customer_phone': phone}).timeout(const Duration(seconds: 15));
     if (rows is! List) return [];
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -515,7 +521,11 @@ class RideRepository {
   /// (driver_applications, keyed by phone). Same lookup rides.astro's
   /// loadDriverBadges() does on the web.
   Future<Map<String, dynamic>?> fetchDriverProfile(String driverPhone) async {
-    final rows = await sb.rpc('get_approved_driver_detail', params: {'p_driver_phone': driverPhone});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why: ride_tracking_screen.dart's driver-card FutureBuilder
+    // never leaves its spinner state otherwise if this hangs instead of
+    // erroring.
+    final rows = await sb.rpc('get_approved_driver_detail', params: {'p_driver_phone': driverPhone}).timeout(const Duration(seconds: 15));
     if (rows is! List || rows.isEmpty) return null;
     final profile = Map<String, dynamic>.from(rows.first as Map);
     // Prefer the driver's own up-to-date photo (accounts.avatar_url, the
@@ -538,7 +548,10 @@ class RideRepository {
   /// via lookup_account (security definer), since `accounts` itself has no
   /// direct SELECT grant for anon/authenticated.
   Future<String?> fetchAccountAvatar(String phone) async {
-    final rows = await sb.rpc('lookup_account', params: {'p_phone': phone});
+    // 15s timeout — see error_messages.dart's withConnectivityRetry doc
+    // comment for why, same as fetchDriverProfile() above (which calls
+    // into this).
+    final rows = await sb.rpc('lookup_account', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     if (rows is List && rows.isNotEmpty) return rows.first['avatar_url'] as String?;
     return null;
   }

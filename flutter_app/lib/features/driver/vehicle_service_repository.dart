@@ -234,10 +234,13 @@ class MaintenanceDueStatus {
 /// a per-driver fuel tank capacity used for the consumption summary.
 class VehicleServiceRepository {
   Future<List<VehicleServiceLog>> listMine(String driverPhone, {String? serviceType}) async {
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left vehicle_service_screen.
+    // dart's main list FutureBuilder spinner (!snap.hasData) stuck forever.
     final rows = await sb.rpc('list_my_vehicle_service_logs', params: {
       'p_driver_phone': driverPhone,
       'p_service_type': serviceType,
-    });
+    }).timeout(const Duration(seconds: 15));
     return (rows as List).map((r) => VehicleServiceLog.fromRow(r as Map<String, dynamic>)).toList();
   }
 
@@ -465,7 +468,11 @@ class VehicleServiceRepository {
     );
     if (cached != null) return cached.map(MaintenanceCatalogItem.fromRow).toList();
     try {
-      final rows = await sb.rpc('list_maintenance_catalog');
+      // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+      // comment for why: a hung connection here (no cache yet) left
+      // vehicle_service_type_selection_screen.dart's FutureBuilder spinner
+      // stuck forever (this try/catch only ever catches a real error).
+      final rows = await sb.rpc('list_maintenance_catalog').timeout(const Duration(seconds: 15));
       final list = (rows as List).cast<Map<String, dynamic>>();
       await DataCache.writeList('maintenance_catalog', list);
       return list.map(MaintenanceCatalogItem.fromRow).toList();
@@ -486,29 +493,38 @@ class VehicleServiceRepository {
   /// All of a driver's entries for one calendar month — db/security-151's
   /// monthly report RPC. [month] is 1-12.
   Future<List<VehicleServiceLog>> listMonthlyReport(String driverPhone, int year, int month) async {
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left vehicle_service_
+    // monthly_report_screen.dart's entries FutureBuilder spinner stuck.
     final rows = await sb.rpc('get_my_vehicle_service_monthly_report', params: {
       'p_driver_phone': driverPhone,
       'p_year': year,
       'p_month': month,
-    });
+    }).timeout(const Duration(seconds: 15));
     return (rows as List).map((r) => VehicleServiceLog.fromRow(r as Map<String, dynamic>)).toList();
   }
 
   /// Per-service-type cost/count subtotal for one calendar month — the UI
   /// sums these for the month's grand total.
   Future<List<VehicleServiceMonthlyTotal>> getMonthlyTotals(String driverPhone, int year, int month) async {
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left vehicle_service_
+    // monthly_report_screen.dart's totals FutureBuilder spinner stuck.
     final rows = await sb.rpc('get_my_vehicle_service_monthly_totals', params: {
       'p_driver_phone': driverPhone,
       'p_year': year,
       'p_month': month,
-    });
+    }).timeout(const Duration(seconds: 15));
     return (rows as List).map((r) => VehicleServiceMonthlyTotal.fromRow(r as Map<String, dynamic>)).toList();
   }
 
   /// Lifetime per-service rollup (frequency, total cost, last performed
   /// date) — not limited to one month, covers the vehicle's whole history.
   Future<List<VehicleServiceSummaryRow>> getServiceSummary(String driverPhone) async {
-    final rows = await sb.rpc('get_my_vehicle_service_summary', params: {'p_driver_phone': driverPhone});
+    // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+    // comment for why: a hung connection here left vehicle_service_
+    // summary_screen.dart's FutureBuilder spinner (!snap.hasData) stuck.
+    final rows = await sb.rpc('get_my_vehicle_service_summary', params: {'p_driver_phone': driverPhone}).timeout(const Duration(seconds: 15));
     return (rows as List).map((r) => VehicleServiceSummaryRow.fromRow(r as Map<String, dynamic>)).toList();
   }
 
@@ -527,7 +543,11 @@ class VehicleServiceRepository {
   /// Month-by-month totals for one year — db/security-225.
   Future<List<VehicleServiceYearlyMonthTotal>> getYearlyBreakdown(String driverPhone, int year) async {
     try {
-      final rows = await sb.rpc('get_my_vehicle_service_yearly_breakdown', params: {'p_driver_phone': driverPhone, 'p_year': year});
+      // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
+      // comment for why: a hung connection here left vehicle_service_
+      // monthly_report_screen.dart's year-overview FutureBuilder spinner
+      // stuck forever (this try/catch only ever catches a real error).
+      final rows = await sb.rpc('get_my_vehicle_service_yearly_breakdown', params: {'p_driver_phone': driverPhone, 'p_year': year}).timeout(const Duration(seconds: 15));
       return (rows as List).map((r) => VehicleServiceYearlyMonthTotal.fromRow(r as Map<String, dynamic>)).toList();
     } catch (_) {
       return [];
