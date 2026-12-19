@@ -1,27 +1,6 @@
 import 'date_format_ar.dart';
 import 'invoice_data.dart';
-import '../features/orders/orders_repository.dart' show statusAr;
-
-// ARGB ints matching AppColors (core/theme.dart) — kept as plain ints here
-// (not importing Flutter's Color) so this file stays usable from the
-// PDF builder without pulling in package:flutter.
-const int _colorPrimary = 0xFF0E4B49;
-const int _colorSuccess = 0xFF16A34A;
-const int _colorError = 0xFFDC2626;
-const int _colorFaint = 0xFF9CA3AF;
-
-const Map<String, int> _statusColor = {
-  'delivered': _colorSuccess,
-  'completed': _colorSuccess,
-  'rejected': _colorError,
-  'cancelled': _colorError,
-  'pending': _colorFaint,
-  'preparing': _colorPrimary,
-  'on_the_way': _colorPrimary,
-  'accepted': _colorPrimary,
-  'arrived': _colorPrimary,
-  'in_progress': _colorPrimary,
-};
+import 'order_status_labels.dart';
 
 /// Shared invoice text builders — used both for the WhatsApp share text
 /// (shareTextViaWhatsApp) and as the body of the printed PDF (invoice_pdf.dart),
@@ -149,7 +128,7 @@ InvoiceData buildRideInvoiceData(Map<String, dynamic> r) {
     title: isAirport ? 'فاتورة توصيل مطار' : 'فاتورة رحلة',
     invoiceNumber: _shortId(r['id']),
     statusLabel: statusAr[status] ?? status,
-    statusColor: _statusColor[status] ?? _colorFaint,
+    statusColor: statusColor[status] ?? colorFaint,
     dateLabel: createdAt != null ? arDateTime(createdAt) : null,
     customerName: r['customer_name'] as String?,
     customerPhone: r['customer_phone'] as String?,
@@ -178,7 +157,7 @@ InvoiceData buildOrderInvoiceData(Map<String, dynamic> o) {
     title: 'فاتورة طلب من ${o['store_name'] ?? 'المتجر'}',
     invoiceNumber: _shortId(o['code'] ?? o['id']),
     statusLabel: statusAr[status] ?? status,
-    statusColor: _statusColor[status] ?? _colorFaint,
+    statusColor: statusColor[status] ?? colorFaint,
     dateLabel: createdAt != null ? arDateTime(createdAt) : null,
     customerName: o['customer_name'] as String?,
     customerPhone: o['customer_phone'] as String?,
@@ -255,7 +234,7 @@ InvoiceData buildPeriodReportInvoiceData({
     title: 'تقرير مالي',
     invoiceNumber: '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}',
     statusLabel: periodLabel,
-    statusColor: _colorPrimary,
+    statusColor: colorPrimary,
     dateLabel: arDateTime(now),
     customerName: personName.isNotEmpty ? personName : null,
     customerPhone: personPhone,

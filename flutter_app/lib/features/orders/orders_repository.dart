@@ -1,6 +1,9 @@
 import '../../core/api_session.dart';
+import '../../core/order_status_labels.dart' show statusAr;
 import '../../core/phone_utils.dart';
 import '../../core/supabase_client.dart';
+
+export '../../core/order_status_labels.dart' show statusAr;
 
 /// A single history item — either an `orders` row (courier/delivery/store)
 /// or a `rides` row, normalized to one shape for a combined feed. Mirrors
@@ -64,19 +67,6 @@ class HistoryStats {
   final num totalSpent;
   HistoryStats({required this.totalOrders, required this.totalRides, required this.totalSpent});
 }
-
-const Map<String, String> statusAr = {
-  'pending': 'قيد الانتظار',
-  'preparing': 'قيد التجهيز',
-  'on_the_way': 'في الطريق',
-  'delivered': 'تم التسليم',
-  'rejected': 'مرفوض',
-  'cancelled': 'ملغاة',
-  'accepted': 'تم القبول',
-  'arrived': 'وصل السائق',
-  'in_progress': 'جارية',
-  'completed': 'مكتملة',
-};
 
 const _kOrderTerminalStatuses = {'delivered', 'rejected', 'cancelled'};
 

@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/date_format_ar.dart';
 import '../../core/i18n.dart';
+import '../../core/services/places_service.dart' show PlaceResult;
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../airport/airport_screen.dart';
 import '../orders/order_invoice_screen.dart';
 import '../orders/orders_repository.dart' show statusAr;
-import '../rides/places_service.dart' show PlaceResult;
 import '../rides/ride_invoice_screen.dart';
 import '../rides/rides_screen.dart';
 import '../stores/cart_store.dart';

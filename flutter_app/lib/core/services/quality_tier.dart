@@ -1,4 +1,4 @@
-import '../../core/supabase_client.dart';
+import '../rpc_gateway.dart';
 
 /// One row from `quality_tiers` (db/security-251) — the single source of
 /// truth for vehicle-quality-level pricing, replacing the old fixed
@@ -59,14 +59,14 @@ class QualityTiersRepository {
     return refresh();
   }
 
-  static Future<List<QualityTier>> refresh() async {
+  static Future<List<QualityTier>> refresh({RpcGateway gateway = defaultRpcGateway}) async {
     try {
       // 15s timeout — see error_messages.dart's withConnectivityRetry doc
       // comment for why: driver_profile_screen.dart's _load() awaits this
       // inside a Future.wait() whose catchError() only ever fires on an
       // actual error, never on a Future that simply never resolves, which
       // would otherwise leave its _loading spinner stuck forever.
-      final rows = await sb.rpc('get_active_quality_tiers').timeout(const Duration(seconds: 15));
+      final rows = await gateway.rpc('get_active_quality_tiers').timeout(const Duration(seconds: 15));
       if (rows is! List) return _cache = const [];
       final tiers = rows.map((r) => QualityTier.fromRow(r as Map<String, dynamic>)).toList();
       return _cache = tiers;
@@ -77,10 +77,10 @@ class QualityTiersRepository {
 
   /// This driver's current tier tags (db/security-251's
   /// driver_quality_tags), for the profile screen's dynamic checklist.
-  static Future<List<String>> getDriverTags(String driverPhone) async {
+  static Future<List<String>> getDriverTags(String driverPhone, {RpcGateway gateway = defaultRpcGateway}) async {
     try {
       // 15s timeout — same reason as refresh() above.
-      final result = await sb.rpc('get_driver_quality_tags', params: {'p_driver_phone': driverPhone}).timeout(const Duration(seconds: 15));
+      final result = await gateway.rpc('get_driver_quality_tags', params: {'p_driver_phone': driverPhone}).timeout(const Duration(seconds: 15));
       if (result is List) return result.cast<String>();
       return const [];
     } catch (_) {
@@ -90,9 +90,9 @@ class QualityTiersRepository {
 
   /// Replaces driver_repository.dart's old updateQualityFlag (hardcoded to
   /// the 3 has_ac/is_clean/is_modern columns) — any active tier id works.
-  static Future<bool> setDriverTag(String driverPhone, String tierId, bool enabled) async {
+  static Future<bool> setDriverTag(String driverPhone, String tierId, bool enabled, {RpcGateway gateway = defaultRpcGateway}) async {
     try {
-      final result = await sb.rpc('set_driver_quality_tag', params: {
+      final result = await gateway.rpc('set_driver_quality_tag', params: {
         'p_phone': driverPhone,
         'p_tier_id': tierId,
         'p_enabled': enabled,

@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/i18n.dart';
+import '../../core/services/places_service.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
-import 'places_service.dart';
 
 /// Precise-pin confirmation — Google's Places Autocomplete/Details can only
 /// return a broad area's *centroid* for a general suggestion (a

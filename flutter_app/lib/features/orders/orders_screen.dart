@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../core/error_messages.dart';
 import '../../core/i18n.dart';
+import '../../core/services/places_service.dart' show PlaceResult;
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/order_history_sections.dart' as sections;
 import '../airport/airport_screen.dart';
-import '../rides/places_service.dart' show PlaceResult;
 import '../rides/ride_tracking_screen.dart';
 import '../rides/rides_screen.dart';
 import '../stores/cart_store.dart';

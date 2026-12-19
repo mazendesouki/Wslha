@@ -11,6 +11,8 @@ import '../../core/location_share.dart';
 import '../../core/maps_launcher.dart';
 import '../../core/notifications.dart';
 import '../../core/pricing_settings.dart';
+import '../../core/services/directions_service.dart';
+import '../../core/services/places_service.dart' show PlaceResult;
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_network_image.dart';
@@ -27,9 +29,7 @@ import '../ratings/rate_sheet.dart';
 import '../ratings/ratings_repository.dart';
 import '../ratings/trust_badge.dart';
 import '../support/support_screen.dart';
-import 'directions_service.dart';
 import 'fare_calculator.dart' show haversineKm, roadFactor;
-import 'places_service.dart' show PlaceResult;
 import 'ride_chat_screen.dart';
 import 'ride_repository.dart';
 

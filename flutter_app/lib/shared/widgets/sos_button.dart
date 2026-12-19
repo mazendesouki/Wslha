@@ -7,6 +7,7 @@ import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/sos_service.dart';
 import '../../core/theme.dart';
+import '../../features/safety/emergency_contacts_repository.dart';
 import '../../features/safety/emergency_contacts_screen.dart';
 
 /// The زرار طوارئ shown during an active ride (both customer and driver
@@ -32,7 +33,7 @@ class SosButton extends StatelessWidget {
     final session = await SessionStore.load();
     if (session == null || !context.mounted) return;
 
-    final result = await SosService().trigger(phone: session.phone, role: role, rideId: rideId);
+    final result = await SosService(contactsSource: EmergencyContactsRepository()).trigger(phone: session.phone, role: role, rideId: rideId);
     if (!context.mounted) return;
 
     if (!result.hadContacts) {

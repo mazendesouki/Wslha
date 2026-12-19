@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import '../../core/pricing_settings.dart';
+import '../../core/services/quality_tier.dart';
 import '../airport/airport_fare.dart' show qualityMultiplier;
-import 'quality_tier.dart';
 
 // db/security-251 — the admin-managed tier list is the real source of
 // truth now; the old qualityMultiplier map (still fixed to

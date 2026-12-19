@@ -1,7 +1,7 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../features/safety/emergency_contacts_repository.dart';
+import 'emergency_contact.dart';
 import 'supabase_client.dart';
 
 class SosResult {
@@ -20,7 +20,8 @@ class SosResult {
 /// to hit send themselves — neither Android nor iOS let a third-party app
 /// silently send SMS, which is the correct, expected behavior.
 class SosService {
-  final _contactsRepo = EmergencyContactsRepository();
+  final EmergencyContactsSource _contactsRepo;
+  SosService({required EmergencyContactsSource contactsSource}) : _contactsRepo = contactsSource;
 
   Future<SosResult> trigger({
     required String phone,

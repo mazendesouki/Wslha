@@ -2,9 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/i18n.dart';
+import '../../core/services/places_service.dart';
 import '../../core/theme.dart';
 import 'location_confirm_screen.dart';
-import 'places_service.dart';
 
 class AddressField extends StatefulWidget {
   final String label;
