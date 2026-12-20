@@ -20,6 +20,12 @@ interface Service {
   // بالساعة" or "عقود الشركات" was never wired up to load anything —
   // it just showed a permanently-stuck loading spinner (see git history).
   illustration?: string;
+  // True only for services with literally nothing built behind them yet
+  // (no web page, no app screen, no DB table/trigger) — not for services
+  // that are merely app-only (delivery/airport) or admin-paused
+  // (corporate, whose own /business page already shows a live
+  // "unavailable" state via is_service_active()).
+  comingSoon?: boolean;
 }
 
 // Flat, brand-colored SVG illustrations (self-contained — no external
@@ -111,12 +117,13 @@ const SERVICES: Service[] = [
     title:      'مندوب مخصص لشحنتك من عنوان لعنوان',
     desc:       'محتاج توصّل مستند أو طرد لحد تاني في دمياط؟ سائق مخصص يستلم من عندك ويوصّل مباشرة للمستلم — بدون ما تتحرك من مكانك.',
     features:   ['استلام من عنوانك مباشرة', 'تتبع لحظي للشحنة', 'تأكيد تسليم بكود سري', 'أسعار حسب حجم الشحنة والمسافة', 'دفع كاش أو إلكتروني'],
-    cta:        'اطلب مندوباً',
+    cta:        'اعرف أكتر',
     ctaHref:    '/courier',
     badge:      '📦',
     badgeLabel: 'مستندات وطرود',
     variant:    'light',
     illustration: ICON_COURIER,
+    comingSoon: true,
   },
   {
     id:         'merchant-delivery',
@@ -139,12 +146,13 @@ const SERVICES: Service[] = [
     title:      'للسفر الطويل وقضاء حوائجك',
     desc:       'رحلة للقاهرة أو الإسكندرية أو أي محافظة بعيدة؟ ولا محتاج سائق يقضي حوائجك ويفضل تحت أمرك؟ احجز سائق بسعر ثابت للساعة، وهو معاك طول المدة.',
     features:   ['مثالية للسفر بين المحافظات', 'حجز من ساعتين لـ12 ساعة', 'من 300 ج.م/ساعة حسب فئة السيارة', 'نفس تتبع الرحلة اللحظي', 'دفع كاش أو إلكتروني'],
-    cta:        'اطلب سائقاً الآن',
+    cta:        'اعرف أكتر',
     ctaHref:    '/hourly',
     badge:      '🕐',
     badgeLabel: 'سائق تحت الطلب',
     variant:    'light',
     illustration: ICON_HOURLY,
+    comingSoon: true,
   },
   {
     id:         'business',
@@ -165,6 +173,56 @@ const SERVICES: Service[] = [
 ---
 
 <style>
+  /* ── Quick-jump nav ──────────────────────────────────────── */
+  .services-nav {
+    background: var(--color-bg);
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--sp-3) var(--sp-6);
+  }
+
+  .services-nav__inner {
+    max-width: var(--container);
+    margin: 0 auto;
+    display: flex;
+    gap: var(--sp-2);
+    overflow-x: auto;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .services-nav__inner::-webkit-scrollbar { display: none; }
+
+  .services-nav__link {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-2) var(--sp-4);
+    border-radius: var(--radius-full);
+    background: var(--color-bg-soft);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semi);
+    text-decoration: none;
+    transition: background var(--ease), border-color var(--ease);
+  }
+  .services-nav__link:hover,
+  .services-nav__link:focus-visible {
+    background: var(--color-primary-light);
+    border-color: var(--color-primary);
+  }
+  .services-nav__link--soon { opacity: .8; }
+
+  .services-nav__soon-tag {
+    font-size: 10px;
+    font-weight: var(--weight-bold);
+    background: var(--color-accent);
+    color: #241a0a;
+    padding: 1px 7px;
+    border-radius: var(--radius-full);
+    margin-inline-start: 2px;
+  }
+
   /* ── Split sections ─────────────────────────────────────── */
   .split {
     padding: var(--sp-20) var(--sp-6);
@@ -198,6 +256,17 @@ const SERVICES: Service[] = [
 
   .split--tinted .split__label {
     background: #fff;
+  }
+
+  .split__soon-badge {
+    display: inline-block;
+    background: var(--color-accent);
+    color: #241a0a;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    padding: var(--sp-1) var(--sp-3);
+    border-radius: var(--radius-full);
+    margin: 0 var(--sp-2) var(--sp-4);
   }
 
   .split__title {
@@ -244,6 +313,13 @@ const SERVICES: Service[] = [
     background-repeat: no-repeat;
     flex-shrink: 0;
   }
+
+  .btn--soon {
+    background: transparent;
+    color: var(--color-text-muted);
+    border: 2px solid var(--color-border);
+  }
+  .btn--soon:hover { background: var(--color-bg-soft); }
 
   .split__visual {
     border-radius: var(--radius-2xl);
@@ -338,6 +414,20 @@ const SERVICES: Service[] = [
     subtitle="من التوصيل المحلي إلى المطار، لدينا الحل المناسب لك"
   />
 
+  <!-- Quick-jump nav: lets a visitor go straight to a service's card
+       instead of scrolling past all six. -->
+  <nav class="services-nav" aria-label="روابط سريعة لخدمات الصفحة">
+    <div class="services-nav__inner">
+      {SERVICES.map(svc => (
+        <a href={`#${svc.id}`} class:list={['services-nav__link', svc.comingSoon && 'services-nav__link--soon']}>
+          <span aria-hidden="true">{svc.emoji}</span>
+          {svc.label}
+          {svc.comingSoon && <span class="services-nav__soon-tag">قريباً</span>}
+        </a>
+      ))}
+    </div>
+  </nav>
+
   <!-- Services (local + airport) -->
   {SERVICES.map((svc, i) => (
     <section
@@ -348,12 +438,13 @@ const SERVICES: Service[] = [
       <div class:list={['split__inner', i % 2 !== 0 && 'split__inner--reverse']}>
         <div>
           <span class="split__label">{svc.label}</span>
+          {svc.comingSoon && <span class="split__soon-badge">🔜 قريباً</span>}
           <h2 class="split__title" id={`${svc.id}-title`}>{svc.title}</h2>
           <p class="split__desc">{svc.desc}</p>
           <ul class="split__features">
             {svc.features.map(f => <li>{f}</li>)}
           </ul>
-          <a href={svc.ctaHref} class="btn btn--accent">{svc.cta}</a>
+          <a href={svc.ctaHref} class:list={['btn', svc.comingSoon ? 'btn--soon' : 'btn--accent']}>{svc.cta}</a>
         </div>
         <div class="split__visual">
           {svc.illustration ? (

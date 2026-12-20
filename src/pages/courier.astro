@@ -1,6 +1,9 @@
 ---
-// Booking is now app-only — see AppDownloadCTA. Was previously a live
-// document/parcel courier booking form.
+// Not built yet on web or in the app (confirmed: the app's "طرود
+// ومستندات" tile opens a plain "coming soon" placeholder screen, and
+// this page previously, incorrectly, claimed it was "app-only"). Shows
+// an honest "coming soon" state via ServiceShowcase's comingSoon prop
+// until a real booking flow exists on either surface.
 import ServiceShowcase from '../components/ServiceShowcase.astro';
 
 const features = [
@@ -24,8 +27,9 @@ const steps = [
   badge="📦 توصيل مستندات وطرود"
   title="مستنداتك وطرودك توصل بأمان"
   subtitle="سائق مخصص ينقل مستنداتك أو طردك من عنوان لعنوان داخل دمياط — بدون ما تحتاج تخرج من مكانك."
-  intro="خدمة توصيل المستندات والطرود بقت متاحة بس من تطبيق وصّلها للعميل — احجز مندوب مخصص وطردك يوصل من غير ما تتحرك من مكانك."
+  intro="خدمة توصيل المستندات والطرود — مندوب مخصص يوصّل طردك من عنوان لعنوان من غير ما تتحرك من مكانك."
   features={features}
   steps={steps}
   pricingNote="السعر بيتحدد حسب المسافة بين نقطة الاستلام ونقطة التسليم."
+  comingSoon
 />

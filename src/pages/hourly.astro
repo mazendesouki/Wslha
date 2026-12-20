@@ -1,6 +1,9 @@
 ---
-// Booking is now app-only — see AppDownloadCTA. Was previously a live
-// hourly/on-demand driver-hire booking form.
+// Not built yet on web or in the app — there's no 'hourly' ride_type or
+// screen anywhere in the codebase, and this page previously,
+// incorrectly, claimed it was "app-only". Shows an honest "coming soon"
+// state via ServiceShowcase's comingSoon prop until a real booking flow
+// exists on either surface.
 import ServiceShowcase from '../components/ServiceShowcase.astro';
 
 const features = [
@@ -24,8 +27,9 @@ const steps = [
   badge="🕐 سائق تحت الطلب"
   title="سائق تحت أمرك بالساعة"
   subtitle="للرحلات والسفر الطويل بين المحافظات — القاهرة، الإسكندرية، وأي وجهة بعيدة — وقضاء حوائجك اليومية، بالساعة حسب فئة السيارة."
-  intro="خدمة السائق تحت الطلب بقت متاحة بس من تطبيق وصّلها للعميل — احجز سائق للمدة اللي تحتاجها، سواء لرحلة طويلة أو مشاوير يومك."
+  intro="خدمة السائق تحت الطلب — احجز سائق للمدة اللي تحتاجها، سواء لرحلة طويلة أو مشاوير يومك."
   features={features}
   steps={steps}
   pricingNote="السعر بيتحدد بالساعة حسب فئة السيارة، ويظهرلك تقديري كامل قبل تأكيد الحجز."
+  comingSoon
 />

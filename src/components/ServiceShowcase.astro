@@ -18,15 +18,25 @@ interface Props {
   steps: Step[];
   pricingNote?: string;
   offers?: string[];
+  // True for a service with no booking path anywhere yet (web or app).
+  // Swaps the misleading "download the app to book this" CTA for an
+  // honest "still being built" notice instead.
+  comingSoon?: boolean;
 }
 
-const { pageId, metaTitle, metaDescription, badge, title, subtitle, intro, features, steps, pricingNote, offers } = Astro.props;
+const { pageId, metaTitle, metaDescription, badge, title, subtitle, intro, features, steps, pricingNote, offers, comingSoon = false } = Astro.props;
 ---
 
 <Layout title={metaTitle} description={metaDescription} page={pageId}>
   <PageHero badge={badge} title={title} subtitle={subtitle} />
 
   <section class="showcase">
+    {comingSoon && (
+      <div class="showcase__soon-banner" role="status">
+        <span class="showcase__soon-badge">🔜 قريباً</span>
+        <p>الخدمة لسه بنجهزها وهتتوفر قريباً — الوصف والخطوات اللي تحت توضح لك هتشتغل إزاي أول ما تطلق.</p>
+      </div>
+    )}
     <p class="showcase__intro">{intro}</p>
 
     <div class="showcase__features">
@@ -63,7 +73,7 @@ const { pageId, metaTitle, metaDescription, badge, title, subtitle, intro, featu
 
     {pricingNote && <p class="showcase__pricing-note">💳 {pricingNote}</p>}
 
-    <AppDownloadCTA />
+    {!comingSoon && <AppDownloadCTA />}
 
     <p class="showcase__stores-note">
       عايز تتسوق من متجر؟ <a href="/stores">تصفح المتاجر مباشرة من الموقع</a> — مفيش داعي تحمّل التطبيق لده.
@@ -73,6 +83,20 @@ const { pageId, metaTitle, metaDescription, badge, title, subtitle, intro, featu
 
 <style>
   .showcase { max-width: 900px; margin: 0 auto; padding: var(--sp-10) var(--sp-6) var(--sp-20); background: var(--color-bg); }
+
+  .showcase__soon-banner {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3);
+    background: var(--color-bg-soft); border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg); padding: var(--sp-4) var(--sp-5);
+    margin-bottom: var(--sp-6); max-width: 640px; margin-inline: auto;
+  }
+  .showcase__soon-banner p { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted); line-height: 1.7; }
+  .showcase__soon-badge {
+    flex-shrink: 0; background: var(--color-accent); color: #241a0a;
+    font-weight: var(--weight-bold); font-size: var(--text-sm);
+    padding: var(--sp-1) var(--sp-4); border-radius: var(--radius-full);
+  }
+
   .showcase__intro {
     font-size: var(--text-lg); color: var(--color-text-muted); line-height: 1.9;
     text-align: center; max-width: 640px; margin: 0 auto var(--sp-10);
