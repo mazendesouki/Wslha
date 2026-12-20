@@ -1987,6 +1987,12 @@
                 <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.75rem">المسافة: <span id="calc-distance-val" style="font-weight:800">8</span> كم</label>
                 <input type="range" id="calc-distance" min="1" max="30" step="0.5" value="8" style="width:100%;margin-top:.3rem" oninput="document.getElementById('calc-distance-val').textContent = this.value"/>
 
+                <div style="margin-top:1rem;padding:.75rem;background:#FFFBEB;border:1px dashed #FBBF24;border-radius:8px">
+                  <label style="font-size:.75rem;color:#92400E;font-weight:700;display:block;margin-bottom:.3rem">🧪 سعر الكم للتجربة (اختياري، ج.م)</label>
+                  <input class="search-input" id="calc-rate-override" type="number" min="0" step="0.1" placeholder="سيب الخانة فاضية لاستخدام السعر المحفوظ"/>
+                  <div style="font-size:.7rem;color:#92400E;margin-top:.3rem">للمعاينة بس — لو حطيت رقم هنا، الحاسبة هتحسب على أساسه بدل سعر الكم المحفوظ فوق، من غير ما تحفظ أو تغيّر أي حاجة فعلية. سيبها فاضية عشان تشوف السعر الحقيقي الحالي.</div>
+                </div>
+
                 <button class="btn btn--primary btn--sm" onclick="runPricingCalculator()" id="calc-run-btn" style="margin-top:1rem;width:100%">🧮 احسب السعر</button>
               </div>
               <div style="background:#F1F5F9;border-radius:10px;padding:1rem">
@@ -3007,6 +3013,8 @@ async function runPricingCalculator() {
   const stopsCount = Math.max(0, parseInt(document.getElementById('calc-stops').value, 10) || 0);
   const distance = parseFloat(document.getElementById('calc-distance').value) || 1;
   const zoneKeyword = rideType === 'local' ? (document.getElementById('calc-zone').value || null) : null;
+  const overrideRaw = document.getElementById('calc-rate-override').value.trim();
+  const rateOverride = overrideRaw === '' ? null : Math.max(0, parseFloat(overrideRaw) || 0);
 
   try {
     const fare = await sbRpcJson('preview_ride_fare', {
@@ -3017,6 +3025,7 @@ async function runPricingCalculator() {
       p_to_area: zoneKeyword,
       p_stops: Array.from({ length: stopsCount }, () => ({})),
       p_airport_quality_tier: null,
+      p_rate_per_km_override: rateOverride,
     });
     if (fare === null || fare === undefined) {
       errorEl.textContent = 'نوع الرحلة ده مفيهوش إعادة حساب من السيرفر (زي رحلات المطار) — جرّب محلي أو خارج المحافظة.';
@@ -3025,6 +3034,9 @@ async function runPricingCalculator() {
       document.getElementById('calc-r-model').textContent = CALC_CATEGORY_LABELS[model] || model;
       document.getElementById('calc-r-distance').textContent = `${distance} كم`;
       document.getElementById('calc-r-total').textContent = `${Number(fare).toFixed(2)} ج.م`;
+      document.getElementById('calc-r-note').textContent = rateOverride !== null
+        ? `⚠️ السعر ده محسوب بسعر كم تجريبي (${rateOverride} ج.م) مش السعر المحفوظ فعليًا — للمعاينة بس، مفيش حاجة اتغيّرت.`
+        : 'الحساب ده بيستخدم نفس دالة التسعير الحقيقية (compute_ride_fare) اللي بيحسب بيها السيرفر سعر الرحلات الفعلية.';
       resultEl.style.display = 'block';
     }
   } catch (e) {
