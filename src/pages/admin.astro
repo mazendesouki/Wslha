@@ -1941,6 +1941,74 @@
             </div>
           </div>
         </div>
+        <!-- Pricing calculator — a live preview that calls the exact same
+             compute_ride_fare()/preview_ride_fare() the server uses to
+             price real rides (db/security-272), not a separate copy of
+             the formula — so it can never drift from what a customer is
+             actually charged. It always reflects the SAVED pricing
+             settings above, not whatever is currently typed but unsaved. -->
+        <div class="card" style="grid-column:1/-1">
+          <div class="card__head"><span class="card__title">🧮 حاسبة التسعير</span></div>
+          <div class="card__body">
+            <p style="font-size:.8rem;color:#64748B;margin-bottom:1rem">
+              اعرف السعر اللي هيتحسب فعليًا لأي رحلة — الحاسبة دي بتستخدم نفس دالة التسعير الحقيقية اللي بيحسب بيها السيرفر سعر الرحلات وقت إنشائها فعليًا (مش نسخة تانية من المعادلة)، وبتقرأ القيم المحفوظة فعليًا في "تسعيرة المشاوير" فوق. لو عدّلت رقم هناك من غير ما تحفظه، احفظه الأول عشان الحاسبة تحسب بالقيمة الجديدة.
+            </p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1.25rem;align-items:start">
+              <div>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-bottom:.4rem">نوع الرحلة</label>
+                <select class="search-input" id="calc-ride-type" onchange="onCalcRideTypeChange()">
+                  <option value="local">محلي (داخل دمياط)</option>
+                  <option value="external">خارج المحافظة</option>
+                </select>
+
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.75rem;margin-bottom:.4rem">فئة السيارة</label>
+                <select class="search-input" id="calc-category">
+                  <option value="elantra">🚗 سيدان</option>
+                  <option value="tucson">🚙 SUV</option>
+                  <option value="h1">🚐 ميكروباص / فان</option>
+                </select>
+
+                <div id="calc-zone-wrap">
+                  <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.75rem;margin-bottom:.4rem">المنطقة</label>
+                  <select class="search-input" id="calc-zone">
+                    <option value="">داخل المدينة (من غير رسوم منطقة إضافية)</option>
+                    <option value="رأس البر">رأس البر</option>
+                    <option value="الصناعية">الصناعية / الميناء</option>
+                    <option value="فارسكور">أطراف المحافظة (فارسكور وغيرها)</option>
+                  </select>
+                </div>
+
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.75rem;margin-bottom:.4rem">موديل السيارة (سنة)</label>
+                <input class="search-input" id="calc-year" type="number" min="1990" max="2100" step="1" value="2022"/>
+
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.75rem;margin-bottom:.4rem">عدد الوقفات الإضافية</label>
+                <input class="search-input" id="calc-stops" type="number" min="0" max="10" step="1" value="0"/>
+
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.75rem">المسافة: <span id="calc-distance-val" style="font-weight:800">8</span> كم</label>
+                <input type="range" id="calc-distance" min="1" max="30" step="0.5" value="8" style="width:100%;margin-top:.3rem" oninput="document.getElementById('calc-distance-val').textContent = this.value"/>
+
+                <button class="btn btn--primary btn--sm" onclick="runPricingCalculator()" id="calc-run-btn" style="margin-top:1rem;width:100%">🧮 احسب السعر</button>
+              </div>
+              <div style="background:#F1F5F9;border-radius:10px;padding:1rem">
+                <div id="calc-result-empty" style="font-size:.82rem;color:#64748B;text-align:center;padding:1.5rem 0">اضبط البيانات واضغط "احسب السعر"</div>
+                <div id="calc-result" style="display:none">
+                  <div style="display:flex;justify-content:space-between;font-size:.82rem;padding:.3rem 0;border-bottom:1px solid #E2E8F0">
+                    <span style="color:#64748B">الفئة</span><span id="calc-r-model" style="font-weight:700"></span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:.82rem;padding:.3rem 0;border-bottom:1px solid #E2E8F0">
+                    <span style="color:#64748B">المسافة</span><span id="calc-r-distance" style="font-weight:700"></span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:.75rem">
+                    <span style="font-weight:800">الإجمالي التقديري</span>
+                    <span id="calc-r-total" style="font-size:1.4rem;font-weight:900;color:#0E4B49"></span>
+                  </div>
+                  <div id="calc-r-note" style="font-size:.72rem;color:#94A3B8;margin-top:.5rem">الحساب ده بيستخدم نفس دالة التسعير الحقيقية (compute_ride_fare) اللي بيحسب بيها السيرفر سعر الرحلات الفعلية.</div>
+                </div>
+                <div id="calc-result-error" style="display:none;font-size:.82rem;font-weight:700;color:#DC2626;text-align:center;padding:1rem 0"></div>
+              </div>
+            </div>
+          </div>
+        </div>
         <!-- Feature flags — every optional feature the apps ship gets an
              on/off switch here (db/security-72), so it can be turned off
              from here without a new app release. -->
@@ -2903,6 +2971,68 @@ async function sbRpcJson(fn, body) {
     throw new Error(detail || `فشل الطلب (${r.status})`);
   }
   return await r.json();
+}
+
+/* ═══════════════════ SETTINGS — Pricing calculator ═══════════════════ */
+// Maps the calculator's category dropdown to one representative
+// vehicle_rates.id per category (a real, existing row — not a made-up
+// id) so preview_ride_fare() can resolve a category the same way a real
+// ride does. Fuel-cost is the one part of the fare that varies slightly
+// per specific model within a category (km_per_liter), so this preview
+// uses each category's roughly-median model for that sub-component —
+// documented here rather than silent, since it's the one place this
+// tool is an estimate rather than exact for every possible model.
+const CALC_CATEGORY_LABELS = { elantra: 'سيدان', tucson: 'SUV', h1: 'ميكروباص / فان' };
+
+function onCalcRideTypeChange() {
+  // fare_zones only affect the 'local' branch of compute_ride_fare() —
+  // an 'external' ride ignores to_area entirely, so hide the zone picker
+  // rather than let it silently do nothing.
+  const isLocal = document.getElementById('calc-ride-type').value === 'local';
+  document.getElementById('calc-zone-wrap').style.display = isLocal ? '' : 'none';
+}
+
+async function runPricingCalculator() {
+  const btn = document.getElementById('calc-run-btn');
+  const emptyEl = document.getElementById('calc-result-empty');
+  const resultEl = document.getElementById('calc-result');
+  const errorEl = document.getElementById('calc-result-error');
+  emptyEl.style.display = 'none'; resultEl.style.display = 'none'; errorEl.style.display = 'none';
+  const prevLabel = btn.textContent;
+  btn.disabled = true; btn.textContent = 'جاري الحساب…';
+
+  const rideType = document.getElementById('calc-ride-type').value;
+  const model = document.getElementById('calc-category').value;
+  const year = parseInt(document.getElementById('calc-year').value, 10) || 2022;
+  const stopsCount = Math.max(0, parseInt(document.getElementById('calc-stops').value, 10) || 0);
+  const distance = parseFloat(document.getElementById('calc-distance').value) || 1;
+  const zoneKeyword = rideType === 'local' ? (document.getElementById('calc-zone').value || null) : null;
+
+  try {
+    const fare = await sbRpcJson('preview_ride_fare', {
+      p_vehicle_model: model,
+      p_vehicle_year: year,
+      p_ride_type: rideType,
+      p_distance_km: distance,
+      p_to_area: zoneKeyword,
+      p_stops: Array.from({ length: stopsCount }, () => ({})),
+      p_airport_quality_tier: null,
+    });
+    if (fare === null || fare === undefined) {
+      errorEl.textContent = 'نوع الرحلة ده مفيهوش إعادة حساب من السيرفر (زي رحلات المطار) — جرّب محلي أو خارج المحافظة.';
+      errorEl.style.display = 'block';
+    } else {
+      document.getElementById('calc-r-model').textContent = CALC_CATEGORY_LABELS[model] || model;
+      document.getElementById('calc-r-distance').textContent = `${distance} كم`;
+      document.getElementById('calc-r-total').textContent = `${Number(fare).toFixed(2)} ج.م`;
+      resultEl.style.display = 'block';
+    }
+  } catch (e) {
+    errorEl.textContent = e?.message || 'تعذّر حساب السعر — حاول تاني';
+    errorEl.style.display = 'block';
+  } finally {
+    btn.disabled = false; btn.textContent = prevLabel;
+  }
 }
 
 // driver_applications/merchant_applications SELECT is locked down
