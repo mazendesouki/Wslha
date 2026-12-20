@@ -1,6 +1,5 @@
 ---
 import Layout from '../components/layout.astro';
-import BottomNav from '../components/BottomNav.astro';
 import {
   TRIP_RATES, RIDE_BASE_FARE, RIDE_MIN_FARE, RIDE_TIERS,
   FARE_ZONES, STANDARD_ZONE, loadPricingSettings,
@@ -485,12 +484,6 @@ try {
   .trust__value { font-size: var(--text-4xl); font-weight: 600; color: var(--color-text); }
   .trust__label { margin-top: 6px; font-size: var(--text-sm); line-height: 1.7; color: var(--color-text-muted); }
 
-  /* The bottom nav owns the bottom of the screen on mobile — lift the
-     WhatsApp bubble clear of it instead of letting the two overlap. */
-  @media (max-width: 767px) {
-    :global(.whatsapp-float) { bottom: calc(76px + env(safe-area-inset-bottom)); }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .reveal { opacity: 1; transform: none; }
   }
@@ -943,8 +936,6 @@ try {
       </div>
     </section>
   </div>
-
-  <BottomNav currentPage="home" />
 
   <!-- Live meter values for the estimator, read from data/airports.ts (and
        the admin's app_settings) at build time — see FARE above. -->

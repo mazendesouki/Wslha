@@ -138,8 +138,8 @@ import Layout from '../components/layout.astro';
     align-items: center; gap: 10px;
   }
   .recipient-box.visible { display: flex; }
-  /* (Removed the page's own .bottom-nav / .bn-item / .bn-plus — the bottom
-     navigation now comes only from the global Layout to avoid duplication.) */
+  /* The mobile bottom nav bar (formerly BottomNav.astro) has been removed
+     from the website entirely — do not re-add it here or anywhere else. */
   .auth-box {
     background: #fff; border-radius: 16px; padding: 48px 24px;
     text-align: center; margin: 24px 14px; box-shadow: 0 2px 12px rgba(0,0,0,.07);
@@ -279,8 +279,6 @@ import Layout from '../components/layout.astro';
     </div>
   </div>
 
-  <!-- Bottom navigation is provided globally by the Layout (BottomNav.astro);
-       the page no longer renders its own to avoid a duplicate/overlapping bar. -->
   <div class="w-toast" id="w-toast"></div>
 </Layout>
 
