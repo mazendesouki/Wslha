@@ -664,6 +664,19 @@ class DriverRepository {
     return Map<String, dynamic>.from(rows.first as Map);
   }
 
+  /// The driver's own latest replacement-vehicle request (any status), if
+  /// any — driver_vehicle_change_requests. No token-verified /api route
+  /// exists for this one yet (unlike fetchVehicleInfo above), so this goes
+  /// straight to the RPC, same as fetchDemandHotspots/fetchMissedRequests
+  /// below. Document uploads for the request itself stay on the web form
+  /// (wslha.vercel.app/driver-dashboard#change-vehicle) — this app only
+  /// ever reads the status back.
+  Future<Map<String, dynamic>?> fetchVehicleChangeRequest(String phone) async {
+    final rows = await sb.rpc('get_my_driver_vehicle_change_request', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
+    if (rows is! List || rows.isEmpty) return null;
+    return Map<String, dynamic>.from(rows.first as Map);
+  }
+
   /// db/security-233 — mirrors merchant_set_wallet_numbers
   /// (merchant_repository.dart): a driver's self-declared receiving wallet
   /// numbers, shown to the customer on the order tracking screen once this

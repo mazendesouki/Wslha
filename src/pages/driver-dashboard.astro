@@ -734,6 +734,188 @@ import PageHero from '../components/PageHero.astro';
           <div id="plate-msg" style="display:none;font-size:.78rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
         </div>
 
+        <!-- Vehicle change request — self-service swap of the driver's
+             registered vehicle (driver_vehicle_change_requests), reviewed
+             by an admin before it's applied to the live application.
+             #change-vehicle is a fixed deep-link target the mobile app
+             links to — keep this id exactly as-is. -->
+        <div class="acct-card" id="change-vehicle">
+          <div class="acct-card__header">
+            <div class="acct-card__title">🚗 تغيير السيارة</div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin-bottom:.9rem">
+            <div style="background:var(--color-bg-soft);border-radius:10px;padding:.6rem;text-align:center">
+              <div style="font-size:.95rem;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="vc-current-model">—</div>
+              <div style="font-size:.68rem;color:var(--color-text-faint)">السيارة الحالية</div>
+            </div>
+            <div style="background:var(--color-bg-soft);border-radius:10px;padding:.6rem;text-align:center">
+              <div style="font-size:.95rem;font-weight:900" id="vc-current-year">—</div>
+              <div style="font-size:.68rem;color:var(--color-text-faint)">سنة الصنع</div>
+            </div>
+            <div style="background:var(--color-bg-soft);border-radius:10px;padding:.6rem;text-align:center">
+              <div style="font-size:.95rem;font-weight:900;direction:ltr" id="vc-current-plate">—</div>
+              <div style="font-size:.68rem;color:var(--color-text-faint)">رقم اللوحة</div>
+            </div>
+          </div>
+
+          <div id="vc-banner" style="display:none;margin-bottom:.9rem"></div>
+
+          <div id="vc-form">
+            <div style="font-size:var(--text-xs);color:var(--color-text-faint);margin-bottom:var(--sp-3)">
+              هتقدّم طلب تغيير سيارتك المسجّلة — هيراجعه فريق وصّلها قبل ما يتفعّل على حسابك. مينفعش يكون عندك أكتر من طلب تغيير قيد المراجعة في نفس الوقت.
+            </div>
+
+            <div style="margin-bottom:.6rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">فئة السيارة *</label>
+              <select id="vc-category" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
+                <option value="sedan">🚗 سيدان</option>
+                <option value="suv">🚙 SUV / كروز</option>
+                <option value="van">🚐 ميكروباص</option>
+                <option value="motorcycle">🏍️ دراجة نارية</option>
+                <option value="cargo">📦 سيارة نقل أغراض</option>
+                <option value="box_truck">🚛 سيارة نقل بصندوق مغلق</option>
+                <option value="flatbed">🛻 سيارة نقالة سيارات (سطحة)</option>
+              </select>
+            </div>
+
+            <div style="margin-bottom:.6rem" id="vc-fg-model-select">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الماركة والموديل *</label>
+              <select id="vc-model-select" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
+                <option value="">اختر السيارة…</option>
+              </select>
+            </div>
+            <div style="margin-bottom:.6rem;display:none" id="vc-fg-model-text">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الماركة والموديل *</label>
+              <input id="vc-model-text" type="text" placeholder="مثال: هوندا CG 125" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem">
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">سنة الصنع *</label>
+                <input id="vc-year" type="number" min="2000" max="2030" placeholder="مثال: 2022" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+              </div>
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">اللون *</label>
+                <input id="vc-color" type="text" placeholder="مثال: أبيض" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem">
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">نوع الملكية *</label>
+                <select id="vc-ownership" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
+                  <option value="owned">ملكي</option>
+                  <option value="rented">إيجار</option>
+                  <option value="borrowed">مستعارة</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">حالة السيارة *</label>
+                <select id="vc-condition" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
+                  <option value="new">🆕 جديدة</option>
+                  <option value="used" selected>🔁 مستعملة</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-bottom:.6rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">رقم اللوحة *</label>
+              <input id="vc-reg-number" type="text" dir="ltr" placeholder="مثال: أ ب ج 1234" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+            </div>
+            <div style="margin-bottom:.6rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">تاريخ انتهاء رخصة السيارة *</label>
+              <input id="vc-reg-expiry" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+            </div>
+            <div style="margin-bottom:.6rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة رخصة السيارة *</label>
+              <input type="file" id="vc-reg-input" accept="image/*"/>
+              <img id="vc-reg-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+              <div id="vc-reg-status" style="font-size:.72rem;margin-top:4px"></div>
+            </div>
+            <div style="margin-bottom:.6rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة لوحة الترقيم *</label>
+              <input type="file" id="vc-plate-input" accept="image/*"/>
+              <img id="vc-plate-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+              <div id="vc-plate-status" style="font-size:.72rem;margin-top:4px"></div>
+            </div>
+
+            <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 14px;font-size:.78rem;color:#1E3A8A;line-height:1.6;margin-bottom:.6rem">
+              📝 أمسك ورقة مكتوباً عليها بخط يدك: "أنا [اسمك] بغيّر سيارتي المسجّلة في وصّلها"، وصوّرها، واكتب نفس النص تحت.
+            </div>
+            <div style="margin-bottom:.6rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة الورقة المكتوبة *</label>
+              <input type="file" id="vc-handwritten-input" accept="image/*"/>
+              <img id="vc-handwritten-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+              <div id="vc-handwritten-status" style="font-size:.72rem;margin-top:4px"></div>
+            </div>
+            <div style="margin-bottom:.9rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">اكتب نفس النص هنا *</label>
+              <textarea id="vc-hw-text" rows="2" placeholder="أنا [اسمك] بغيّر سيارتي المسجّلة في وصّلها" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit;resize:vertical"></textarea>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.9rem">
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الواجهة الأمامية *</label>
+                <input type="file" id="vc-front-input" accept="image/*"/>
+                <img id="vc-front-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+                <div id="vc-front-status" style="font-size:.72rem;margin-top:4px"></div>
+              </div>
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الخلف *</label>
+                <input type="file" id="vc-back-input" accept="image/*"/>
+                <img id="vc-back-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+                <div id="vc-back-status" style="font-size:.72rem;margin-top:4px"></div>
+              </div>
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الجانب الأيمن *</label>
+                <input type="file" id="vc-right-input" accept="image/*"/>
+                <img id="vc-right-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+                <div id="vc-right-status" style="font-size:.72rem;margin-top:4px"></div>
+              </div>
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الجانب الأيسر *</label>
+                <input type="file" id="vc-left-input" accept="image/*"/>
+                <img id="vc-left-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+                <div id="vc-left-status" style="font-size:.72rem;margin-top:4px"></div>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem">
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">انتهاء التأمين <small style="font-weight:500">(اختياري)</small></label>
+                <input id="vc-insurance-expiry" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+              </div>
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة وثيقة التأمين <small style="font-weight:500">(اختياري)</small></label>
+                <input type="file" id="vc-insurance-input" accept="image/*"/>
+                <img id="vc-insurance-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+                <div id="vc-insurance-status" style="font-size:.72rem;margin-top:4px"></div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.9rem">
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">انتهاء الفحص الدوري <small style="font-weight:500">(اختياري)</small></label>
+                <input id="vc-inspection-expiry" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+              </div>
+              <div>
+                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة شهادة الفحص الدوري <small style="font-weight:500">(اختياري)</small></label>
+                <input type="file" id="vc-inspection-input" accept="image/*"/>
+                <img id="vc-inspection-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
+                <div id="vc-inspection-status" style="font-size:.72rem;margin-top:4px"></div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:.9rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">ملاحظة (اختياري)</label>
+              <textarea id="vc-note" rows="2" placeholder="مثال: بعت عربيتي القديمة واشتريت دي بدالها" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit;resize:vertical"></textarea>
+            </div>
+
+            <button class="btn btn--primary" id="vc-submit-btn" style="width:100%">📤 إرسال طلب التغيير</button>
+            <div id="vc-msg" style="display:none;font-size:.78rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
+          </div>
+        </div>
+
         <!-- Ratings -->
         <div class="acct-card">
           <div class="acct-card__header">
@@ -981,6 +1163,14 @@ import PageHero from '../components/PageHero.astro';
   /* ── Auth guard ── */
   let driver = null;
   try { const raw = localStorage.getItem('wslha_user'); driver = raw ? JSON.parse(raw) : null; } catch {}
+
+  // Vehicle-change-request card (#change-vehicle) — uploaded photo URLs
+  // for the in-progress form, and the driver's own latest
+  // driver_applications row (reused from fetchDriverApplicationRows so we
+  // don't fetch the same data a second way just to show the current
+  // vehicle summary).
+  let _vcUploads = {};
+  let _lastAppRow = null;
 
   const authPrompt = document.getElementById('auth-prompt');
   const mainDash   = document.getElementById('main-dash');
@@ -2248,6 +2438,260 @@ import PageHero from '../components/PageHero.astro';
     return res.ok ? await res.json() : [];
   }
 
+  // ── Vehicle change request (#change-vehicle card) ──────────────────
+  // Same 29-model catalog as driver.astro's registration form (panel-3) —
+  // a car category (sedan/suv/van) picks from here via a <select>,
+  // everything else (motorcycle/cargo/box_truck/flatbed) stays free text,
+  // same convention as currentModelName()/currentModelId() there.
+  const VC_VEHICLE_CATALOG = [
+    {id:'mg5', name:'إم جي 5', category:'sedan'},
+    {id:'bmw3', name:'بي إم دبليو الفئة 3', category:'sedan'},
+    {id:'peugeot301', name:'بيجو 301', category:'sedan'},
+    {id:'corolla', name:'تويوتا كورولا', category:'sedan'},
+    {id:'logan', name:'رينو لوجان', category:'sedan'},
+    {id:'octavia', name:'سكودا أوكتافيا', category:'sedan'},
+    {id:'optra', name:'شيفروليه أوبترا', category:'sedan'},
+    {id:'fiattipo', name:'فيات تيبو', category:'sedan'},
+    {id:'cerato', name:'كيا سيراتو', category:'sedan'},
+    {id:'mercc', name:'مرسيدس الفئة C', category:'sedan'},
+    {id:'sunny', name:'نيسان صني', category:'sedan'},
+    {id:'arrizo', name:'شيري اريزو', category:'sedan'},
+    {id:'elantra', name:'هيونداي إلنترا', category:'sedan'},
+    {id:'mgzs', name:'إم جي ZS', category:'suv'},
+    {id:'landcruiser', name:'تويوتا لاند كروزر', category:'suv'},
+    {id:'grandcherokee', name:'جيب جراند شيروكي', category:'suv'},
+    {id:'compass', name:'جيب كومباس', category:'suv'},
+    {id:'tiggo8', name:'شيري تيجو 8', category:'suv'},
+    {id:'sportage', name:'كيا سبورتاج', category:'suv'},
+    {id:'pajero', name:'ميتسوبيشي باجيرو', category:'suv'},
+    {id:'xtrail', name:'نيسان إكس تريل', category:'suv'},
+    {id:'patrol', name:'نيسان باترول', category:'suv'},
+    {id:'tucson', name:'هيونداي توسان', category:'suv'},
+    {id:'creta', name:'هيونداي كريتا', category:'suv'},
+    {id:'traveller', name:'بيجو ترافيلر', category:'van'},
+    {id:'hiace', name:'تويوتا هاي إيس', category:'van'},
+    {id:'carnival', name:'كيا كارنيفال', category:'van'},
+    {id:'sprinter', name:'مرسيدس سبرينتر', category:'van'},
+    {id:'xpander', name:'ميتسوبيشي إكسباندر', category:'van'},
+    {id:'h1', name:'هيونداي H1', category:'van'},
+  ];
+  function vcIsCarCategory(cat) { return cat === 'sedan' || cat === 'suv' || cat === 'van'; }
+  function vcBuildModelOptions(category) {
+    const sel = document.getElementById('vc-model-select');
+    if (!sel) return;
+    const prev = sel.value;
+    const items = VC_VEHICLE_CATALOG.filter(v => v.category === category);
+    sel.innerHTML = '<option value="">اختر السيارة…</option>' +
+      items.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
+    if (items.some(v => v.id === prev)) sel.value = prev;
+  }
+  function vcApplyCategory(cat) {
+    const isCar = vcIsCarCategory(cat);
+    const selFg  = document.getElementById('vc-fg-model-select');
+    const textFg = document.getElementById('vc-fg-model-text');
+    if (selFg)  selFg.style.display  = isCar ? '' : 'none';
+    if (textFg) textFg.style.display = isCar ? 'none' : '';
+    if (isCar) vcBuildModelOptions(cat);
+  }
+  function vcCurrentModelName() {
+    const cat = document.getElementById('vc-category')?.value;
+    if (vcIsCarCategory(cat)) {
+      const sel = document.getElementById('vc-model-select');
+      if (!sel || !sel.value) return '';
+      const opt = sel.selectedOptions[0];
+      return opt ? opt.textContent : '';
+    }
+    return (document.getElementById('vc-model-text')?.value || '').trim();
+  }
+  function vcCurrentModelId() {
+    const cat = document.getElementById('vc-category')?.value;
+    return vcIsCarCategory(cat) ? (document.getElementById('vc-model-select')?.value || null) : null;
+  }
+  document.getElementById('vc-category')?.addEventListener('change', (e) => vcApplyCategory(e.target.value));
+  vcApplyCategory(document.getElementById('vc-category')?.value || 'sedan');
+
+  // Storage upload mechanics copied from driver.astro's vehicle-section
+  // handleUpload (direct fetch to the public 'documents' bucket, same
+  // apikey/Bearer SB_KEY headers) — simplified to this file's own
+  // plate-photo convention (no duplicate/AI document-content check, which
+  // this file's plate-photo upload above doesn't do either).
+  const VC_UPLOAD_KEYS = ['reg', 'plate', 'handwritten', 'front', 'back', 'right', 'left', 'insurance', 'inspection'];
+  async function vcUploadFile(file, key) {
+    const status  = document.getElementById(`vc-${key}-status`);
+    const preview = document.getElementById(`vc-${key}-preview`);
+    if (preview) {
+      const reader = new FileReader();
+      reader.onload = (ev) => { preview.src = ev.target.result; preview.style.display = 'block'; };
+      reader.readAsDataURL(file);
+    }
+    if (status) { status.textContent = '⏳ جاري الرفع…'; status.style.color = 'var(--color-text-faint)'; }
+    try {
+      const ext  = (file.name.split('.').pop() || 'jpg').toLowerCase();
+      const path = `driver-vehicle-change/${driver.phone}/${key}-${Date.now()}.${ext}`;
+      const res = await fetch(`${SB_URL}/storage/v1/object/documents/${path}`, {
+        method: 'POST',
+        headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': file.type || 'image/jpeg' },
+        body: file,
+      });
+      if (res.ok) {
+        _vcUploads[key] = `${SB_URL}/storage/v1/object/public/documents/${path}`;
+        if (status) { status.textContent = '✅ تم الرفع بنجاح'; status.style.color = '#16A34A'; }
+      } else {
+        delete _vcUploads[key];
+        if (status) { status.textContent = '❌ تعذّر الرفع، حاول مرة أخرى'; status.style.color = '#DC2626'; }
+      }
+    } catch {
+      delete _vcUploads[key];
+      if (status) { status.textContent = '❌ تعذّر الرفع، حاول مرة أخرى'; status.style.color = '#DC2626'; }
+    }
+  }
+  VC_UPLOAD_KEYS.forEach((key) => {
+    document.getElementById(`vc-${key}-input`)?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) vcUploadFile(file, key);
+    });
+  });
+
+  // Access-token-first, phone-trust-RPC-fallback — same shape as
+  // fetchDriverApplicationRows/fetchDriverBalance above.
+  async function fetchMyVehicleChangeRequest(phone) {
+    try {
+      const token = await getValidAccessToken();
+      if (token) {
+        const r = await fetch('/api/driver/vehicle-change-request', { headers: { Authorization: 'Bearer ' + token } });
+        if (r.ok) { const { request } = await r.json(); return request || null; }
+      }
+    } catch {}
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_driver_vehicle_change_request`, {
+        method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: phone }),
+      });
+      const rows = res.ok ? await res.json() : [];
+      return Array.isArray(rows) && rows[0] ? rows[0] : null;
+    } catch { return null; }
+  }
+
+  // appRow: the driver's current driver_applications row (reused from
+  // fetchDriverApplicationRows, not re-fetched). vc: the latest
+  // driver_vehicle_change_requests row for this phone, or null.
+  function renderVehicleChangeSection(appRow, vc) {
+    const curModel = document.getElementById('vc-current-model');
+    const curYear  = document.getElementById('vc-current-year');
+    const curPlate = document.getElementById('vc-current-plate');
+    if (curModel) curModel.textContent = appRow?.vehicle_model || '—';
+    if (curYear)  curYear.textContent  = appRow?.vehicle_year || '—';
+    if (curPlate) curPlate.textContent = appRow?.vehicle_reg_number || '—';
+
+    const banner = document.getElementById('vc-banner');
+    const form   = document.getElementById('vc-form');
+    if (!banner || !form) return;
+
+    if (vc && vc.status === 'pending') {
+      // One pending request at a time, same as submit_driver_vehicle_
+      // change_request enforces server-side — hide the form instead of
+      // letting the driver hit that rejection blind.
+      banner.innerHTML = '<div class="approval-banner pending"><div class="approval-banner__icon">⏳</div><div><div class="approval-banner__title">طلبك قيد المراجعة</div><div class="approval-banner__sub">قدّمت طلب تغيير سيارة وهو الآن قيد مراجعة فريق وصّلها. مش هينفع تقدّم طلب جديد لحد ما يتم البت في ده.</div></div></div>';
+      banner.style.display = 'block';
+      form.style.display = 'none';
+      return;
+    }
+
+    if (vc && vc.status === 'rejected') {
+      const reason = vc.rejection_reason ? `سبب الرفض: ${escapeHtml(vc.rejection_reason)}` : 'تقدر تقدّم طلب جديد.';
+      banner.innerHTML = `<div class="approval-banner rejected"><div class="approval-banner__icon">❌</div><div><div class="approval-banner__title">تم رفض طلب التغيير السابق</div><div class="approval-banner__sub">${reason}</div></div></div>`;
+      banner.style.display = 'block';
+    } else {
+      banner.style.display = 'none';
+    }
+    form.style.display = '';
+  }
+
+  function vcShowMsg(text, ok) {
+    const msg = document.getElementById('vc-msg');
+    if (!msg) return;
+    msg.textContent = text;
+    msg.style.cssText = `display:block;background:${ok ? '#DCFCE7' : '#FEE2E2'};color:${ok ? '#14532D' : '#991B1B'};font-size:.78rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem`;
+  }
+
+  document.getElementById('vc-submit-btn')?.addEventListener('click', async () => {
+    if (!driver) return;
+    const btn = document.getElementById('vc-submit-btn');
+
+    const category   = document.getElementById('vc-category').value;
+    const modelName  = vcCurrentModelName();
+    const modelId    = vcCurrentModelId();
+    const year       = parseInt(document.getElementById('vc-year').value, 10) || null;
+    const color      = (document.getElementById('vc-color').value || '').trim();
+    const ownership  = document.getElementById('vc-ownership').value;
+    const condition  = document.getElementById('vc-condition').value;
+    const regNumber  = (document.getElementById('vc-reg-number').value || '').trim();
+    const regExpiry  = document.getElementById('vc-reg-expiry').value;
+    const hwText     = (document.getElementById('vc-hw-text').value || '').trim();
+    const driverNote = (document.getElementById('vc-note').value || '').trim();
+    const insExpiry  = document.getElementById('vc-insurance-expiry').value || null;
+    const inspExpiry = document.getElementById('vc-inspection-expiry').value || null;
+
+    const REQUIRED_UPLOADS = ['reg', 'plate', 'handwritten', 'front', 'back', 'right', 'left'];
+    const missingUploads = REQUIRED_UPLOADS.filter((k) => !_vcUploads[k]);
+
+    if (!modelName || !year || !color || !regNumber || !regExpiry || !hwText || missingUploads.length) {
+      vcShowMsg('⚠️ استكمل كل الحقول والصور المطلوبة (*) قبل الإرسال', false);
+      return;
+    }
+
+    btn.disabled = true; btn.textContent = 'جاري الإرسال...';
+    try {
+      const token = await getValidAccessToken();
+      if (!token) {
+        vcShowMsg('⚠️ يجب تسجيل الدخول من جديد لإرسال الطلب', false);
+        btn.disabled = false; btn.textContent = '📤 إرسال طلب التغيير';
+        return;
+      }
+      const res = await fetch('/api/driver/vehicle-change-request', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vehicle_category: category,
+          vehicle_model: modelName,
+          vehicle_model_id: modelId,
+          vehicle_year: year,
+          vehicle_color: color,
+          vehicle_ownership: ownership,
+          vehicle_condition: condition,
+          vehicle_reg_number: regNumber,
+          vehicle_reg_expiry: regExpiry,
+          vehicle_reg_photo_url: _vcUploads.reg,
+          plate_photo_url: _vcUploads.plate,
+          handwritten_photo_url: _vcUploads.handwritten,
+          vehicle_front_url: _vcUploads.front,
+          vehicle_back_url: _vcUploads.back,
+          vehicle_right_url: _vcUploads.right,
+          vehicle_left_url: _vcUploads.left,
+          insurance_expiry: insExpiry,
+          insurance_photo_url: _vcUploads.insurance || null,
+          inspection_expiry: inspExpiry,
+          inspection_photo_url: _vcUploads.inspection || null,
+          driver_note: driverNote || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        // Show the RPC's own Arabic validation message verbatim (e.g.
+        // "في طلب تغيير سيارة قيد المراجعة بالفعل...") instead of a
+        // generic failure string.
+        vcShowMsg('❌ ' + (data.message || 'تعذّر إرسال الطلب، حاول مرة أخرى'), false);
+      } else {
+        vcShowMsg('✅ تم إرسال طلب تغيير السيارة بنجاح، وهيتراجع قريب', true);
+        showToast('✅ تم إرسال طلب تغيير السيارة');
+        const freshVc = await fetchMyVehicleChangeRequest(driver.phone);
+        renderVehicleChangeSection(_lastAppRow, freshVc);
+      }
+    } catch {
+      vcShowMsg('حدث خطأ، حاول مرة أخرى', false);
+    }
+    btn.disabled = false; btn.textContent = '📤 إرسال طلب التغيير';
+  });
+
   /* ── Load approval status ── */
   async function loadApprovalStatus() {
     if (!driver) return;
@@ -2454,7 +2898,7 @@ import PageHero from '../components/PageHero.astro';
     if (!driver) return;
     loadCashReminders();
     // Parallel fetches
-    const [walletBalance, walletTxs, pointsSummary, ratingsRes, tripStatsRes, appRowsRes, qualityTiersRes, myQualityTagsRes] = await Promise.allSettled([
+    const [walletBalance, walletTxs, pointsSummary, ratingsRes, tripStatsRes, appRowsRes, qualityTiersRes, myQualityTagsRes, vcRequestRes] = await Promise.allSettled([
       fetchDriverBalance(driver.phone),
       fetchDriverWalletTx(driver.phone),
       fetchDriverPoints(driver.phone),
@@ -2484,6 +2928,9 @@ import PageHero from '../components/PageHero.astro';
       fetch(`${SB_URL}/rest/v1/rpc/get_driver_quality_tags`, {
         method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_driver_phone: driver.phone }),
       }),
+      // #change-vehicle card — status of this driver's own latest
+      // vehicle-change request, if any.
+      fetchMyVehicleChangeRequest(driver.phone),
     ]);
 
     // Trip count (rides + orders completed lifetime)
@@ -2498,10 +2945,17 @@ import PageHero from '../components/PageHero.astro';
     try {
       const appRows = appRowsRes.value;
       const app = Array.isArray(appRows) && appRows[0] ? appRows[0] : null;
+      _lastAppRow = app;
       const plateInput = document.getElementById('plate-num-input');
       if (plateInput && app?.vehicle_reg_number) plateInput.value = app.vehicle_reg_number;
       const platePrev = document.getElementById('plate-photo-preview');
       if (platePrev && app?.plate_photo_url) { platePrev.src = app.plate_photo_url; platePrev.style.display = 'block'; }
+    } catch {}
+
+    // #change-vehicle — current vehicle summary (reused from the same
+    // appRows fetched just above) + pending/rejected status banner.
+    try {
+      renderVehicleChangeSection(_lastAppRow, vcRequestRes.value ?? null);
     } catch {}
 
     // Quality tiers (db/security-251) — dynamic, admin-managed list

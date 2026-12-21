@@ -255,6 +255,25 @@ const Map<String, Map<String, String>> batchBStrings = {
   'driver_profile_vehicle_label': {'ar': 'السيارة', 'en': 'Vehicle'},
   'driver_profile_vehicle_plate_prefix': {'ar': 'لوحة:', 'en': 'Plate:'},
   'driver_profile_vehicle_model_year_prefix': {'ar': 'موديل:', 'en': 'Model year:'},
+  'driver_profile_vehicle_change_button': {'ar': 'سيارتي', 'en': 'My Vehicle'},
+  'driver_vehicle_change_title': {'ar': 'تغيير السيارة', 'en': 'Change Vehicle'},
+  'driver_vehicle_change_current_vehicle_title': {'ar': 'سيارتك الحالية', 'en': 'Your current vehicle'},
+  'driver_vehicle_change_pending_banner': {
+    'ar': 'طلبك قيد المراجعة من الإدارة',
+    'en': 'Your request is under review by the admin team',
+  },
+  'driver_vehicle_change_rejected_banner': {'ar': 'تم رفض الطلب', 'en': 'Request rejected'},
+  'driver_vehicle_change_rejected_reason_prefix': {'ar': 'سبب الرفض:', 'en': 'Reason:'},
+  'driver_vehicle_change_rejected_resubmit_hint': {
+    'ar': 'ممكن تقدّم طلب جديد بسيارة بديلة.',
+    'en': 'You can submit a new replacement vehicle request.',
+  },
+  'driver_vehicle_change_cta': {'ar': 'قدّم سيارة بديلة', 'en': 'Submit a replacement vehicle'},
+  'driver_vehicle_change_cta_pending': {'ar': 'تابع حالة الطلب', 'en': 'Check request status'},
+  'driver_vehicle_change_cta_pending_hint': {
+    'ar': 'عندك طلب قيد المراجعة بالفعل، مينفعش تقدّم طلب جديد لحد ما يتم الرد عليه.',
+    'en': "You already have a request under review — you can't submit a new one until it's answered.",
+  },
   'driver_profile_quality_toggle_save_failed': {'ar': 'تعذّر الحفظ، حاول تاني', 'en': "Couldn't save — try again"},
   'driver_profile_wallets_title': {'ar': '📱 أرقام المحافظ الإلكترونية', 'en': '📱 Mobile wallet numbers'},
   'driver_profile_wallets_hint': {

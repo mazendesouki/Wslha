@@ -20,6 +20,7 @@ import '../account/account_repository.dart';
 import '../ratings/ratings_list_screen.dart';
 import '../ratings/ratings_repository.dart';
 import '../referrals/referral_screen.dart';
+import 'change_vehicle_screen.dart';
 import 'driver_repository.dart';
 import 'driver_work_sessions_screen.dart';
 import 'vehicle_service_monthly_report_screen.dart';
@@ -545,6 +546,19 @@ class DriverProfileScreenState extends State<DriverProfileScreen> {
                       ),
                       icon: const Icon(Icons.history_outlined),
                       label: Text(context.tr('driver_profile_sessions_button')),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ChangeVehicleScreen(phone: widget.session.phone),
+                        ),
+                      ),
+                      icon: const Icon(Icons.directions_car_outlined),
+                      label: Text(context.tr('driver_profile_vehicle_change_button')),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),

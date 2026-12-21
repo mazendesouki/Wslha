@@ -378,6 +378,10 @@
       <span class="nav-item__icon">🚗</span> السائقون
       <span class="nav-item__badge hidden" id="badge-drivers">0</span>
     </button>
+    <button class="nav-item" data-section="vehicle-changes">
+      <span class="nav-item__icon">🚙</span> طلبات تغيير السيارة
+      <span class="nav-item__badge hidden" id="badge-vehicle-changes">0</span>
+    </button>
     <button class="nav-item" data-section="merchants">
       <span class="nav-item__icon">🏪</span> التجار
       <span class="nav-item__badge hidden" id="badge-merchants">0</span>
@@ -765,6 +769,20 @@
               <tbody id="merchants-tbody"><tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
             </table>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════ VEHICLE CHANGE REQUESTS ═════════ -->
+    <div class="section" id="sec-vehicle-changes">
+      <div class="card">
+        <div class="card__head">
+          <span class="card__title">🚗 طلبات تغيير السيارة</span>
+          <button class="btn btn--ghost btn--sm" onclick="loadVehicleChangeRequests()">🔄 تحديث</button>
+        </div>
+        <div class="card__body">
+          <p style="font-size:.8rem;color:#64748B;margin-bottom:1rem">طلبات السائقين المعتمدين لتغيير بيانات مركباتهم — الموافقة بتطبّق بيانات المركبة الجديدة على ملف السائق تلقائيًا.</p>
+          <div id="vehicle-changes-list" style="display:flex;flex-direction:column;gap:1rem"></div>
         </div>
       </div>
     </div>
@@ -3159,6 +3177,7 @@ async function adminListAccounts(roleFilter) {
 /* ── Navigation ─────────────────────────────────────────────── */
 const sectionTitles = {
   dash:'لوحة التحكم', users:'إدارة المستخدمين', drivers:'إدارة السائقين',
+  'vehicle-changes':'طلبات تغيير السيارة',
   merchants:'إدارة التجار', orders:'إدارة الطلبات', rides:'إدارة الرحلات',
   stores:'إدارة المتاجر', courier:'الطرود والمستندات', 'merchant-delivery':'توصيل التجار', 'general-delivery':'خدمة دليفري', marketplace:'سوق المستعمل',
   corporate:'عقود الشركات', support:'الدعم الفني', complaints:'الشكاوى', 'ride-conversations':'محادثات الرحلات', coupons:'الكوبونات', campaigns:'إشعارات ترويجية',
@@ -3217,6 +3236,7 @@ async function setAppReviewApproved(id, approved) {
   else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
 }
 const loaders = { dash:loadDash, users:loadUsers, drivers:loadDriversSection,
+  'vehicle-changes':loadVehicleChangeRequests,
   merchants:loadMerchantsSection, orders:loadOrders, rides:loadRides, stores:loadStores,
   courier:loadCourierOrders, 'merchant-delivery':loadMerchantDeliveries, 'general-delivery':loadGeneralDeliveries, marketplace:loadMarketplaceSection, corporate:loadCorporateContracts,
   messages:loadMessages, support:loadSupportChats, complaints:loadComplaints, 'ride-conversations':loadRideConversations, coupons:loadCoupons, campaigns:loadCampaignsSection, 'app-reviews':loadAppReviews, finance:loadFinance, wallets:loadWalletsSection, 'service-controls':loadServiceControls, 'vehicle-services':loadVehicleServices, settings:loadSettingsSection };
@@ -5005,6 +5025,121 @@ async function confirmReject(type) {
     closeModal(`${type}-modal`);
     type === 'driver' ? loadDriverApps() : loadMerchantApps();
     loadDash();
+  } else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+/* ═══════════════════ VEHICLE CHANGE REQUESTS ═══════════════ */
+let allVehicleChangeRequests = [];
+
+// Small local label maps — mirrors the ownershipAr/VTYPE_LABELS maps built
+// inside openDriverModal() above (same category set, same icons), but that
+// function's locals aren't reachable from here, so this duplicates just the
+// bits this section needs — matching this file's existing convention of
+// small per-section lookup tables (e.g. SERVICE_TYPE_AR, ownershipAr itself).
+const VC_CATEGORY_AR = {
+  sedan: '🚗 سيدان', suv: '🚙 SUV / كروز', van: '🚐 ميكروباص',
+  car: '🚘 سيارة', motorcycle: '🏍️ دراجة نارية', cargo: '📦 سيارة نقل',
+  box_truck: '🚛 نقل بصندوق مغلق', flatbed: '🛻 نقالة (سطحة)',
+};
+const VC_OWNERSHIP_AR = { owned: 'ملك', rented: 'إيجار', borrowed: 'مستعار' };
+const VC_CONDITION_AR = { new: '🆕 جديدة', used: '🔁 مستعملة' };
+
+async function loadVehicleChangeRequests() {
+  const list = document.getElementById('vehicle-changes-list');
+  const pass = await getAdminPass();
+  if (!pass) { list.textContent = ''; return; }
+  list.innerHTML = '<p style="color:#94A3B8;font-size:.85rem">جاري التحميل…</p>';
+  const rows = await sbRpcRows('admin_list_vehicle_change_requests', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_status: 'pending',
+  });
+  if (!rows) { clearAdminPass(); list.innerHTML = '<p style="color:#991B1B;font-size:.85rem">❌ فشل التحقق — تحقق من كلمة مرور المشرف</p>'; return; }
+  allVehicleChangeRequests = rows;
+  const badgeEl = document.getElementById('badge-vehicle-changes');
+  if (badgeEl) { badgeEl.textContent = rows.length; badgeEl.classList.toggle('hidden', rows.length === 0); }
+  renderVehicleChangeRequests();
+}
+
+function renderVehicleChangeRequests() {
+  const list = document.getElementById('vehicle-changes-list');
+  const rows = allVehicleChangeRequests;
+  if (!rows.length) { list.innerHTML = '<p style="color:#94A3B8;font-size:.85rem">لا توجد طلبات معلقة</p>'; return; }
+
+  // label is always a hardcoded caller-supplied string (never user data);
+  // url is the driver's own uploaded request photo, so it's escaped — same
+  // split as rdoc() inside openDriverModal() above.
+  const vcDoc = (label, url) => !url ? '' : `
+    <div class="rev-doc">
+      <img class="rev-doc__img" src="${escapeHtml(url)}" alt="${escapeHtml(label)}" onclick="document.getElementById('lightbox-img').src='${jsAttrSafe(url)}';document.getElementById('lightbox').classList.remove('hidden')" loading="lazy"/>
+      <div class="rev-doc__label">${escapeHtml(label)}</div>
+    </div>`;
+  const vcField = (label, val) => !val ? '' : `<div class="rev-field"><div class="rev-field__label">${escapeHtml(label)}</div><div class="rev-field__val">${escapeHtml(val)}</div></div>`;
+
+  list.innerHTML = rows.map(r => `
+    <div class="card" style="box-shadow:none">
+      <div class="card__head">
+        <div>
+          <span class="card__title" style="font-size:.9rem">${escapeHtml(VC_CATEGORY_AR[r.vehicle_category] || r.vehicle_category || '🚗 مركبة')} — ${escapeHtml(r.vehicle_model)||'—'} ${r.vehicle_year ? escapeHtml(String(r.vehicle_year)) : ''}</span>
+          <div style="font-size:.78rem;color:#64748B;direction:ltr;text-align:right;margin-top:2px">📞 ${escapeHtml(r.phone)||'—'}</div>
+        </div>
+        <span style="font-size:.74rem;color:#94A3B8;white-space:nowrap">${fmtTime(r.created_at)}</span>
+      </div>
+      <div class="card__body">
+        <div class="rev-fields" style="margin-bottom:.85rem">
+          ${vcField('رقم اللوحة', r.vehicle_reg_number)}
+          ${vcField('اللون', r.vehicle_color)}
+          ${vcField('الملكية', VC_OWNERSHIP_AR[r.vehicle_ownership] || r.vehicle_ownership)}
+          ${vcField('الحالة', VC_CONDITION_AR[r.vehicle_condition] || r.vehicle_condition)}
+          ${vcField('انتهاء رخصة التسجيل', r.vehicle_reg_expiry ? fmtDate(r.vehicle_reg_expiry) : null)}
+          ${vcField('انتهاء التأمين', r.insurance_expiry ? fmtDate(r.insurance_expiry) : null)}
+          ${vcField('انتهاء الفحص', r.inspection_expiry ? fmtDate(r.inspection_expiry) : null)}
+        </div>
+        ${r.driver_note ? `<div class="rev-field" style="margin-bottom:.85rem"><div class="rev-field__label">ملاحظة السائق</div><div class="rev-field__val" style="font-weight:600">${escapeHtml(r.driver_note)}</div></div>` : ''}
+        <div class="rev-docs">
+          ${vcDoc('رخصة التسجيل', r.vehicle_reg_photo_url)}
+          ${vcDoc('اللوحة', r.plate_photo_url)}
+          ${vcDoc('إقرار بخط اليد', r.handwritten_photo_url)}
+          ${vcDoc('أمام', r.vehicle_front_url)}
+          ${vcDoc('خلف', r.vehicle_back_url)}
+          ${vcDoc('يمين', r.vehicle_right_url)}
+          ${vcDoc('يسار', r.vehicle_left_url)}
+          ${vcDoc('التأمين', r.insurance_photo_url)}
+          ${vcDoc('شهادة الفحص', r.inspection_photo_url)}
+        </div>
+        <div class="btn-row" style="margin-top:1rem">
+          <button class="btn btn--primary btn--sm" onclick="approveVehicleChangeRequest('${jsAttrSafe(r.id)}')">✅ اعتماد</button>
+          <button class="btn btn--red btn--sm" onclick="rejectVehicleChangeRequest('${jsAttrSafe(r.id)}')">❌ رفض</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+async function approveVehicleChangeRequest(id) {
+  if (!(await showConfirmGate('اعتماد طلب تغيير السيارة؟ سيتم تحديث بيانات مركبة السائق فورًا.'))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_review_vehicle_change_request', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass,
+    p_request_id: id, p_status: 'approved', p_reason: null,
+  });
+  if (ok) {
+    showToast('✅ تم اعتماد تغيير السيارة بنجاح', '#16A34A');
+    loadVehicleChangeRequests();
+  } else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+async function rejectVehicleChangeRequest(id) {
+  const reason = (await showTextGate('سبب رفض طلب تغيير السيارة؟')) || '';
+  if (!reason.trim()) return;
+  if (!(await showConfirmGate('رفض هذا الطلب؟', { danger: true }))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_review_vehicle_change_request', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass,
+    p_request_id: id, p_status: 'rejected', p_reason: reason.trim(),
+  });
+  if (ok) {
+    showToast('تم رفض الطلب', '#DC2626');
+    loadVehicleChangeRequests();
   } else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
 }
 
