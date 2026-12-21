@@ -50,7 +50,7 @@ class _ChangeVehicleScreenState extends State<ChangeVehicleScreen> {
 
   Future<void> _continueOnWeb() async {
     await launchUrl(
-      Uri.parse('https://wslha.vercel.app/driver-dashboard#change-vehicle'),
+      Uri.parse('https://wslha.co/driver-dashboard#change-vehicle'),
       mode: LaunchMode.externalApplication,
     );
   }

@@ -669,7 +669,7 @@ class DriverRepository {
   /// exists for this one yet (unlike fetchVehicleInfo above), so this goes
   /// straight to the RPC, same as fetchDemandHotspots/fetchMissedRequests
   /// below. Document uploads for the request itself stay on the web form
-  /// (wslha.vercel.app/driver-dashboard#change-vehicle) — this app only
+  /// (wslha.co/driver-dashboard#change-vehicle) — this app only
   /// ever reads the status back.
   Future<Map<String, dynamic>?> fetchVehicleChangeRequest(String phone) async {
     final rows = await sb.rpc('get_my_driver_vehicle_change_request', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));

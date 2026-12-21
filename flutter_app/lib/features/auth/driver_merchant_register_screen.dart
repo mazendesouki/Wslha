@@ -130,7 +130,7 @@ class _DriverMerchantRegisterScreenState extends State<DriverMerchantRegisterScr
   }
 
   Future<void> _continueOnWeb() async {
-    final base = _isDriver ? 'https://wslha.vercel.app/driver' : 'https://wslha.vercel.app/merchant-apply';
+    final base = _isDriver ? 'https://wslha.co/driver' : 'https://wslha.co/merchant-apply';
     var url = '$base?phone=${Uri.encodeComponent(_successPhone!)}'
         '&name=${Uri.encodeComponent(_nameController.text.trim())}';
     // There's no driver_applications row to attach the photo to yet (see
