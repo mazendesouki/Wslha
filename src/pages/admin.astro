@@ -19,7 +19,7 @@
       --sb:#081716;--sb2:#0F2624;--sb3:#1D3B38;
       --tx:#EFF6F5;--tx2:#9DB3AF;--tx3:#5C716D;
       /* brand teal stays the accent everywhere; semantic colors are separate */
-      --pr:#4F46E5;--pr2:#3B31C9;--pr3:#3FA79A;--pr-l:#E1EEEC;
+      --pr:#0E4B49;--pr2:#082F2E;--pr3:#3FA79A;--pr-l:#E1EEEC;
       --green:#1C8A57;--green-l:#DFF3E7;
       --red:#C2362A;--red-l:#FBE2DF;
       --orange:#B0741C;--orange-l:#FBEED9;
@@ -523,7 +523,7 @@
               <span class="chart-card__title">📊 النشاط اليومي</span>
               <div class="chart-legend">
                 <span class="chart-legend__item"><span class="chart-legend__dot" style="background:#2563EB"></span>رحلات</span>
-                <span class="chart-legend__item"><span class="chart-legend__dot" style="background:#D97706"></span>طلبات</span>
+                <span class="chart-legend__item"><span class="chart-legend__dot" style="background:#B8863B"></span>طلبات</span>
               </div>
             </div>
             <div class="chart-card__body">
@@ -997,7 +997,7 @@
           <div style="display:flex;gap:.75rem;flex-wrap:wrap">
             <button id="msg-mark-read" style="padding:.5rem 1rem;background:#0E4B49;color:#fff;border:none;border-radius:6px;font-size:.8rem;font-weight:700;cursor:pointer">✓ تحديد كمقروء</button>
             <button id="msg-mark-replied" style="padding:.5rem 1rem;background:#16A34A;color:#fff;border:none;border-radius:6px;font-size:.8rem;font-weight:700;cursor:pointer">↩ تم الرد</button>
-            <button id="msg-reply-email" style="padding:.5rem 1rem;background:#D97706;color:#fff;border:none;border-radius:6px;font-size:.8rem;font-weight:700;cursor:pointer">✉ رد بالبريد</button>
+            <button id="msg-reply-email" style="padding:.5rem 1rem;background:#B8863B;color:#fff;border:none;border-radius:6px;font-size:.8rem;font-weight:700;cursor:pointer">✉ رد بالبريد</button>
           </div>
         </div>
       </div>
@@ -1470,7 +1470,7 @@
               <div style="font-size:.72rem;color:#1E40AF;margin-top:2px">🛵 عمولة توصيل</div>
             </div>
             <div style="background:#FEF3C7;border-radius:10px;padding:.85rem 1rem;text-align:center">
-              <div style="font-size:1.35rem;font-weight:900;color:#B45309" id="pw-airport">—</div>
+              <div style="font-size:1.35rem;font-weight:900;color:#96692A" id="pw-airport">—</div>
               <div style="font-size:.72rem;color:#92400E;margin-top:2px">✈️ عمولة مطار</div>
             </div>
           </div>
@@ -2509,19 +2509,19 @@
     <div class="modal__body">
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.75rem;margin-bottom:1rem">
         <div style="background:#F1F5F9;border-radius:10px;padding:.75rem;text-align:center">
-          <div style="font-size:1.3rem;font-weight:900;color:#4F46E5" id="us-orders">—</div>
+          <div style="font-size:1.3rem;font-weight:900;color:#0E4B49" id="us-orders">—</div>
           <div style="font-size:.72rem;color:#64748B" id="us-orders-lbl">🛵 طلبات</div>
         </div>
         <div style="background:#F1F5F9;border-radius:10px;padding:.75rem;text-align:center">
-          <div style="font-size:1.3rem;font-weight:900;color:#4F46E5" id="us-rides">—</div>
+          <div style="font-size:1.3rem;font-weight:900;color:#0E4B49" id="us-rides">—</div>
           <div style="font-size:.72rem;color:#64748B" id="us-rides-lbl">🚗 رحلات</div>
         </div>
         <div style="background:#F1F5F9;border-radius:10px;padding:.75rem;text-align:center">
-          <div style="font-size:1.3rem;font-weight:900;color:#4F46E5" id="us-amount">—</div>
+          <div style="font-size:1.3rem;font-weight:900;color:#0E4B49" id="us-amount">—</div>
           <div style="font-size:.72rem;color:#64748B" id="us-amount-lbl">💰 إنفاق</div>
         </div>
         <div style="background:#F1F5F9;border-radius:10px;padding:.75rem;text-align:center">
-          <div style="font-size:1.3rem;font-weight:900;color:#4F46E5" id="us-balance">—</div>
+          <div style="font-size:1.3rem;font-weight:900;color:#0E4B49" id="us-balance">—</div>
           <div style="font-size:.72rem;color:#64748B">👛 رصيد المحفظة</div>
         </div>
       </div>
@@ -3214,7 +3214,7 @@ async function loadAppReviews() {
       <div style="background:${r.is_approved ? '#F0FDF4' : '#FFFBEB'};border:1px solid ${r.is_approved ? '#BBF7D0' : '#FDE68A'};border-radius:10px;padding:.75rem .9rem">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem">
           <div>
-            <div style="font-weight:800;font-size:.85rem">${escapeHtml(r.customer_name)} <span style="color:#D97706">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span></div>
+            <div style="font-weight:800;font-size:.85rem">${escapeHtml(r.customer_name)} <span style="color:#B8863B">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span></div>
             <div style="font-size:.72rem;color:#94A3B8;direction:ltr;text-align:right">${escapeHtml(r.customer_phone)}</div>
           </div>
           <span style="font-size:.7rem;font-weight:700;padding:.2rem .5rem;border-radius:999px;background:${r.is_approved ? '#DCFCE7;color:#14532D' : '#FEF3C7;color:#92400E'}">${r.is_approved ? '✅ منشورة' : '⏳ قيد المراجعة'}</span>
@@ -3395,9 +3395,9 @@ async function loadDashCharts() {
   renderTrend('kpi-revenue-trend', revenueByDay[13], revenueByDay[12]);
   renderTrend('kpi-orders-trend',  ordersByDay[13],  ordersByDay[12]);
 
-  renderLineChart('revenue-chart', 'revenue-tooltip', revenueByDay, dayLabels, { color: '#4F46E5', suffix: ' ج.م' });
+  renderLineChart('revenue-chart', 'revenue-tooltip', revenueByDay, dayLabels, { color: '#0E4B49', suffix: ' ج.م' });
   renderGroupedBarChart('activity-chart', 'activity-tooltip', ridesByDay, ordersByDay, dayLabels,
-    { colorA: '#2563EB', colorB: '#D97706', labelA: 'رحلات', labelB: 'طلبات' });
+    { colorA: '#2563EB', colorB: '#B8863B', labelA: 'رحلات', labelB: 'طلبات' });
   renderBarChart('drivers-chart', 'drivers-tooltip', driversByDay, dayLabels, { color: '#16A34A', unit: 'سائق' });
 }
 
@@ -3529,7 +3529,7 @@ function riskDistBar(dist) {
   const seg = (n, color, label) => n > 0 ? `<div style="width:${(n/total*100).toFixed(0)}%;background:${color}" title="${label}: ${n}"></div>` : '';
   return `
     <div style="display:flex;height:16px;border-radius:6px;overflow:hidden;background:#F1F5F9">
-      ${seg(d.low, '#16A34A', 'منخفض')}${seg(d.medium, '#D97706', 'متوسط')}${seg(d.high, '#DC2626', 'مرتفع')}${seg(d.insufficient_data, '#CBD5E1', 'بيانات غير كافية')}
+      ${seg(d.low, '#16A34A', 'منخفض')}${seg(d.medium, '#B8863B', 'متوسط')}${seg(d.high, '#DC2626', 'مرتفع')}${seg(d.insufficient_data, '#CBD5E1', 'بيانات غير كافية')}
     </div>
     <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:.4rem;font-size:.72rem;color:#64748B">
       <span>🟢 منخفض ${d.low}</span><span>🟠 متوسط ${d.medium}</span><span>🔴 مرتفع ${d.high}</span><span>⚪ غير كافٍ ${d.insufficient_data}</span>
@@ -3584,7 +3584,7 @@ function renderDemandHeatmapSection(demand) {
       <div style="font-size:.9rem;font-weight:900;color:#1E293B;margin-bottom:.3rem">🔮 توقع الطلب (Demand Prediction)</div>
       <div style="font-size:.78rem;color:#64748B;margin-bottom:.9rem">
         ${peakLabel} — آخر ${demand.days} يوم، إجمالي ${demand.sample_size} رحلة/طلب مكتمل
-        ${demand.sample_size < 50 ? ' <span style="color:#D97706;font-weight:700">(عينة صغيرة — النتيجة إرشادية فقط)</span>' : ''}
+        ${demand.sample_size < 50 ? ' <span style="color:#B8863B;font-weight:700">(عينة صغيرة — النتيجة إرشادية فقط)</span>' : ''}
       </div>
       <div style="display:flex;align-items:flex-end;gap:2px;height:60px">
         ${demand.hours.map(h => `
@@ -3949,14 +3949,14 @@ async function openCashRemindersModal() {
               const statusBadge = r.settled
                 ? '<span class="badge badge--green">تم السداد</span>'
                 : awaitingReview
-                    ? `<span class="badge" style="background:#FFFBEB;color:#B45309" title="${escapeHtml(fmtDate(r.payment_claimed_at))}">⏳ السائق أكّد الدفع</span>`
+                    ? `<span class="badge" style="background:#FFFBEB;color:#96692A" title="${escapeHtml(fmtDate(r.payment_claimed_at))}">⏳ السائق أكّد الدفع</span>`
                     : '<span class="badge badge--orange">مستحق</span>';
               return `
               <tr>
                 <td>${escapeHtml(r.driver_name) || '—'}<br><span class="num" style="font-size:.75rem;color:#94A3B8">${escapeHtml(r.driver_phone)}</span></td>
                 <td>${categoryBadge}</td>
                 <td style="font-weight:800">${r.amount} ج.م</td>
-                <td style="font-size:.8rem;color:#64748B">${escapeHtml(r.note) || '—'}${awaitingReview && r.payment_claim_note ? `<br><span style="color:#B45309">السائق: ${escapeHtml(r.payment_claim_note)}</span>` : ''}${awaitingReview && r.payment_claim_provider ? `<br><span style="color:#B45309">عبر ${CASH_PROVIDER_LABELS[r.payment_claim_provider] || escapeHtml(r.payment_claim_provider)}</span>` : ''}</td>
+                <td style="font-size:.8rem;color:#64748B">${escapeHtml(r.note) || '—'}${awaitingReview && r.payment_claim_note ? `<br><span style="color:#96692A">السائق: ${escapeHtml(r.payment_claim_note)}</span>` : ''}${awaitingReview && r.payment_claim_provider ? `<br><span style="color:#96692A">عبر ${CASH_PROVIDER_LABELS[r.payment_claim_provider] || escapeHtml(r.payment_claim_provider)}</span>` : ''}</td>
                 <td style="font-size:.78rem">${fmtDate(r.due_at)}${!r.settled && r.paid_amount > 0 ? `<br><span style="color:#16A34A;font-weight:700">دُفع ${r.paid_amount} من ${r.amount}</span>` : ''}</td>
                 <td>${statusBadge}</td>
                 <td style="display:flex;flex-direction:column;gap:.3rem">
@@ -4049,7 +4049,7 @@ async function openDriverDuesModal(driverPhone) {
               ${!d.settled && d.paid_amount > 0 ? ` — دُفع ${d.paid_amount} من ${d.amount} (متبقي ${d.remaining})` : ''}
             </div>
             ${d.note ? `<div style="font-size:.78rem;color:#64748B;margin-top:.15rem">${escapeHtml(d.note)}</div>` : ''}
-            ${awaitingReview ? `<div style="font-size:.78rem;color:#B45309;margin-top:.15rem">السائق: ${escapeHtml(d.payment_claim_note) || 'أكّد الدفع'}${d.payment_claim_provider ? ` — عبر ${CASH_PROVIDER_LABELS[d.payment_claim_provider] || escapeHtml(d.payment_claim_provider)}` : ''}</div>` : ''}
+            ${awaitingReview ? `<div style="font-size:.78rem;color:#96692A;margin-top:.15rem">السائق: ${escapeHtml(d.payment_claim_note) || 'أكّد الدفع'}${d.payment_claim_provider ? ` — عبر ${CASH_PROVIDER_LABELS[d.payment_claim_provider] || escapeHtml(d.payment_claim_provider)}` : ''}</div>` : ''}
             ${d.settled ? '' : `
               <div style="display:flex;gap:.4rem;margin-top:.5rem">
                 <button class="btn btn--outline btn--sm" onclick="this.closest('.modal-bg').remove();openRecordPaymentModal('${d.id}', ${d.amount}, ${d.paid_amount || 0})">💳 تسجيل دفعة</button>
@@ -4320,14 +4320,14 @@ async function openUserProfile(phone) {
     const avg = rs.length ? (rs.reduce((s,r) => s + Number(r.rating), 0) / rs.length) : 0;
     ratingsBox.innerHTML = rs.length ? `
       <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:1rem">
-        <span style="font-size:1.6rem;font-weight:900;color:#D97706">⭐ ${avg.toFixed(1)}</span>
+        <span style="font-size:1.6rem;font-weight:900;color:#B8863B">⭐ ${avg.toFixed(1)}</span>
         <span style="color:#64748B;font-size:.85rem">من ${rs.length} تقييم من العملاء</span>
       </div>
       <div style="display:flex;flex-direction:column;gap:.6rem">
         ${rs.slice(0,10).map(r => `
           <div style="background:#F8FAFC;border:1px solid var(--bdr);border-radius:var(--radius);padding:.65rem .85rem">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <span style="font-weight:800;color:#D97706">${'⭐'.repeat(Math.round(Number(r.rating)))}</span>
+              <span style="font-weight:800;color:#B8863B">${'⭐'.repeat(Math.round(Number(r.rating)))}</span>
               <span style="font-size:.72rem;color:#94A3B8">${fmtTime(r.created_at)}</span>
             </div>
             ${r.comment ? `<div style="font-size:.82rem;color:#334155;margin-top:.3rem">${escapeHtml(r.comment)}</div>` : ''}
@@ -4380,14 +4380,14 @@ async function openUserProfile(phone) {
     }
     ratingsBox.innerHTML = ratingsArr.length ? `
       <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:1rem">
-        <span style="font-size:1.6rem;font-weight:900;color:#D97706">⭐ ${avgStore.toFixed(1)}</span>
+        <span style="font-size:1.6rem;font-weight:900;color:#B8863B">⭐ ${avgStore.toFixed(1)}</span>
         <span style="color:#64748B;font-size:.85rem">من ${ratingsArr.length} تقييم من العملاء</span>
       </div>
       <div style="display:flex;flex-direction:column;gap:.6rem">
         ${ratingsArr.slice(0,10).map(r => `
           <div style="background:#F8FAFC;border:1px solid var(--bdr);border-radius:var(--radius);padding:.65rem .85rem">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <span style="font-weight:800;color:#D97706">${'⭐'.repeat(Math.round(Number(r.store_rating)))}</span>
+              <span style="font-weight:800;color:#B8863B">${'⭐'.repeat(Math.round(Number(r.store_rating)))}</span>
               <span style="font-size:.72rem;color:#94A3B8">${fmtTime(r.created_at)}</span>
             </div>
             ${r.comment ? `<div style="font-size:.82rem;color:#334155;margin-top:.3rem">${escapeHtml(r.comment)}</div>` : ''}
@@ -4444,7 +4444,7 @@ async function openUserProfile(phone) {
         ${rs.slice(0,10).map(r => `
           <div style="background:#F8FAFC;border:1px solid var(--bdr);border-radius:var(--radius);padding:.65rem .85rem">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <span style="font-weight:800;color:#D97706">${'⭐'.repeat(Math.round(Number(r.rating)))}</span>
+              <span style="font-weight:800;color:#B8863B">${'⭐'.repeat(Math.round(Number(r.rating)))}</span>
               <span style="font-size:.72rem;color:#94A3B8">${fmtTime(r.created_at)}</span>
             </div>
             ${r.comment ? `<div style="font-size:.82rem;color:#334155;margin-top:.3rem">${escapeHtml(r.comment)}</div>` : ''}
@@ -4581,7 +4581,7 @@ function renderBreakdownBody() {
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.75rem">
       <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800;color:#16A34A">✅ ${completedCount}</div><div style="font-size:.72rem;color:#64748B">مكتملة</div></div>
       <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800;color:#DC2626">❌ ${cancelledCount}</div><div style="font-size:.72rem;color:#64748B">ملغاة — ${fmt(Math.round(cancelledTotal))} ج.م</div></div>
-      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800;color:#D97706">⏳ ${activeCount}</div><div style="font-size:.72rem;color:#64748B">قيد التنفيذ — ${fmt(Math.round(activeTotal))} ج.م</div></div>
+      <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800;color:#B8863B">⏳ ${activeCount}</div><div style="font-size:.72rem;color:#64748B">قيد التنفيذ — ${fmt(Math.round(activeTotal))} ج.م</div></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin-top:.5rem">
       <div style="text-align:center;padding:.5rem;border:1px solid var(--bdr);border-radius:8px"><div style="font-weight:800">🛵 ${typeCounts.delivery}</div><div style="font-size:.72rem;color:#64748B">توصيل</div></div>
@@ -5012,7 +5012,7 @@ async function confirmApprove(type) {
 async function confirmReject(type) {
   const phone  = type === 'driver' ? currentDriverPhone : currentMerchantPhone;
   const reason = document.getElementById(`${type}-reject-reason`).value.trim();
-  if (!reason) { showToast('⚠️ أدخل سبب الرفض', '#D97706'); return; }
+  if (!reason) { showToast('⚠️ أدخل سبب الرفض', '#B8863B'); return; }
   if (!(await showConfirmGate('رفض هذا الطلب؟', { danger: true }))) return;
   const pass = await getAdminPass();
   if (!pass) return;
@@ -5167,7 +5167,7 @@ function renderOrders() {
   if (search) rows = rows.filter(o => (o.code||o.id||'').toLowerCase().includes(search)||(o.customer_phone||'').includes(search)||(o.customer_name||'').toLowerCase().includes(search));
   const html = rows.map(o => `
     <tr>
-      <td style="direction:ltr;font-size:.75rem;font-weight:700;color:#4F46E5">${o.code||o.id?.slice(0,10)||'—'}</td>
+      <td style="direction:ltr;font-size:.75rem;font-weight:700;color:#0E4B49">${o.code||o.id?.slice(0,10)||'—'}</td>
       <td style="font-weight:600">${escapeHtml(o.customer_name)||'—'}</td>
       <td style="direction:ltr;font-size:.82rem">${escapeHtml(o.customer_phone)||'—'}</td>
       <td>${escapeHtml(o.store_name)||'—'}</td>
@@ -5202,7 +5202,7 @@ function renderCourierOrders() {
   if (status) rows = rows.filter(o => o.status === status);
   const html = rows.map(o => `
     <tr>
-      <td style="direction:ltr;font-size:.75rem;font-weight:700;color:#4F46E5">${o.code||o.id?.slice(0,10)||'—'}</td>
+      <td style="direction:ltr;font-size:.75rem;font-weight:700;color:#0E4B49">${o.code||o.id?.slice(0,10)||'—'}</td>
       <td style="font-weight:600">${escapeHtml(o.customer_name)||'—'}</td>
       <td style="direction:ltr;font-size:.82rem">${escapeHtml(o.customer_phone)||'—'}</td>
       <td style="font-size:.8rem">${escapeHtml(o.items_summary)||'—'}</td>
@@ -5263,7 +5263,7 @@ function renderMerchantDeliveries() {
   if (status) rows = rows.filter(o => o.status === status);
   const html = rows.map(o => `
     <tr>
-      <td style="direction:ltr;font-size:.75rem;font-weight:700;color:#4F46E5">${o.code||o.id?.slice(0,10)||'—'}</td>
+      <td style="direction:ltr;font-size:.75rem;font-weight:700;color:#0E4B49">${o.code||o.id?.slice(0,10)||'—'}</td>
       <td style="font-weight:600">${escapeHtml(o.store_name)||'—'}</td>
       <td style="font-weight:600">${escapeHtml(o.customer_name)||'—'}</td>
       <td style="direction:ltr;font-size:.82rem">${escapeHtml(o.customer_phone)||'—'}</td>
@@ -5347,7 +5347,7 @@ function renderGeneralDeliveries() {
   if (status) rows = rows.filter(o => o.status === status);
   const html = rows.map(o => `
     <tr>
-      <td style="direction:ltr;font-size:.75rem;font-weight:700;color:#4F46E5">${o.code||o.id?.slice(0,10)||'—'}</td>
+      <td style="direction:ltr;font-size:.75rem;font-weight:700;color:#0E4B49">${o.code||o.id?.slice(0,10)||'—'}</td>
       <td style="font-weight:600">${escapeHtml(o.store_name)||'—'}</td>
       <td style="font-weight:600">${escapeHtml(o.customer_name)||'—'}</td>
       <td style="direction:ltr;font-size:.82rem">${escapeHtml(o.customer_phone)||'—'}</td>
@@ -5500,7 +5500,7 @@ function openCorporateModal(id) {
 }
 async function corporateApprove() {
   const fee = parseFloat(document.getElementById('corporate-fee-input').value);
-  if (!fee || fee <= 0) { showToast('⚠️ أدخل السعر الشهري المتفق عليه أولاً', '#D97706'); return; }
+  if (!fee || fee <= 0) { showToast('⚠️ أدخل السعر الشهري المتفق عليه أولاً', '#B8863B'); return; }
   const ok = await sbPatch(`corporate_contracts?id=eq.${encodeURIComponent(currentContractId)}`, {
     status: 'approved', proposed_fee: fee, reviewed_at: new Date().toISOString(),
   });
@@ -5767,7 +5767,7 @@ async function loadMessages() {
       <td>${escapeHtml(m.subject)}</td>
       <td><span style="padding:2px 8px;border-radius:99px;font-size:.75rem;font-weight:700;background:${(statusColor[m.status]||'#94A3B8')}22;color:${statusColor[m.status]||'#94A3B8'}">${statusLabel[m.status] || m.status}</span></td>
       <td style="font-size:.78rem;color:#64748B">${new Date(m.created_at).toLocaleDateString('ar-EG')}</td>
-      <td><button onclick="openMsg('${m.id}')" style="padding:.3rem .7rem;background:#4F46E5;color:#fff;border:none;border-radius:5px;font-size:.78rem;cursor:pointer">عرض</button></td>
+      <td><button onclick="openMsg('${m.id}')" style="padding:.3rem .7rem;background:#0E4B49;color:#fff;border:none;border-radius:5px;font-size:.78rem;cursor:pointer">عرض</button></td>
     </tr>`).join('');
 }
 
@@ -5997,7 +5997,7 @@ async function loadComplaints() {
       <td style="white-space:nowrap">
         ${complaintsTab === 'open'
           ? `<button onclick="resolveComplaint('${c.id}')" style="padding:.3rem .7rem;background:#16A34A;color:#fff;border:none;border-radius:5px;font-size:.78rem;cursor:pointer">✓ تم التعامل</button>`
-          : `<button onclick="reopenComplaint('${c.id}')" style="padding:.3rem .7rem;background:#D97706;color:#fff;border:none;border-radius:5px;font-size:.78rem;cursor:pointer">↺ إعادة فتح</button>`}
+          : `<button onclick="reopenComplaint('${c.id}')" style="padding:.3rem .7rem;background:#B8863B;color:#fff;border:none;border-radius:5px;font-size:.78rem;cursor:pointer">↺ إعادة فتح</button>`}
       </td>
     </tr>`;
   }).join('');
@@ -6019,7 +6019,7 @@ async function reopenComplaint(ratingId) {
   const pass = await getAdminPass();
   if (!pass) return;
   const ok = await sbRpc('admin_reopen_complaint', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_rating_id: ratingId });
-  if (ok) { showToast('↺ تم إعادة فتح الشكوى', '#D97706'); loadComplaints(); }
+  if (ok) { showToast('↺ تم إعادة فتح الشكوى', '#B8863B'); loadComplaints(); }
   else { clearAdminPass(); showToast('❌ فشل التحديث — تحقق من كلمة مرور المشرف', '#DC2626'); }
 }
 
@@ -7268,7 +7268,7 @@ async function loadVehicleServices() {
 /* ── Vehicle service review modal (security-224) ──────────────── */
 let _vsRows = [];
 const VS_STATUS_LABELS = {
-  pending: ['⏳ قيد المراجعة', '#D97706', '#FFFBEB'],
+  pending: ['⏳ قيد المراجعة', '#B8863B', '#FFFBEB'],
   approved: ['✅ معتمد', '#16A34A', '#F0FDF4'],
   rejected: ['❌ مرفوض', '#DC2626', '#FEF2F2'],
   more_info_requested: ['ℹ️ مطلوب معلومات إضافية', '#EA580C', '#FFF7ED'],
@@ -7899,7 +7899,7 @@ function renderNetProfitChart(byType) {
   const bars = [
     { label: 'رحلات',  val: Number(byType.ride||0),     color: '#16A34A' },
     { label: 'توصيل',  val: Number(byType.delivery||0), color: '#2563EB' },
-    { label: 'مطار',   val: Number(byType.airport||0),  color: '#D97706' },
+    { label: 'مطار',   val: Number(byType.airport||0),  color: '#B8863B' },
   ];
   const max = Math.max(1, ...bars.map(b => b.val));
   const barW = 100, gap = 30, top = 8, chartH = 60;
@@ -7941,7 +7941,7 @@ function renderWalletsList() {
   const roleFilter = document.getElementById('wallet-role-filter')?.value || '';
   const search     = (document.getElementById('wallet-search')?.value || '').trim().toLowerCase();
   const ROLE_AR    = { driver:'سائق', merchant:'تاجر', customer:'عميل', admin:'مشرف' };
-  const ROLE_CLR   = { driver:'#1D4ED8', merchant:'#4F46E5', customer:'#064E3B', admin:'#DC2626' };
+  const ROLE_CLR   = { driver:'#1D4ED8', merchant:'#0E4B49', customer:'#064E3B', admin:'#DC2626' };
 
   let rows = allWallets;
   if (roleFilter) rows = rows.filter(w => w.role === roleFilter);
@@ -7979,7 +7979,7 @@ const TX_TYPES_AR = {
 };
 const TX_CLR = {
   earning:'#16A34A', commission:'#1D4ED8', topup:'#0891B2', withdrawal:'#DC2626',
-  transfer_out:'#D97706', transfer_in:'#4F46E5', admin_credit:'#16A34A', admin_debit:'#DC2626'
+  transfer_out:'#B8863B', transfer_in:'#0E4B49', admin_credit:'#16A34A', admin_debit:'#DC2626'
 };
 
 function renderTxLog() {
@@ -8189,7 +8189,7 @@ async function viewMerchantStats(phone, name) {
 async function adminSettlePlatform() {
   const balText = (document.getElementById('np-balance').textContent||'0').replace(/[^\d.]/g,'');
   const bal = parseFloat(balText) || 0;
-  if (bal <= 0) { showToast('لا يوجد صافي ربح متاح للسحب', '#D97706'); return; }
+  if (bal <= 0) { showToast('لا يوجد صافي ربح متاح للسحب', '#B8863B'); return; }
 
   const amountStr = await showTextGate(`الرصيد المتاح: ${bal.toFixed(2)} ج.م\nأدخل المبلغ المطلوب سحبه:`, { defaultValue: bal.toFixed(2) });
   if (!amountStr) return;

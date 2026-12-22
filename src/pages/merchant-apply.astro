@@ -839,7 +839,7 @@ function buildReview() {
   const html = `
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.75rem">
       ${fields.filter(([,v])=>v).map(([l,v])=>`<div style="background:#F8FAFC;border:1px solid var(--color-border);border-radius:8px;padding:.6rem .8rem"><div style="font-size:.68rem;font-weight:700;color:#64748B;margin-bottom:.15rem">${l}</div><div style="font-size:.875rem;font-weight:600">${v}</div></div>`).join('')}
-      <div style="background:#F8FAFC;border:1px solid var(--color-border);border-radius:8px;padding:.6rem .8rem"><div style="font-size:.68rem;font-weight:700;color:#64748B;margin-bottom:.15rem">المستندات المرفوعة</div><div style="font-size:.875rem;font-weight:600;color:${Object.keys(uploads).length>=3?'#16A34A':'#D97706'}">${Object.keys(uploads).length} مستند</div></div>
+      <div style="background:#F8FAFC;border:1px solid var(--color-border);border-radius:8px;padding:.6rem .8rem"><div style="font-size:.68rem;font-weight:700;color:#64748B;margin-bottom:.15rem">المستندات المرفوعة</div><div style="font-size:.875rem;font-weight:600;color:${Object.keys(uploads).length>=3?'#16A34A':'#B8863B'}">${Object.keys(uploads).length} مستند</div></div>
     </div>`;
   document.getElementById('review-summary').innerHTML = html;
 }
