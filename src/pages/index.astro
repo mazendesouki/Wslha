@@ -373,6 +373,13 @@ try {
   @media (min-width: 1024px) { .delivery__grid { grid-template-columns: 1.35fr 1fr; } }
 
   .track { position: relative; overflow: hidden; min-height: 380px; display: flex; flex-direction: column; justify-content: space-between; padding: var(--sp-5); }
+  /* On a narrow phone the map SVG's preserveAspectRatio="slice" crops to a
+     much narrower horizontal strip at the same height — effectively zooming
+     in — while the driver-info card below keeps its own fixed size, so the
+     two end up crowding each other with barely any visible route between
+     them. A taller box below this breakpoint gives the map room to still
+     read as a map above the card instead of mostly disappearing under it. */
+  @media (max-width: 640px) { .track { min-height: 480px; } }
   .track__map { position: absolute; inset: 0; width: 100%; height: 100%; }
   .track__chips { position: relative; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   .chip-glass {
