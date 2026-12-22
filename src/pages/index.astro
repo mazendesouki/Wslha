@@ -393,6 +393,15 @@ try {
 
   /* ── Fare estimator ── */
   .fare { padding: var(--sp-6); }
+  .fare__route-note {
+    margin-top: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    background: var(--color-primary-light);
+    color: var(--color-primary-dark);
+    border-radius: var(--radius);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semi);
+  }
   .fare__vehicles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); margin-top: var(--sp-5); }
   .veh {
     display: flex; flex-direction: column; align-items: center; gap: 6px;
@@ -759,6 +768,7 @@ try {
             <p style="margin-top: 4px; font-size: var(--text-sm); color: var(--color-text-muted);">
               اختر فئة السيارة وحدّد المسافة — السعر يتحدّث فورًا.
             </p>
+            <p id="fare-route-note" class="fare__route-note" hidden></p>
 
             <div class="fare__vehicles" role="radiogroup" aria-label="فئة السيارة">
               <button type="button" role="radio" class="veh" data-cat="sedan" aria-checked="true">
@@ -1004,15 +1014,28 @@ try {
   // instead of leaving it on "داخل المدينة" until they notice and change it.
   document.getElementById('panel-delivery')?.addEventListener('submit', e => {
     e.preventDefault();
-    const toText = (e.target as HTMLFormElement).to?.value?.trim();
-    if (toText) {
+    const form = e.target as HTMLFormElement;
+    const fromText = form.from?.value?.trim();
+    const toText = form.to?.value?.trim();
+    const routeNote = document.getElementById('fare-route-note');
+
+    if (toText && routeNote) {
       const zoneSelect = document.getElementById('fare-zone') as HTMLSelectElement | null;
       const matchIndex = FARE.zones.findIndex(z => z.keywords?.some((k: string) => toText.includes(k)));
       if (zoneSelect && matchIndex > -1 && zoneSelect.value !== String(matchIndex)) {
         zoneSelect.value = String(matchIndex);
         zoneSelect.dispatchEvent(new Event('change'));
       }
+      // Shown either way — matched a surcharge zone or not — so it's clear
+      // the typed destination was actually read, not just silently ignored
+      // whenever it happens to be an ordinary in-city area with no surcharge.
+      const matchedZone = matchIndex > -1 ? FARE.zones[matchIndex] : null;
+      routeNote.textContent = fromText
+        ? `📍 من ${fromText} إلى ${toText}${matchedZone ? ` — ضمن ${matchedZone.label}` : ' — داخل المدينة'}`
+        : `📍 الوجهة: ${toText}${matchedZone ? ` — ضمن ${matchedZone.label}` : ' — داخل المدينة'}`;
+      routeNote.hidden = false;
     }
+
     document.getElementById('delivery')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     document.getElementById('fare-dist')?.focus({ preventScroll: true });
   });
