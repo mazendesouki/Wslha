@@ -1969,7 +1969,7 @@
           <div class="card__head"><span class="card__title">🧮 حاسبة التسعير</span></div>
           <div class="card__body">
             <p style="font-size:.8rem;color:#64748B;margin-bottom:1rem">
-              اعرف السعر اللي هيتحسب فعليًا لأي رحلة — الحاسبة دي بتستخدم نفس دالة التسعير الحقيقية اللي بيحسب بيها السيرفر سعر الرحلات وقت إنشائها فعليًا (مش نسخة تانية من المعادلة)، وبتقرأ القيم المحفوظة فعليًا في "تسعيرة المشاوير" فوق. لو عدّلت رقم هناك من غير ما تحفظه، احفظه الأول عشان الحاسبة تحسب بالقيمة الجديدة.
+              اعرف السعر اللي هيتحسب فعليًا لأي رحلة — الحاسبة دي بتستخدم نفس دالة التسعير الحقيقية اللي بيحسب بيها السيرفر سعر الرحلات وقت إنشائها فعليًا (مش نسخة تانية من المعادلة)، وبتقرأ القيم المحفوظة فعليًا في "تسعيرة المشاوير" فوق. لما تحفظ سعر الكم أو أي رقم هناك، الحاسبة بتتحدّث تلقائيًا بالقيمة الجديدة من غير ما تحتاج تضغط "احسب السعر" تاني.
             </p>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1.25rem;align-items:start">
               <div>
@@ -6816,7 +6816,7 @@ async function loadTripPricing() {
 //
 // fields: array of {key, elId, isCheckbox?}. Each el's current value (or
 // 'true'/'false' for a checkbox) is written to app_settings[key].
-async function saveSettingsGroup(fields, btnId, msgId, successText) {
+async function saveSettingsGroup(fields, btnId, msgId, successText, onSuccess) {
   const btn = document.getElementById(btnId);
   const msg = document.getElementById(msgId);
   const pass = await getAdminPass();
@@ -6835,6 +6835,7 @@ async function saveSettingsGroup(fields, btnId, msgId, successText) {
       msg.textContent = successText || '✅ تم الحفظ بنجاح';
       msg.style.cssText = 'display:block;background:#DCFCE7;color:#14532D;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px';
       showToast('✅ تم الحفظ', '#16A34A');
+      if (typeof onSuccess === 'function') { try { onSuccess(); } catch {} }
     } else {
       clearAdminPass();
       msg.textContent = '❌ فشل — تحقق من كلمة مرور المشرف';
@@ -6856,7 +6857,17 @@ function saveLocalExternalAirportPricing() {
     { key: 'external_rate_sedan', elId: 'price-external-sedan' }, { key: 'external_rate_suv', elId: 'price-external-suv' }, { key: 'external_rate_van', elId: 'price-external-van' },
     { key: 'airport_base_fee', elId: 'price-airport-base' }, { key: 'airport_min_fare', elId: 'price-airport-min' },
     { key: 'airport_rate_sedan', elId: 'price-airport-sedan' }, { key: 'airport_rate_suv', elId: 'price-airport-suv' }, { key: 'airport_rate_van', elId: 'price-airport-van' },
-  ], 'save-trip-pricing-btn', 'trip-pricing-msg', '✅ تم حفظ تسعيرة المشاوير — ستطبق على الرحلات الجديدة');
+  ], 'save-trip-pricing-btn', 'trip-pricing-msg', '✅ تم حفظ تسعيرة المشاوير — ستطبق على الرحلات الجديدة', () => {
+    // Keep the pricing calculator in sync automatically — if it's already
+    // showing a result, re-run it right away so the displayed fare reflects
+    // the rate just saved above instead of a stale pre-save number (the
+    // calculator itself always reads the live saved settings when run, this
+    // just saves the admin an extra manual re-click of "احسب السعر").
+    const calcResult = document.getElementById('calc-result');
+    if (calcResult && calcResult.style.display !== 'none' && typeof runPricingCalculator === 'function') {
+      runPricingCalculator();
+    }
+  });
 }
 function saveDynamicPricing() {
   return saveSettingsGroup([
