@@ -150,9 +150,9 @@ try {
     inset: 0;
     z-index: -1;
     background:
-      radial-gradient(52rem 30rem at 82% -8%, rgba(124, 58, 237, 0.16), transparent 62%),
-      radial-gradient(44rem 26rem at 8% 2%,  rgba(79, 70, 229, 0.14), transparent 60%),
-      radial-gradient(34rem 22rem at 60% 88%, rgba(14, 166, 114, 0.12), transparent 65%);
+      radial-gradient(52rem 30rem at 82% -8%, rgba(14, 166, 114, 0.22), transparent 62%),
+      radial-gradient(44rem 26rem at 8% 2%,  rgba(8, 47, 46, 0.55), transparent 60%),
+      radial-gradient(34rem 22rem at 60% 88%, rgba(184, 134, 59, 0.14), transparent 65%);
   }
 
   .grid-field {
@@ -160,11 +160,21 @@ try {
     inset: 0;
     z-index: -1;
     background-image:
-      linear-gradient(to left, rgba(11, 16, 32, 0.05) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(11, 16, 32, 0.05) 1px, transparent 1px);
+      linear-gradient(to left, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
     background-size: 34px 34px;
     -webkit-mask-image: radial-gradient(60rem 32rem at 50% 0%, #000, transparent 75%);
             mask-image: radial-gradient(60rem 32rem at 50% 0%, #000, transparent 75%);
+  }
+
+  .hero__mark {
+    position: absolute;
+    width: 460px; height: 460px;
+    opacity: 0.07;
+    left: -100px; top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    z-index: -1;
   }
 
   .glass {
@@ -189,17 +199,21 @@ try {
   .reveal.is-in { opacity: 1; transform: none; }
 
   /* ═══ Hero ═════════════════════════════════════════════════ */
-  .hero { position: relative; overflow: hidden; padding-block: var(--sp-16); }
+  .hero {
+    position: relative; overflow: hidden; padding-block: var(--sp-16);
+    background: linear-gradient(135deg, #082F2E 0%, #0E4B49 100%);
+  }
 
   .hero__head { max-width: 780px; margin-inline: auto; text-align: center; }
 
   .hero__badge {
     display: inline-flex; align-items: center; gap: var(--sp-2);
-    border: 1px solid var(--color-border);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.1);
     border-radius: var(--radius-full);
     padding: 6px var(--sp-4);
     font-size: var(--text-sm); font-weight: var(--weight-medium);
-    color: var(--color-text);
+    color: #fff;
   }
   .hero__pulse { position: relative; display: flex; width: 8px; height: 8px; }
   .hero__pulse::before {
@@ -215,12 +229,12 @@ try {
     font-size: clamp(2.15rem, 5.4vw, 3.9rem);
     font-weight: 800;
     line-height: 1.1;
-    color: var(--color-text);
+    color: #fff;
     text-wrap: balance;
   }
   .hero__title span {
     display: block;
-    background: linear-gradient(to left, var(--color-primary-dark), var(--color-primary) 55%, var(--color-mint));
+    background: linear-gradient(to left, var(--color-mint), #fff 55%, var(--color-mint));
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent; color: transparent;
   }
@@ -230,7 +244,7 @@ try {
     max-width: 52ch;
     font-size: var(--text-lg);
     line-height: 1.85;
-    color: var(--color-text-muted);
+    color: rgba(255, 255, 255, 0.82);
   }
 
   /* ── Unified search block ── */
@@ -571,6 +585,7 @@ try {
     <section class="hero" aria-labelledby="hero-title">
       <div class="aurora" aria-hidden="true"></div>
       <div class="grid-field" aria-hidden="true"></div>
+      <img class="hero__mark" src="/brand-mark.png" alt="" aria-hidden="true">
 
       <div class="wrap">
         <div class="hero__head">
