@@ -36,7 +36,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? 'https://wslha.co
   <link rel="icon" href="/icon.svg"    type="image/svg+xml">
   <link rel="apple-touch-icon"    href="/apple-touch-icon.png">
   <link rel="manifest"            href="/site.webmanifest">
-  <meta name="theme-color"        content="#1E1B4B">
+  <meta name="theme-color"        content="#0E4B49">
 
   <!-- iOS standalone web-app -->
   <meta name="mobile-web-app-capable"             content="yes">
@@ -194,7 +194,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? 'https://wslha.co
       // Status bar to brand colour.
       if (P.StatusBar) {
         try {
-          P.StatusBar.setBackgroundColor({ color: '#1E1B4B' });
+          P.StatusBar.setBackgroundColor({ color: '#0E4B49' });
           P.StatusBar.setStyle({ style: 'LIGHT' });
         } catch (e) {}
       }

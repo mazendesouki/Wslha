@@ -1,12 +1,11 @@
 /* ── Design Tokens ──────────────────────────────────────────── */
 :root {
-  /* Colors — one hue per pillar, so a surface's colour says which of the
-     three services it belongs to: indigo = delivery/rides (the platform
-     itself), mint = stores, amber = سوق المستعمل. */
-  --color-primary:       #4F46E5;
-  --color-primary-dark:  #3B31C9;
-  --color-primary-light: #EEECFE;
-  --color-primary-bg:    #F5F5FF;
+  /* Colors — restored to the brand teal/gold scheme by explicit request;
+     do not change these without the user's direct authorization. */
+  --color-primary:       #0E4B49;
+  --color-primary-dark:  #082F2E;
+  --color-primary-light: #E3EDEC;
+  --color-primary-bg:    #F2F7F6;
   --color-violet:        #7C3AED;   /* gradient partner for --color-primary */
 
   /* Stores / trust */
@@ -15,8 +14,8 @@
   --color-mint-light:    #E6F8F1;
 
   /* سوق المستعمل — also the site's general "accent" (CTA) colour */
-  --color-accent:        #D97706;
-  --color-accent-dark:   #B45309;
+  --color-accent:        #B8863B;
+  --color-accent-dark:   #96692A;
   --color-accent-light:  #FDF2E2;
 
   --color-text:          #0B1020;
@@ -28,15 +27,15 @@
   --color-border:        #E6E8F2;
   --color-border-soft:   #EFF1F8;
   --color-success:       #0EA672;
-  /* Site-wide page canvas (html/body) — the deep end of the brand indigo,
-     distinct from --color-dark-bg below which is the footer's own band. */
-  --color-page-bg:       #1E1B4B;
+  /* Site-wide page canvas (html/body) — the brand teal, distinct from
+     --color-dark-bg below which is the footer's own darker grey. */
+  --color-page-bg:       #0E4B49;
   /* Footer's own background — kept separate from --color-page-bg so the
      footer still reads as a distinct darker band, not the same flat
-     indigo as the page canvas above it (its icon buttons/badges were
+     teal as the page canvas above it (its icon buttons/badges were
      tuned for contrast against a near-black bg). */
-  --color-dark-bg:       #171334;
-  --color-dark-border:   #2E2A5E;
+  --color-dark-bg:       #1E293B;
+  --color-dark-border:   #334155;
 
   /* Glass — translucent surfaces that let the aurora/canvas through.
      Always pair with backdrop-filter; they are not opaque on their own. */
@@ -94,8 +93,8 @@
   --shadow:         0 4px 16px rgba(0, 0, 0, 0.08);
   --shadow-md:      0 8px 32px rgba(0, 0, 0, 0.10);
   --shadow-lg:      0 16px 48px rgba(0, 0, 0, 0.12);
-  --shadow-primary: 0 4px 20px rgba(79, 70, 229, 0.28);
-  --shadow-accent:  0 4px 16px rgba(217, 119, 6, 0.32);
+  --shadow-primary: 0 4px 20px rgba(14, 75, 73, 0.25);
+  --shadow-accent:  0 4px 16px rgba(184, 134, 59, 0.35);
   --shadow-mint:    0 4px 16px rgba(14, 166, 114, 0.30);
   /* Two-part card shadows: a hairline contact shadow plus a wide, soft
      ambient one — the "lifted card" look, with --shadow-lift for hover. */
