@@ -6858,13 +6858,13 @@ function saveLocalExternalAirportPricing() {
     { key: 'airport_base_fee', elId: 'price-airport-base' }, { key: 'airport_min_fare', elId: 'price-airport-min' },
     { key: 'airport_rate_sedan', elId: 'price-airport-sedan' }, { key: 'airport_rate_suv', elId: 'price-airport-suv' }, { key: 'airport_rate_van', elId: 'price-airport-van' },
   ], 'save-trip-pricing-btn', 'trip-pricing-msg', '✅ تم حفظ تسعيرة المشاوير — ستطبق على الرحلات الجديدة', () => {
-    // Keep the pricing calculator in sync automatically — if it's already
-    // showing a result, re-run it right away so the displayed fare reflects
-    // the rate just saved above instead of a stale pre-save number (the
-    // calculator itself always reads the live saved settings when run, this
-    // just saves the admin an extra manual re-click of "احسب السعر").
-    const calcResult = document.getElementById('calc-result');
-    if (calcResult && calcResult.style.display !== 'none' && typeof runPricingCalculator === 'function') {
+    // Keep the pricing calculator in sync automatically — always re-run it
+    // right after a successful save (not only when it was already showing a
+    // result) so the admin immediately sees the new price take effect,
+    // whether or not they'd used the calculator yet this session. Every
+    // calculator input has a sensible default (year/stops/distance/category/
+    // zone), so this is always safe to fire.
+    if (typeof runPricingCalculator === 'function') {
       runPricingCalculator();
     }
   });
