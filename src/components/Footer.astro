@@ -233,7 +233,7 @@ import { FOOTER_LINKS } from '../data/nav';
   /* ── Toast ──────────────────────────────────────────────── */
   .app-toast {
     position: fixed;
-    bottom: var(--sp-6);
+    bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
     left: 50%;
     transform: translateX(-50%) translateY(120%);
     background: #1E293B;

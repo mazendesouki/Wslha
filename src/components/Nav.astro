@@ -388,6 +388,10 @@ const { currentPage } = Astro.props;
     top: 0;
     z-index: 200;
     background: var(--color-bg);
+    /* viewport-fit=cover lets the page extend under a notch/Dynamic Island;
+       without this the header's own background stops at the safe area and
+       that strip renders as a bare (often black) gap above it instead. */
+    padding-top: env(safe-area-inset-top);
   }
 
   .nav {
