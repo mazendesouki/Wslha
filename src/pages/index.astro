@@ -55,7 +55,7 @@ const FARE = {
   min:   RIDE_MIN_FARE,
   tiers: RIDE_TIERS,
   rates: TRIP_RATES.local,
-  zones: [STANDARD_ZONE, ...FARE_ZONES].map(z => ({ label: z.label, factor: z.factor, surcharge: z.surcharge })),
+  zones: [STANDARD_ZONE, ...FARE_ZONES].map(z => ({ label: z.label, factor: z.factor, surcharge: z.surcharge, keywords: z.keywords })),
 };
 
 // Distinct categories across the real stores — the filter chips only ever
@@ -997,8 +997,22 @@ try {
 
   // The delivery panel has nothing to submit to — booking lives in the app —
   // so it hands the visitor to the live estimator further down the page.
+  // If what they typed in "إلى" names a known zone (رأس البر, الصناعية, a
+  // named village/area, …) — the same keyword list data/airports.ts uses
+  // server-side — pre-select that zone in the estimator so the price they
+  // see already reflects the surcharge for where they're actually going,
+  // instead of leaving it on "داخل المدينة" until they notice and change it.
   document.getElementById('panel-delivery')?.addEventListener('submit', e => {
     e.preventDefault();
+    const toText = (e.target as HTMLFormElement).to?.value?.trim();
+    if (toText) {
+      const zoneSelect = document.getElementById('fare-zone') as HTMLSelectElement | null;
+      const matchIndex = FARE.zones.findIndex(z => z.keywords?.some((k: string) => toText.includes(k)));
+      if (zoneSelect && matchIndex > -1 && zoneSelect.value !== String(matchIndex)) {
+        zoneSelect.value = String(matchIndex);
+        zoneSelect.dispatchEvent(new Event('change'));
+      }
+    }
     document.getElementById('delivery')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     document.getElementById('fare-dist')?.focus({ preventScroll: true });
   });
