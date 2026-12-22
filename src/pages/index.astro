@@ -2,7 +2,7 @@
 import Layout from '../components/layout.astro';
 import {
   TRIP_RATES, RIDE_BASE_FARE, RIDE_MIN_FARE, RIDE_TIERS,
-  FARE_ZONES, STANDARD_ZONE, loadPricingSettings,
+  FARE_ZONES, STANDARD_ZONE, loadPricingSettings, AIRPORTS,
 } from '../data/airports';
 
 // Top-rated real stores, fetched at build time from the same `stores` table
@@ -56,6 +56,11 @@ const FARE = {
   tiers: RIDE_TIERS,
   rates: TRIP_RATES.local,
   zones: [STANDARD_ZONE, ...FARE_ZONES].map(z => ({ label: z.label, factor: z.factor, surcharge: z.surcharge, keywords: z.keywords })),
+  // Real distances, not a formula — airport trips aren't auto-priced the way
+  // local/external rides are (compute_ride_fare has no 'airport' branch; see
+  // accept_airport_ride), so the estimator only ever shows the real distance
+  // for these, never a computed price it can't actually honor.
+  airports: AIRPORTS.map(a => ({ name: a.name, city: a.city, distanceKm: a.distanceKm })),
 };
 
 // Distinct categories across the real stores — the filter chips only ever
@@ -402,6 +407,8 @@ try {
     font-size: var(--text-sm);
     font-weight: var(--weight-semi);
   }
+  .fare__route-note--airport { background: var(--color-accent-light); color: var(--color-accent-dark); }
+  .fare__route-note--airport a { color: inherit; text-decoration: underline; font-weight: var(--weight-black); }
   .fare__vehicles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); margin-top: var(--sp-5); }
   .veh {
     display: flex; flex-direction: column; align-items: center; gap: 6px;
@@ -769,6 +776,7 @@ try {
               اختر فئة السيارة وحدّد المسافة — السعر يتحدّث فورًا.
             </p>
             <p id="fare-route-note" class="fare__route-note" hidden></p>
+            <p id="fare-airport-note" class="fare__route-note fare__route-note--airport" hidden></p>
 
             <div class="fare__vehicles" role="radiogroup" aria-label="فئة السيارة">
               <button type="button" role="radio" class="veh" data-cat="sedan" aria-checked="true">
@@ -1021,7 +1029,28 @@ try {
   // silently drop the typed route instead of running the enhancement.
   function applyRouteToEstimator(fromText: string | null | undefined, toText: string | null | undefined) {
     const routeNote = document.getElementById('fare-route-note');
-    if (!toText || !routeNote) return;
+    const airportNote = document.getElementById('fare-airport-note');
+    if (!toText || !routeNote || !airportNote) return;
+
+    // Airport trips aren't priced by this (or any) automatic meter — real
+    // ones go through a separate request/quote flow — so a match here only
+    // ever surfaces the real distance and a link to ask for a quote, never
+    // a computed price this calculator can't actually honor.
+    const airport = FARE.airports.find(a => toText.includes(a.city) || toText.includes(a.name));
+    if (airport) {
+      routeNote.hidden = true;
+      airportNote.replaceChildren(
+        document.createTextNode(`✈️ ${airport.name} — المسافة التقديرية ~${airport.distanceKm} كم — `),
+      );
+      const link = document.createElement('a');
+      link.href = '/airport';
+      link.textContent = 'اطلب عرض سعر رحلة مطار';
+      airportNote.appendChild(link);
+      airportNote.hidden = false;
+      document.getElementById('delivery')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    airportNote.hidden = true;
 
     const zoneSelect = document.getElementById('fare-zone') as HTMLSelectElement | null;
     const matchIndex = FARE.zones.findIndex(z => z.keywords?.some((k: string) => toText.includes(k)));
