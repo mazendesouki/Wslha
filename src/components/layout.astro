@@ -141,8 +141,9 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? 'https://wslha.co
       font-size: var(--text-xl);
       box-shadow: 0 4px 16px rgba(37, 211, 102, 0.4);
       z-index: 999;
-      transition: transform var(--ease);
+      transition: transform var(--ease), opacity var(--ease);
     }
+    body.nav-mobile-open .whatsapp-float { opacity: 0; pointer-events: none; }
 
     .whatsapp-float:hover   { transform: scale(1.1); }
     .whatsapp-float:focus-visible {

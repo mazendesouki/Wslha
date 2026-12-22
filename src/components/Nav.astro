@@ -349,6 +349,12 @@ const { currentPage } = Astro.props;
     mobileMenu.setAttribute('aria-hidden', String(!open));
     mobileMenu.classList.toggle('is-open', open);
     document.body.style.overflow = open ? 'hidden' : '';
+    // The WhatsApp float sits at z-index:999 (above everything, by design,
+    // so support is always reachable) -- but that also puts it above this
+    // full-screen menu's own links on a narrow phone, where it can land
+    // right over one of them. Hiding it only while the menu is open is
+    // enough; the menu has its own contact link, so nothing is unreachable.
+    document.body.classList.toggle('nav-mobile-open', open);
   }
 
   burger.addEventListener('click', () => {
