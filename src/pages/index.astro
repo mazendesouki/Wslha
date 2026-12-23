@@ -372,13 +372,8 @@ try {
   .delivery__grid { display: grid; gap: var(--sp-4); margin-top: var(--sp-9); }
   @media (min-width: 1024px) { .delivery__grid { grid-template-columns: 1.35fr 1fr; } }
 
-  .track { position: relative; overflow: hidden; min-height: 380px; display: flex; flex-direction: column; justify-content: space-between; padding: var(--sp-5); }
-  /* On a narrow phone the map SVG's preserveAspectRatio="slice" crops to a
-     much narrower horizontal strip at the same height — effectively zooming
-     in — while the driver-info card below keeps its own fixed size, so the
-     two end up crowding each other with barely any visible route between
-     them. A taller box below this breakpoint gives the map room to still
-     read as a map above the card instead of mostly disappearing under it. */
+  .track-wrap { display: flex; flex-direction: column; gap: var(--sp-4); }
+  .track { position: relative; overflow: hidden; min-height: 380px; padding: var(--sp-5); }
   @media (max-width: 640px) { .track { min-height: 420px; } }
   .track__map { position: absolute; inset: 0; width: 100%; height: 100%; }
   .track__chips { position: relative; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
@@ -390,7 +385,7 @@ try {
   }
   .chip-glass i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-mint); display: block; }
 
-  .track__card { position: relative; border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-4); box-shadow: var(--shadow-soft); }
+  .track__card { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-4); box-shadow: var(--shadow-soft); }
   .track__courier { display: flex; align-items: center; gap: var(--sp-3); }
   .track__avatar { width: 44px; height: 44px; border-radius: var(--radius-xl); display: grid; place-items: center; flex-shrink: 0; background: var(--color-primary-light); color: var(--color-primary); font-family: var(--font-display); font-weight: var(--weight-bold); }
   .track__who { min-width: 0; flex: 1; }
@@ -728,8 +723,13 @@ try {
 
         <div class="delivery__grid">
 
-          <!-- Tracking preview — an illustration of the live map in the app -->
-          <div class="track card reveal">
+          <!-- Tracking preview — an illustration of the live map in the app.
+               The driver-info card used to float over the bottom of the map
+               itself (glass, absolutely within the same box) -- moved to sit
+               as its own separate card right below the map instead, so nothing
+               overlaps the illustration and the two read as distinct blocks. -->
+          <div class="track-wrap reveal">
+          <div class="track card">
             <svg class="track__map" viewBox="0 0 640 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
               <path d="M-20 270 H170 L240 190 H370 L430 110 H660" fill="none" stroke="var(--color-border)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
               <path d="M205 480 V270 L275 190 V30" fill="none" stroke="var(--color-border)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
@@ -771,25 +771,27 @@ try {
               <span class="chip-glass glass">مثال توضيحي للتتبّع</span>
             </div>
 
-            <div class="track__card glass">
-              <div class="track__courier">
-                <span class="track__avatar" aria-hidden="true">و</span>
-                <div class="track__who">
-                  <p class="track__name">مندوب وصّلها</p>
-                  <p class="track__meta">تتبّع لحظي · اتصال ومراسلة من داخل التطبيق</p>
-                </div>
-              </div>
+          </div>
 
-              <ol class="track__steps" aria-label="حالة الطلب">
-                <li data-done></li>
-                <li data-done></li>
-                <li data-now></li>
-                <li></li>
-              </ol>
-              <div class="track__labels">
-                <span>تم القبول</span><span>تم الاستلام</span><b>في الطريق</b><span>التسليم</span>
+          <div class="track__card">
+            <div class="track__courier">
+              <span class="track__avatar" aria-hidden="true">و</span>
+              <div class="track__who">
+                <p class="track__name">مندوب وصّلها</p>
+                <p class="track__meta">تتبّع لحظي · اتصال ومراسلة من داخل التطبيق</p>
               </div>
             </div>
+
+            <ol class="track__steps" aria-label="حالة الطلب">
+              <li data-done></li>
+              <li data-done></li>
+              <li data-now></li>
+              <li></li>
+            </ol>
+            <div class="track__labels">
+              <span>تم القبول</span><span>تم الاستلام</span><b>في الطريق</b><span>التسليم</span>
+            </div>
+          </div>
           </div>
 
           <!-- Fare estimator — runs the platform's real local-ride meter -->
