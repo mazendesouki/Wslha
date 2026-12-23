@@ -258,7 +258,7 @@ class _ChangeVehicleScreenState extends State<ChangeVehicleScreen> {
 
   String _fmtDate(String? iso) {
     if (iso == null) return '';
-    final d = DateTime.tryParse(iso);
+    final d = DateTime.tryParse(iso)?.toLocal();
     if (d == null) return '';
     return '${d.day}/${d.month}/${d.year}';
   }
@@ -287,11 +287,14 @@ class _ChangeVehicleScreenState extends State<ChangeVehicleScreen> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
+            // No Opacity dimming here (unlike an earlier draft) -- it would
+            // equally dim AppNetworkImage's broken-image error icon, which
+            // is already a low-contrast grey, making a genuinely missing
+            // photo look like a rendering glitch instead of a clear
+            // "photo unavailable" state. The smaller size, muted text, and
+            // grey card background already read as "past vehicle" without it.
             child: photo != null
-                ? Opacity(
-                    opacity: 0.75,
-                    child: AppNetworkImage(url: photo, width: 60, height: 60),
-                  )
+                ? AppNetworkImage(url: photo, width: 60, height: 60)
                 : Container(
                     width: 60,
                     height: 60,
