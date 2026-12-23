@@ -26,6 +26,7 @@ class _ChangeVehicleScreenState extends State<ChangeVehicleScreen> {
   final _repo = DriverRepository();
   Map<String, dynamic>? _vehicle;
   Map<String, dynamic>? _request;
+  List<Map<String, dynamic>> _history = const [];
   bool _loading = true;
 
   @override
@@ -39,11 +40,13 @@ class _ChangeVehicleScreenState extends State<ChangeVehicleScreen> {
     final results = await Future.wait([
       _repo.fetchVehicleInfo(widget.phone).catchError((_) => null),
       _repo.fetchVehicleChangeRequest(widget.phone).catchError((_) => null),
+      _repo.fetchVehicleHistory(widget.phone).catchError((_) => <Map<String, dynamic>>[]),
     ]);
     if (!mounted) return;
     setState(() {
-      _vehicle = results[0];
-      _request = results[1];
+      _vehicle = results[0] as Map<String, dynamic>?;
+      _request = results[1] as Map<String, dynamic>?;
+      _history = results[2] as List<Map<String, dynamic>>;
       _loading = false;
     });
   }
@@ -123,6 +126,22 @@ class _ChangeVehicleScreenState extends State<ChangeVehicleScreen> {
                               style: const TextStyle(fontSize: 12, color: AppColors.textFaint),
                             ),
                           ],
+                          const SizedBox(height: 28),
+                          Text(
+                            context.tr('driver_vehicle_history_title'),
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 12),
+                          if (_history.isEmpty)
+                            Text(
+                              context.tr('driver_vehicle_history_empty'),
+                              style: const TextStyle(fontSize: 12.5, color: AppColors.textFaint),
+                            )
+                          else
+                            ..._history.map((h) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _buildHistoryCard(h),
+                                )),
                         ],
                       ),
                     ),
@@ -229,6 +248,83 @@ class _ChangeVehicleScreenState extends State<ChangeVehicleScreen> {
                     '${context.tr('driver_profile_vehicle_model_year_prefix')} $year',
                     style: const TextStyle(fontSize: 12, color: AppColors.textFaint),
                   ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _fmtDate(String? iso) {
+    if (iso == null) return '';
+    final d = DateTime.tryParse(iso);
+    if (d == null) return '';
+    return '${d.day}/${d.month}/${d.year}';
+  }
+
+  /// A previous (archived) vehicle from driver_vehicle_history — same
+  /// photo-plus-fields layout as _buildVehicleCard above, but muted
+  /// (greyscale-leaning colors, no primary accent) to read as past/
+  /// read-only rather than the active vehicle, and with the archive
+  /// date instead of a title label.
+  Widget _buildHistoryCard(Map<String, dynamic> h) {
+    final photo = (h['vehicle_front_url'] as String?) ?? (h['plate_photo_url'] as String?);
+    final regNumber = h['vehicle_reg_number']?.toString();
+    final year = h['vehicle_year']?.toString();
+    final model = h['vehicle_model']?.toString();
+    final color = h['vehicle_color']?.toString();
+    final archivedAt = _fmtDate(h['archived_at'] as String?);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: photo != null
+                ? Opacity(
+                    opacity: 0.75,
+                    child: AppNetworkImage(url: photo, width: 60, height: 60),
+                  )
+                : Container(
+                    width: 60,
+                    height: 60,
+                    color: const Color(0xFFE2E8F0),
+                    child: const Center(child: Text('🚗', style: TextStyle(fontSize: 22))),
+                  ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [model, color].where((e) => e != null && e.isNotEmpty).join(' — '),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textFaint),
+                ),
+                if (regNumber != null && regNumber.isNotEmpty)
+                  Text(
+                    '${context.tr('driver_profile_vehicle_plate_prefix')} $regNumber',
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.textFaint),
+                  ),
+                if (year != null && year.isNotEmpty)
+                  Text(
+                    '${context.tr('driver_profile_vehicle_model_year_prefix')} $year',
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.textFaint),
+                  ),
+                if (archivedAt.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${context.tr('driver_vehicle_history_replaced_on_prefix')} $archivedAt',
+                    style: const TextStyle(fontSize: 11, color: AppColors.textFaint, fontStyle: FontStyle.italic),
+                  ),
+                ],
               ],
             ),
           ),

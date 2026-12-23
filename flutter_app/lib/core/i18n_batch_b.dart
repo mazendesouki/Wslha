@@ -256,8 +256,11 @@ const Map<String, Map<String, String>> batchBStrings = {
   'driver_profile_vehicle_plate_prefix': {'ar': 'لوحة:', 'en': 'Plate:'},
   'driver_profile_vehicle_model_year_prefix': {'ar': 'موديل:', 'en': 'Model year:'},
   'driver_profile_vehicle_change_button': {'ar': 'سيارتي', 'en': 'My Vehicle'},
-  'driver_vehicle_change_title': {'ar': 'تغيير السيارة', 'en': 'Change Vehicle'},
+  'driver_vehicle_change_title': {'ar': 'سياراتي وسجل المركبات', 'en': 'My Vehicles & History'},
   'driver_vehicle_change_current_vehicle_title': {'ar': 'سيارتك الحالية', 'en': 'Your current vehicle'},
+  'driver_vehicle_history_title': {'ar': 'السيارات السابقة', 'en': 'Previous Vehicles'},
+  'driver_vehicle_history_empty': {'ar': 'مفيش سيارات سابقة مسجّلة لسه', 'en': 'No previous vehicles on record yet'},
+  'driver_vehicle_history_replaced_on_prefix': {'ar': 'تم استبدالها في:', 'en': 'Replaced on:'},
   'driver_vehicle_change_pending_banner': {
     'ar': 'طلبك قيد المراجعة من الإدارة',
     'en': 'Your request is under review by the admin team',

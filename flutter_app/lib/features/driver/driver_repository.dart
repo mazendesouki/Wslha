@@ -677,6 +677,19 @@ class DriverRepository {
     return Map<String, dynamic>.from(rows.first as Map);
   }
 
+  /// Every previous vehicle this driver has had (driver_vehicle_history,
+  /// db/security-279) — archived automatically the moment an approved
+  /// replacement changes their plate. Read-only on this screen; the
+  /// driver-facing RPC is phone-scoped only (no admin password), same
+  /// split as get_my_driver_vehicle_change_request above vs. the
+  /// admin-gated admin_get_driver_vehicle_history used on the web
+  /// dashboard.
+  Future<List<Map<String, dynamic>>> fetchVehicleHistory(String phone) async {
+    final rows = await sb.rpc('get_my_driver_vehicle_history', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
+    if (rows is! List) return const [];
+    return rows.map((r) => Map<String, dynamic>.from(r as Map)).toList();
+  }
+
   /// db/security-233 — mirrors merchant_set_wallet_numbers
   /// (merchant_repository.dart): a driver's self-declared receiving wallet
   /// numbers, shown to the customer on the order tracking screen once this
