@@ -417,6 +417,38 @@ import PageHero from '../components/PageHero.astro';
   .acct-card__big   { font-size: var(--text-3xl); font-weight: var(--weight-black); color: var(--color-primary); }
   .acct-card__unit  { font-size: var(--text-sm); color: var(--color-text-muted); }
   .acct-tx-list     { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+  /* ── Vehicle-change form: sectioned layout + modern upload zones
+       (same visual language as driver.astro's registration form —
+       dashed drop zone that turns solid green once a file is picked —
+       instead of a bare <input type="file">). ── */
+  .vc-section        { background: var(--color-bg-soft); border-radius: var(--radius-xl); padding: var(--sp-4); margin-bottom: var(--sp-4); }
+  .vc-section__head  { font-weight: var(--weight-bold); font-size: var(--text-sm); margin-bottom: var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); }
+  .vc-fg             { margin-bottom: var(--sp-3); }
+  .vc-fg:last-child  { margin-bottom: 0; }
+  .vc-fg label       { display: block; font-size: .78rem; color: var(--color-text-faint); margin-bottom: 4px; font-weight: var(--weight-semi); }
+  .vc-grid-2         { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+  .vc-grid-2:last-child { margin-bottom: 0; }
+  .vc-input {
+    width: 100%; box-sizing: border-box; padding: 10px 12px;
+    border: 1.5px solid var(--color-border); border-radius: 8px;
+    font-size: .9rem; font-family: inherit; background: var(--color-bg);
+  }
+  .vc-input:focus { outline: none; border-color: var(--color-primary); }
+  textarea.vc-input { resize: vertical; }
+
+  .vc-upload-zone {
+    border: 2px dashed var(--color-border); border-radius: var(--radius-xl);
+    padding: var(--sp-4); text-align: center; cursor: pointer;
+    transition: all .2s; background: var(--color-bg); position: relative;
+  }
+  .vc-upload-zone:hover    { border-color: var(--color-primary); background: var(--color-primary-light); }
+  .vc-upload-zone.has-file { border-color: #16A34A; border-style: solid; background: #F0FDF4; }
+  .vc-upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .vc-upload-zone__icon { font-size: 1.6rem; margin-bottom: 4px; }
+  .vc-upload-zone__text { font-size: .82rem; font-weight: var(--weight-bold); color: var(--color-text-muted); }
+  .vc-upload-status { font-size: .72rem; font-weight: 700; margin-top: var(--sp-2); min-height: 14px; }
+  .vc-upload-preview { display: none; max-width: 100%; max-height: 140px; border-radius: 8px; margin-top: var(--sp-2); border: 1px solid var(--color-border); }
   .acct-tx {
     display: flex; align-items: center; justify-content: space-between;
     font-size: var(--text-xs); padding: var(--sp-2) 0;
@@ -762,7 +794,7 @@ import PageHero from '../components/PageHero.astro';
           <div id="vc-banner" style="display:none;margin-bottom:.9rem"></div>
 
           <div id="vc-form">
-            <div style="font-size:var(--text-xs);color:var(--color-text-faint);margin-bottom:var(--sp-3)">
+            <div style="font-size:var(--text-xs);color:var(--color-text-faint);margin-bottom:var(--sp-4)">
               هتقدّم طلب تغيير سيارتك المسجّلة — هيراجعه فريق وصّلها قبل ما يتفعّل على حسابك. مينفعش يكون عندك أكتر من طلب تغيير قيد المراجعة في نفس الوقت.
             </div>
 
@@ -770,158 +802,214 @@ import PageHero from '../components/PageHero.astro';
                  asked for it), so it has to be typed in now rather than
                  shown read-only alongside the other current-vehicle tiles
                  above. -->
-            <div style="margin-bottom:.6rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">تاريخ شراء السيارة الحالية (القديمة) *</label>
-              <input id="vc-old-purchase-date" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+            <div class="vc-fg" style="margin-bottom:var(--sp-4)">
+              <label>تاريخ شراء سيارتك الحالية (القديمة) *</label>
+              <input id="vc-old-purchase-date" type="date" class="vc-input"/>
             </div>
 
-            <div style="margin-bottom:.6rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">فئة السيارة *</label>
-              <select id="vc-category" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
-                <option value="sedan">🚗 سيدان</option>
-                <option value="suv">🚙 SUV / كروز</option>
-                <option value="van">🚐 ميكروباص</option>
-                <option value="motorcycle">🏍️ دراجة نارية</option>
-                <option value="cargo">📦 سيارة نقل أغراض</option>
-                <option value="box_truck">🚛 سيارة نقل بصندوق مغلق</option>
-                <option value="flatbed">🛻 سيارة نقالة سيارات (سطحة)</option>
-              </select>
-            </div>
+            <div class="vc-section">
+              <div class="vc-section__head">🚗 بيانات السيارة الجديدة</div>
 
-            <div style="margin-bottom:.6rem" id="vc-fg-model-select">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الماركة والموديل *</label>
-              <select id="vc-model-select" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
-                <option value="">اختر السيارة…</option>
-              </select>
-            </div>
-            <div style="margin-bottom:.6rem;display:none" id="vc-fg-model-text">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الماركة والموديل *</label>
-              <input id="vc-model-text" type="text" placeholder="مثال: هوندا CG 125" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
-            </div>
-
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem">
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">سنة الصنع *</label>
-                <input id="vc-year" type="number" min="2000" max="2030" placeholder="مثال: 2022" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
-              </div>
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">اللون *</label>
-                <input id="vc-color" type="text" placeholder="مثال: أبيض" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
-              </div>
-            </div>
-
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem">
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">نوع الملكية *</label>
-                <select id="vc-ownership" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
-                  <option value="owned">ملكي</option>
-                  <option value="rented">إيجار</option>
-                  <option value="borrowed">مستعارة</option>
+              <div class="vc-fg">
+                <label>فئة السيارة *</label>
+                <select id="vc-category" class="vc-input">
+                  <option value="sedan">🚗 سيدان</option>
+                  <option value="suv">🚙 SUV / كروز</option>
+                  <option value="van">🚐 ميكروباص</option>
+                  <option value="motorcycle">🏍️ دراجة نارية</option>
+                  <option value="cargo">📦 سيارة نقل أغراض</option>
+                  <option value="box_truck">🚛 سيارة نقل بصندوق مغلق</option>
+                  <option value="flatbed">🛻 سيارة نقالة سيارات (سطحة)</option>
                 </select>
               </div>
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">حالة السيارة *</label>
-                <select id="vc-condition" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
-                  <option value="new">🆕 جديدة</option>
-                  <option value="used" selected>🔁 مستعملة</option>
+
+              <div class="vc-fg" id="vc-fg-model-select">
+                <label>الماركة والموديل *</label>
+                <select id="vc-model-select" class="vc-input">
+                  <option value="">اختر السيارة…</option>
                 </select>
               </div>
-            </div>
-
-            <div style="margin-bottom:.6rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">تاريخ شراء السيارة الجديدة *</label>
-              <input id="vc-new-purchase-date" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
-            </div>
-            <div style="margin-bottom:.6rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">رقم اللوحة *</label>
-              <input id="vc-reg-number" type="text" dir="ltr" placeholder="مثال: أ ب ج 1234" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
-            </div>
-            <div style="margin-bottom:.6rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">تاريخ انتهاء رخصة السيارة *</label>
-              <input id="vc-reg-expiry" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
-            </div>
-            <div style="margin-bottom:.6rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة رخصة السيارة *</label>
-              <input type="file" id="vc-reg-input" accept="image/*"/>
-              <img id="vc-reg-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-              <div id="vc-reg-status" style="font-size:.72rem;margin-top:4px"></div>
-            </div>
-            <div style="margin-bottom:.6rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة لوحة الترقيم *</label>
-              <input type="file" id="vc-plate-input" accept="image/*"/>
-              <img id="vc-plate-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-              <div id="vc-plate-status" style="font-size:.72rem;margin-top:4px"></div>
-            </div>
-
-            <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 14px;font-size:.78rem;color:#1E3A8A;line-height:1.6;margin-bottom:.6rem">
-              📝 أمسك ورقة مكتوباً عليها بخط يدك: "أنا [اسمك] بغيّر سيارتي المسجّلة في وصّلها"، وصوّرها، واكتب نفس النص تحت.
-            </div>
-            <div style="margin-bottom:.6rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة الورقة المكتوبة *</label>
-              <input type="file" id="vc-handwritten-input" accept="image/*"/>
-              <img id="vc-handwritten-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-              <div id="vc-handwritten-status" style="font-size:.72rem;margin-top:4px"></div>
-            </div>
-            <div style="margin-bottom:.9rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">اكتب نفس النص هنا *</label>
-              <textarea id="vc-hw-text" rows="2" placeholder="أنا [اسمك] بغيّر سيارتي المسجّلة في وصّلها" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit;resize:vertical"></textarea>
-            </div>
-
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.9rem">
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الواجهة الأمامية *</label>
-                <input type="file" id="vc-front-input" accept="image/*"/>
-                <img id="vc-front-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-                <div id="vc-front-status" style="font-size:.72rem;margin-top:4px"></div>
+              <div class="vc-fg" style="display:none" id="vc-fg-model-text">
+                <label>الماركة والموديل *</label>
+                <input id="vc-model-text" type="text" placeholder="مثال: هوندا CG 125" class="vc-input"/>
               </div>
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الخلف *</label>
-                <input type="file" id="vc-back-input" accept="image/*"/>
-                <img id="vc-back-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-                <div id="vc-back-status" style="font-size:.72rem;margin-top:4px"></div>
+
+              <div class="vc-grid-2">
+                <div class="vc-fg">
+                  <label>سنة الصنع *</label>
+                  <input id="vc-year" type="number" min="2000" max="2030" placeholder="مثال: 2022" class="vc-input"/>
+                </div>
+                <div class="vc-fg">
+                  <label>اللون *</label>
+                  <input id="vc-color" type="text" placeholder="مثال: أبيض" class="vc-input"/>
+                </div>
               </div>
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الجانب الأيمن *</label>
-                <input type="file" id="vc-right-input" accept="image/*"/>
-                <img id="vc-right-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-                <div id="vc-right-status" style="font-size:.72rem;margin-top:4px"></div>
+
+              <div class="vc-grid-2">
+                <div class="vc-fg">
+                  <label>نوع الملكية *</label>
+                  <select id="vc-ownership" class="vc-input">
+                    <option value="owned">ملكي</option>
+                    <option value="rented">إيجار</option>
+                    <option value="borrowed">مستعارة</option>
+                  </select>
+                </div>
+                <div class="vc-fg">
+                  <label>حالة السيارة *</label>
+                  <select id="vc-condition" class="vc-input">
+                    <option value="new">🆕 جديدة</option>
+                    <option value="used" selected>🔁 مستعملة</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">الجانب الأيسر *</label>
-                <input type="file" id="vc-left-input" accept="image/*"/>
-                <img id="vc-left-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-                <div id="vc-left-status" style="font-size:.72rem;margin-top:4px"></div>
+
+              <div class="vc-fg">
+                <label>تاريخ شراء السيارة الجديدة *</label>
+                <input id="vc-new-purchase-date" type="date" class="vc-input"/>
               </div>
             </div>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem">
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">انتهاء التأمين <small style="font-weight:500">(اختياري)</small></label>
-                <input id="vc-insurance-expiry" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+            <div class="vc-section">
+              <div class="vc-section__head">📋 مستندات التسجيل</div>
+
+              <div class="vc-fg">
+                <label>رقم اللوحة *</label>
+                <input id="vc-reg-number" type="text" dir="ltr" placeholder="مثال: أ ب ج 1234" class="vc-input"/>
               </div>
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة وثيقة التأمين <small style="font-weight:500">(اختياري)</small></label>
-                <input type="file" id="vc-insurance-input" accept="image/*"/>
-                <img id="vc-insurance-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-                <div id="vc-insurance-status" style="font-size:.72rem;margin-top:4px"></div>
+              <div class="vc-fg">
+                <label>تاريخ انتهاء رخصة السيارة *</label>
+                <input id="vc-reg-expiry" type="date" class="vc-input"/>
               </div>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.9rem">
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">انتهاء الفحص الدوري <small style="font-weight:500">(اختياري)</small></label>
-                <input id="vc-inspection-expiry" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
-              </div>
-              <div>
-                <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">صورة شهادة الفحص الدوري <small style="font-weight:500">(اختياري)</small></label>
-                <input type="file" id="vc-inspection-input" accept="image/*"/>
-                <img id="vc-inspection-preview" alt="" style="display:none;max-width:160px;border-radius:8px;margin-top:6px"/>
-                <div id="vc-inspection-status" style="font-size:.72rem;margin-top:4px"></div>
+              <div class="vc-grid-2">
+                <div class="vc-fg">
+                  <label>صورة رخصة السيارة *</label>
+                  <div class="vc-upload-zone" id="vc-zone-reg">
+                    <div class="vc-upload-zone__icon">📜</div>
+                    <div class="vc-upload-zone__text">اضغط للرفع</div>
+                    <input type="file" id="vc-reg-input" accept="image/*"/>
+                  </div>
+                  <img id="vc-reg-preview" alt="" class="vc-upload-preview"/>
+                  <div id="vc-reg-status" class="vc-upload-status"></div>
+                </div>
+                <div class="vc-fg">
+                  <label>صورة لوحة الترقيم *</label>
+                  <div class="vc-upload-zone" id="vc-zone-plate">
+                    <div class="vc-upload-zone__icon">🔢</div>
+                    <div class="vc-upload-zone__text">اضغط للرفع</div>
+                    <input type="file" id="vc-plate-input" accept="image/*"/>
+                  </div>
+                  <img id="vc-plate-preview" alt="" class="vc-upload-preview"/>
+                  <div id="vc-plate-status" class="vc-upload-status"></div>
+                </div>
               </div>
             </div>
 
-            <div style="margin-bottom:.9rem">
-              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">ملاحظة (اختياري)</label>
-              <textarea id="vc-note" rows="2" placeholder="مثال: بعت عربيتي القديمة واشتريت دي بدالها" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit;resize:vertical"></textarea>
+            <div class="vc-section">
+              <div class="vc-section__head">✍️ إقرار التغيير بخط اليد</div>
+              <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 14px;font-size:.78rem;color:#1E3A8A;line-height:1.6;margin-bottom:var(--sp-3)">
+                📝 أمسك ورقة مكتوباً عليها بخط يدك: "أنا [اسمك] بغيّر سيارتي المسجّلة في وصّلها"، وصوّرها، واكتب نفس النص تحت.
+              </div>
+              <div class="vc-fg">
+                <label>صورة الورقة المكتوبة *</label>
+                <div class="vc-upload-zone" id="vc-zone-handwritten">
+                  <div class="vc-upload-zone__icon">✍️</div>
+                  <div class="vc-upload-zone__text">اضغط للرفع</div>
+                  <input type="file" id="vc-handwritten-input" accept="image/*"/>
+                </div>
+                <img id="vc-handwritten-preview" alt="" class="vc-upload-preview"/>
+                <div id="vc-handwritten-status" class="vc-upload-status"></div>
+              </div>
+              <div class="vc-fg">
+                <label>اكتب نفس النص هنا *</label>
+                <textarea id="vc-hw-text" rows="2" placeholder="أنا [اسمك] بغيّر سيارتي المسجّلة في وصّلها" class="vc-input"></textarea>
+              </div>
+            </div>
+
+            <div class="vc-section">
+              <div class="vc-section__head">📸 صور السيارة</div>
+              <div class="vc-grid-2">
+                <div class="vc-fg">
+                  <label>الواجهة الأمامية *</label>
+                  <div class="vc-upload-zone" id="vc-zone-front">
+                    <div class="vc-upload-zone__icon">🚗</div>
+                    <div class="vc-upload-zone__text">اضغط للرفع</div>
+                    <input type="file" id="vc-front-input" accept="image/*"/>
+                  </div>
+                  <img id="vc-front-preview" alt="" class="vc-upload-preview"/>
+                  <div id="vc-front-status" class="vc-upload-status"></div>
+                </div>
+                <div class="vc-fg">
+                  <label>الخلف *</label>
+                  <div class="vc-upload-zone" id="vc-zone-back">
+                    <div class="vc-upload-zone__icon">🚗</div>
+                    <div class="vc-upload-zone__text">اضغط للرفع</div>
+                    <input type="file" id="vc-back-input" accept="image/*"/>
+                  </div>
+                  <img id="vc-back-preview" alt="" class="vc-upload-preview"/>
+                  <div id="vc-back-status" class="vc-upload-status"></div>
+                </div>
+                <div class="vc-fg">
+                  <label>الجانب الأيمن *</label>
+                  <div class="vc-upload-zone" id="vc-zone-right">
+                    <div class="vc-upload-zone__icon">🚗</div>
+                    <div class="vc-upload-zone__text">اضغط للرفع</div>
+                    <input type="file" id="vc-right-input" accept="image/*"/>
+                  </div>
+                  <img id="vc-right-preview" alt="" class="vc-upload-preview"/>
+                  <div id="vc-right-status" class="vc-upload-status"></div>
+                </div>
+                <div class="vc-fg">
+                  <label>الجانب الأيسر *</label>
+                  <div class="vc-upload-zone" id="vc-zone-left">
+                    <div class="vc-upload-zone__icon">🚗</div>
+                    <div class="vc-upload-zone__text">اضغط للرفع</div>
+                    <input type="file" id="vc-left-input" accept="image/*"/>
+                  </div>
+                  <img id="vc-left-preview" alt="" class="vc-upload-preview"/>
+                  <div id="vc-left-status" class="vc-upload-status"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="vc-section">
+              <div class="vc-section__head">🛡️ التأمين والفحص الدوري <small style="font-weight:500;color:var(--color-text-faint)">(اختياري)</small></div>
+              <div class="vc-grid-2">
+                <div class="vc-fg">
+                  <label>انتهاء التأمين</label>
+                  <input id="vc-insurance-expiry" type="date" class="vc-input"/>
+                </div>
+                <div class="vc-fg">
+                  <label>صورة وثيقة التأمين</label>
+                  <div class="vc-upload-zone" id="vc-zone-insurance">
+                    <div class="vc-upload-zone__icon">🛡️</div>
+                    <div class="vc-upload-zone__text">اضغط للرفع</div>
+                    <input type="file" id="vc-insurance-input" accept="image/*"/>
+                  </div>
+                  <img id="vc-insurance-preview" alt="" class="vc-upload-preview"/>
+                  <div id="vc-insurance-status" class="vc-upload-status"></div>
+                </div>
+              </div>
+              <div class="vc-grid-2" style="margin-bottom:0">
+                <div class="vc-fg">
+                  <label>انتهاء الفحص الدوري</label>
+                  <input id="vc-inspection-expiry" type="date" class="vc-input"/>
+                </div>
+                <div class="vc-fg">
+                  <label>صورة شهادة الفحص الدوري</label>
+                  <div class="vc-upload-zone" id="vc-zone-inspection">
+                    <div class="vc-upload-zone__icon">🔍</div>
+                    <div class="vc-upload-zone__text">اضغط للرفع</div>
+                    <input type="file" id="vc-inspection-input" accept="image/*"/>
+                  </div>
+                  <img id="vc-inspection-preview" alt="" class="vc-upload-preview"/>
+                  <div id="vc-inspection-status" class="vc-upload-status"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="vc-fg" style="margin-bottom:var(--sp-4)">
+              <label>ملاحظة (اختياري)</label>
+              <textarea id="vc-note" rows="2" placeholder="مثال: بعت عربيتي القديمة واشتريت دي بدالها" class="vc-input"></textarea>
             </div>
 
             <button class="btn btn--primary" id="vc-submit-btn" style="width:100%">📤 إرسال طلب التغيير</button>
@@ -2543,6 +2631,7 @@ import PageHero from '../components/PageHero.astro';
   async function vcUploadFile(file, key) {
     const status  = document.getElementById(`vc-${key}-status`);
     const preview = document.getElementById(`vc-${key}-preview`);
+    const zone    = document.getElementById(`vc-zone-${key}`);
     if (preview) {
       const reader = new FileReader();
       reader.onload = (ev) => { preview.src = ev.target.result; preview.style.display = 'block'; };
@@ -2560,13 +2649,16 @@ import PageHero from '../components/PageHero.astro';
       if (res.ok) {
         _vcUploads[key] = `${SB_URL}/storage/v1/object/public/documents/${path}`;
         if (status) { status.textContent = '✅ تم الرفع بنجاح'; status.style.color = '#16A34A'; }
+        zone?.classList.add('has-file');
       } else {
         delete _vcUploads[key];
         if (status) { status.textContent = '❌ تعذّر الرفع، حاول مرة أخرى'; status.style.color = '#DC2626'; }
+        zone?.classList.remove('has-file');
       }
     } catch {
       delete _vcUploads[key];
       if (status) { status.textContent = '❌ تعذّر الرفع، حاول مرة أخرى'; status.style.color = '#DC2626'; }
+      zone?.classList.remove('has-file');
     }
   }
   VC_UPLOAD_KEYS.forEach((key) => {
