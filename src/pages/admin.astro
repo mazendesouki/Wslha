@@ -1738,6 +1738,24 @@
             <div id="change-pw-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
           </div>
         </div>
+        <!-- Separate from the login password — verify_action_key() gates
+             every sensitive self-service action (phone change, account
+             deletion, grant admin, and the password-change card above).
+             Same reasoning as changeMyPassword(): never typed into chat,
+             only into this form. -->
+        <div class="card">
+          <div class="card__head"><span class="card__title">🔒 مفتاح الأمان للإجراءات الحسّاسة</span></div>
+          <div class="card__body">
+            <p style="font-size:.8rem;color:#64748B;margin-bottom:.75rem">مفتاح منفصل عن كلمة مرور الدخول، بيتطلب في الإجراءات الحسّاسة (تغيير رقم الهاتف، حذف حساب، ترقية مشرف، تغيير كلمة المرور).</p>
+            <div style="display:flex;flex-direction:column;gap:.6rem;margin-bottom:.75rem">
+              <input type="password" class="search-input" id="change-key-current" placeholder="مفتاح الأمان الحالي" autocomplete="off"/>
+              <input type="password" class="search-input" id="change-key-new" placeholder="مفتاح الأمان الجديد (٨ أحرف على الأقل)" autocomplete="off"/>
+              <input type="password" class="search-input" id="change-key-confirm" placeholder="تأكيد مفتاح الأمان الجديد" autocomplete="off"/>
+            </div>
+            <button class="btn btn--outline" onclick="changeActionKey()">🔒 تغيير مفتاح الأمان</button>
+            <div id="change-key-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
+          </div>
+        </div>
         <!-- تذكيرات سداد الكاش (db/security-92) — تسجيل مبلغ مستحق على
              سائق بيتعمل من زرار "💰 تذكير كاش" في جدول المستخدمين نفسه؛
              الكارت ده بس لعرض/متابعة كل التذكيرات وتسجيل السداد. -->
@@ -4295,6 +4313,36 @@ async function changeMyPassword() {
     show('✅ تم تغيير كلمة المرور — هتتسأل عنها تاني في أول إجراء حسّاس', true);
   } else {
     show('❌ فشل — تأكد من كلمة المرور الحالية ومفتاح الأمان', false);
+  }
+}
+async function changeActionKey() {
+  const msg = document.getElementById('change-key-msg');
+  const show = (text, ok) => {
+    msg.textContent = text;
+    msg.style.cssText = `display:block;background:${ok ? '#DCFCE7' : '#FEE2E2'};color:${ok ? '#14532D' : '#991B1B'};font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem`;
+  };
+  const current = document.getElementById('change-key-current').value;
+  const newKey  = document.getElementById('change-key-new').value;
+  const confirm = document.getElementById('change-key-confirm').value;
+
+  if (!current || !newKey || !confirm) { show('❌ كل الحقول مطلوبة', false); return; }
+  if (newKey.length < 8) { show('❌ المفتاح الجديد لازم يكون ٨ أحرف على الأقل', false); return; }
+  if (newKey !== confirm) { show('❌ المفتاح الجديد وتأكيده مش متطابقين', false); return; }
+  if (!(await showConfirmGate('تغيير مفتاح الأمان؟ هيتطلب الجديد في كل إجراء حسّاس بعد كده.', { danger: true }))) return;
+
+  const pass = await getAdminPass();
+  if (!pass) return;
+
+  const ok = await sbRpc('admin_change_action_key', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_current_action_key: current, p_new_action_key: newKey,
+  });
+  if (ok) {
+    document.getElementById('change-key-current').value = '';
+    document.getElementById('change-key-new').value = '';
+    document.getElementById('change-key-confirm').value = '';
+    show('✅ تم تغيير مفتاح الأمان', true);
+  } else {
+    show('❌ فشل — تأكد من المفتاح الحالي وكلمة المرور', false);
   }
 }
 async function changeUserRole(phone, role) {
