@@ -5128,9 +5128,43 @@ function renderVehicleChangeRequests() {
         <div class="btn-row" style="margin-top:1rem">
           <button class="btn btn--primary btn--sm" onclick="approveVehicleChangeRequest('${jsAttrSafe(r.id)}')">✅ اعتماد</button>
           <button class="btn btn--red btn--sm" onclick="rejectVehicleChangeRequest('${jsAttrSafe(r.id)}')">❌ رفض</button>
+          <button class="btn btn--sm" style="background:#F1F5F9;color:#334155" onclick="toggleVehicleHistory('${jsAttrSafe(r.id)}','${jsAttrSafe(r.phone)}')">📜 السيارات السابقة</button>
         </div>
+        <div id="vh-history-${jsAttrSafe(r.id)}" style="display:none;margin-top:.75rem"></div>
       </div>
     </div>`).join('');
+}
+
+// Every previous vehicle this driver ever had (driver_vehicle_history,
+// archived automatically whenever their plate changes -- see
+// security-279). Fetched on first click and cached on the container's
+// own dataset so re-toggling doesn't re-fetch.
+async function toggleVehicleHistory(requestId, phone) {
+  const box = document.getElementById(`vh-history-${requestId}`);
+  if (!box) return;
+  if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  if (box.dataset.loaded === '1') return;
+
+  box.innerHTML = '<p style="color:#94A3B8;font-size:.8rem">جاري التحميل…</p>';
+  const pass = await getAdminPass();
+  if (!pass) { box.style.display = 'none'; return; }
+  const rows = await sbRpcRows('admin_get_driver_vehicle_history', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: phone,
+  });
+  box.dataset.loaded = '1';
+  if (!rows || !rows.length) {
+    box.innerHTML = '<p style="color:#94A3B8;font-size:.8rem">مفيش سيارات سابقة مسجّلة لهذا السائق</p>';
+    return;
+  }
+  box.innerHTML = `<div style="background:#F8FAFC;border-radius:10px;padding:.75rem;display:flex;flex-direction:column;gap:.6rem">` +
+    rows.map(h => `
+      <div style="border-bottom:1px solid #E2E8F0;padding-bottom:.5rem">
+        <div style="font-size:.82rem;font-weight:800">${escapeHtml(VC_CATEGORY_AR[h.vehicle_category] || h.vehicle_category || '🚗')} — ${escapeHtml(h.vehicle_model)||'—'} ${h.vehicle_year ? escapeHtml(String(h.vehicle_year)) : ''}</div>
+        <div style="font-size:.74rem;color:#64748B;direction:ltr;text-align:right">رقم اللوحة: ${escapeHtml(h.vehicle_reg_number)||'—'} · اللون: ${escapeHtml(h.vehicle_color)||'—'}</div>
+        <div style="font-size:.72rem;color:#94A3B8;margin-top:2px">تم استبدالها في ${fmtTime(h.archived_at)}</div>
+      </div>`).join('') +
+    `</div>`;
 }
 
 async function approveVehicleChangeRequest(id) {
