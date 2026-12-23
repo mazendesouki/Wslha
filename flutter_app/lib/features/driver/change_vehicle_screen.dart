@@ -96,6 +96,18 @@ class _ChangeVehicleScreenState extends State<ChangeVehicleScreen> {
                             ),
                             const SizedBox(height: 16),
                           ],
+                          if (_vehicle?['suspended_at'] != null) ...[
+                            _buildBanner(
+                              color: const Color(0xFFF59E0B),
+                              icon: Icons.pause_circle_outline_rounded,
+                              text: context.tr('driver_vehicle_suspended_banner_title'),
+                              detail: (_vehicle?['suspension_reason'] as String?)?.isNotEmpty == true
+                                  ? '${context.tr('driver_vehicle_suspended_banner_reason_prefix')}${_vehicle!['suspension_reason']}'
+                                  : null,
+                              hint: context.tr('driver_vehicle_suspended_banner_body'),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                           if (_vehicle != null) _buildVehicleCard(_vehicle!),
                           const SizedBox(height: 20),
                           SizedBox(

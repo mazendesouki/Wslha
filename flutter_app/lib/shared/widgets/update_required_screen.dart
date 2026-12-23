@@ -16,7 +16,7 @@ import '../../core/update_checker.dart';
 /// it most needed to fire: an outdated driver build started getting
 /// `permission denied` on direct table reads after security-122/123/124
 /// locked several tables down to RPC-only access, which made
-/// fetchApprovalStatus() throw and fall back to a non-'approved' status —
+/// fetchVehicleStatus() throw and fall back to a non-'approved' status —
 /// landing the driver on the pending-approval screen *before* the bottom
 /// nav (and its update badge) ever rendered. The driver had no way to
 /// learn an update even existed. This screen is checked first, so it

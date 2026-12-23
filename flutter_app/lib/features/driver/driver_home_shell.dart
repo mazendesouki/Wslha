@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 import '../../core/flavor.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
+import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../../core/update_check_controller.dart';
 import '../../core/update_checker.dart';
@@ -34,6 +36,8 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
   final _profileKey = GlobalKey<DriverProfileScreenState>();
   bool _loadingStatus = true;
   String? _status;
+  String? _rejectionReason;
+  RealtimeChannel? _vehicleStatusChannel;
   UpdateInfo? _requiredUpdate;
   late final _updateCheck = UpdateCheckController(
     flavor: AppFlavor.driver,
@@ -46,6 +50,7 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
   void initState() {
     super.initState();
     _loadStatus();
+    _subscribeVehicleStatusUpdates(widget.session.phone);
     // Checked independently of (and rendered ahead of) the approval-status
     // gate below — see update_required_screen.dart's doc comment for why
     // that gate alone isn't a safe place to surface this. Re-checked on
@@ -61,6 +66,8 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
   @override
   void dispose() {
     _updateCheck.dispose();
+    final vehicleStatusChannel = _vehicleStatusChannel;
+    if (vehicleStatusChannel != null) sb.removeChannel(vehicleStatusChannel);
     super.dispose();
   }
 
@@ -81,8 +88,9 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
       });
     }
     try {
-      final status = await _repo.fetchApprovalStatus(widget.session.phone);
+      final vehicleStatus = await _repo.fetchVehicleStatus(widget.session.phone);
       if (!mounted) return;
+      final status = vehicleStatus?.status;
       if (status != null) {
         await prefs.setString(_statusCacheKey, status);
       } else {
@@ -90,6 +98,7 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
       }
       setState(() {
         _status = status;
+        _rejectionReason = vehicleStatus?.rejectionReason;
         _loadingStatus = false;
       });
     } catch (_) {
@@ -98,6 +107,33 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
       // known (cached status, or null on a genuine first launch) instead.
       if (mounted) setState(() => _loadingStatus = false);
     }
+  }
+
+  /// Auto-refreshes this gate the instant admin_review_application approves
+  /// or rejects a pending application while this screen is already open —
+  /// without this, a driver stuck on the "قيد المراجعة" screen had no way
+  /// to find out except manually tapping "تحديث" or relaunching. Same plain
+  /// broadcast-channel pattern as wallet_screen.dart's 'wallet-updates'
+  /// (db/security-291 fires this one).
+  void _subscribeVehicleStatusUpdates(String phone) {
+    if (_vehicleStatusChannel != null) return;
+    final variants = <String>{
+      phone,
+      if (phone.startsWith('+20')) '0${phone.substring(3)}',
+      if (phone.startsWith('0')) '+2$phone',
+    };
+    _vehicleStatusChannel = sb.channel('vehicle-status-updates')
+      ..onBroadcast(
+        event: 'update',
+        callback: (payload) {
+          final data = payload['payload'];
+          final changedPhone = data is Map ? data['phone'] as String? : null;
+          if (changedPhone == null || !variants.contains(changedPhone)) return;
+          if (!mounted) return;
+          _loadStatus();
+        },
+      )
+      ..subscribe();
   }
 
   void _goToTab(int i) {
@@ -129,7 +165,7 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
     // an unapproved driver sees a clear reason instead of a normal-looking
     // app where every "قبول" silently fails.
     if (_status != 'approved') {
-      return _PendingApprovalScreen(status: _status, onRefresh: () {
+      return _PendingApprovalScreen(status: _status, rejectionReason: _rejectionReason, onRefresh: () {
         setState(() => _loadingStatus = true);
         _loadStatus();
       });
@@ -170,8 +206,9 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
 
 class _PendingApprovalScreen extends StatelessWidget {
   final String? status; // null (no application yet) | 'pending' | 'rejected'
+  final String? rejectionReason;
   final VoidCallback onRefresh;
-  const _PendingApprovalScreen({required this.status, required this.onRefresh});
+  const _PendingApprovalScreen({required this.status, required this.rejectionReason, required this.onRefresh});
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +234,18 @@ class _PendingApprovalScreen extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: AppColors.textFaint),
                 ),
+                // Previously a rejected application only showed this generic
+                // message — the actual reason an admin typed in was already
+                // being fetched and silently discarded, same gap as the
+                // suspension banner on the home screen.
+                if (rejected && rejectionReason != null && rejectionReason!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${context.tr('driver_shell_rejected_reason_prefix')}$rejectionReason',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w700),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 ElevatedButton(onPressed: onRefresh, child: Text(context.tr('driver_shell_refresh_status'))),
               ],

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 import '../../core/contact_launcher.dart';
 import '../../core/error_messages.dart';
 import '../../core/i18n.dart';
@@ -14,6 +15,7 @@ import '../../core/push.dart';
 import '../../core/services/directions_service.dart';
 import '../../core/services/places_service.dart' show PlaceResult;
 import '../../core/session.dart';
+import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/finish_ride_button.dart';
@@ -103,6 +105,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   double? _rating;
   int? _todayOnlineMinutes;
 
+  // Vehicle suspension — deliberately NOT gated through driver_home_shell's
+  // approval screen, since suspension doesn't change driver_applications.
+  // status (db/security-283) and is specifically about dispatch
+  // eligibility, not a full account lock. dispatch_find_and_offer already
+  // silently excludes a suspended driver server-side (security-285) — this
+  // banner + the _toggleOnline guard below exist so that exclusion is
+  // actually explained instead of the driver just sitting "online" forever
+  // with no offers and no idea why.
+  bool _vehicleSuspended = false;
+  String? _suspensionReason;
+  RealtimeChannel? _vehicleStatusChannel;
+
   String get _onlinePrefKey => 'driver_online_${widget.session.phone}';
 
   @override
@@ -143,34 +157,67 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     });
 
     _loadStats();
+    _subscribeVehicleStatusUpdates(widget.session.phone);
   }
 
   /// Profile photo, verification status, and the three stat-card numbers
   /// (trips/rating/today's hours) — fetched once on open and again after
   /// each online/offline toggle (trips/rating rarely change mid-session,
-  /// but today's online minutes obviously does).
+  /// but today's online minutes obviously does). Also re-run whenever a
+  /// 'vehicle-status-updates' broadcast arrives for this phone (see
+  /// _subscribeVehicleStatusUpdates) so a suspend/reactivate the admin does
+  /// while this screen is already open shows up without the driver having
+  /// to relaunch the app.
   Future<void> _loadStats() async {
     final phone = widget.session.phone;
     final results = await Future.wait([
       _rideRepo.fetchDriverProfile(phone).catchError((_) => null),
-      _repo.fetchApprovalStatus(phone).catchError((_) => null),
+      _repo.fetchVehicleStatus(phone).catchError((_) => null),
       _repo.fetchTripStats(phone).catchError((_) => <String, dynamic>{}),
       _fetchRatingSafe(phone),
       _repo.fetchTodayOnlineMinutes(phone).catchError((_) => null),
     ]);
     if (!mounted) return;
     final profile = results[0] as Map<String, dynamic>?;
+    final vehicleStatus = results[1] as DriverVehicleStatus?;
     final stats = results[2] as Map<String, dynamic>;
     final badge = results[3];
     final overallTrips = (stats['overall'] as Map?)?['trips'] as num? ?? 0;
     final orderTrips = (stats['store_orders'] as Map?)?['trips'] as num? ?? 0;
     setState(() {
       _photoUrl = profile?['driver_photo_url'] as String?;
-      _approvalStatus = results[1] as String?;
+      _approvalStatus = vehicleStatus?.status;
+      _vehicleSuspended = vehicleStatus?.isSuspended ?? false;
+      _suspensionReason = vehicleStatus?.suspensionReason;
       _tripsTotal = (overallTrips + orderTrips).toInt();
       _rating = badge is RatingSummary && badge.count > 0 ? badge.avg : null;
       _todayOnlineMinutes = results[4] as int?;
     });
+  }
+
+  /// Plain broadcast channel (realtime.send, not a postgres_changes
+  /// listener) — same pattern wallet_screen.dart already uses for
+  /// 'wallet-updates'. Fired by admin_suspend_driver_vehicle/
+  /// admin_reactivate_driver_vehicle (db/security-291).
+  void _subscribeVehicleStatusUpdates(String phone) {
+    if (_vehicleStatusChannel != null) return;
+    final variants = <String>{
+      phone,
+      if (phone.startsWith('+20')) '0${phone.substring(3)}',
+      if (phone.startsWith('0')) '+2$phone',
+    };
+    _vehicleStatusChannel = sb.channel('vehicle-status-updates')
+      ..onBroadcast(
+        event: 'update',
+        callback: (payload) {
+          final data = payload['payload'];
+          final changedPhone = data is Map ? data['phone'] as String? : null;
+          if (changedPhone == null || !variants.contains(changedPhone)) return;
+          if (!mounted) return;
+          _loadStats();
+        },
+      )
+      ..subscribe();
   }
 
   /// Tapping the ⭐ stat tile — fetches the same reviews
@@ -278,6 +325,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _offersSub?.cancel();
     _cashReminderSub?.cancel();
     _offersRealtimeSub?.cancel();
+    final vehicleStatusChannel = _vehicleStatusChannel;
+    if (vehicleStatusChannel != null) sb.removeChannel(vehicleStatusChannel);
     _jobs.removeListener(_onJobsChanged);
     super.dispose();
   }
@@ -421,6 +470,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
 
   Future<void> _toggleOnline(bool value) async {
+    // dispatch_find_and_offer already silently excludes a suspended driver
+    // server-side regardless (security-285) — without this, toggling on
+    // would report success, the switch would show "متصل", and the driver
+    // would just never receive a single offer with no explanation at all.
+    if (value && _vehicleSuspended) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('driver_vehicle_suspended_toggle_blocked'))),
+      );
+      return;
+    }
     setState(() => _busy = true);
     // Both branches used to call the network directly with no try/catch —
     // unlike every other action in this file. A single failed request (a
@@ -1137,6 +1196,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                         onDelivery: () => widget.onNavigateTab?.call(3),
                       ),
                       const SizedBox(height: 16),
+                      if (_vehicleSuspended) ...[
+                        _VehicleSuspendedBanner(reason: _suspensionReason),
+                        const SizedBox(height: 12),
+                      ],
                       _StatusCard(
                         driverName: widget.session.name,
                         driverPhone: widget.session.phone,
@@ -1452,6 +1515,58 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               ),
             ],
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown above _StatusCard when the admin has suspended this driver's
+/// vehicle (db/security-283) — explains why "متصل" won't actually bring in
+/// any offers (dispatch_find_and_offer silently excludes a suspended
+/// driver server-side, security-285), instead of the driver just sitting
+/// online, confused, with zero explanation anywhere in the app.
+class _VehicleSuspendedBanner extends StatelessWidget {
+  final String? reason;
+  const _VehicleSuspendedBanner({required this.reason});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('⏸️', style: TextStyle(fontSize: 20)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.tr('driver_vehicle_suspended_banner_title'),
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF92400E)),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  context.tr('driver_vehicle_suspended_banner_body'),
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF92400E)),
+                ),
+                if (reason != null && reason!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '${context.tr('driver_vehicle_suspended_banner_reason_prefix')}$reason',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

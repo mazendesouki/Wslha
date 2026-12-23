@@ -261,6 +261,17 @@ const Map<String, Map<String, String>> batchBStrings = {
   'driver_vehicle_history_title': {'ar': 'السيارات السابقة', 'en': 'Previous Vehicles'},
   'driver_vehicle_history_empty': {'ar': 'مفيش سيارات سابقة مسجّلة لسه', 'en': 'No previous vehicles on record yet'},
   'driver_vehicle_history_replaced_on_prefix': {'ar': 'تم استبدالها في:', 'en': 'Replaced on:'},
+  'driver_vehicle_suspended_banner_title': {'ar': '⏸️ سيارتك موقوفة مؤقتًا', 'en': '⏸️ Your vehicle is temporarily suspended'},
+  'driver_vehicle_suspended_banner_body': {
+    'ar': 'لن تستقبل طلبات جديدة حتى تتم إعادة تفعيل سيارتك. تواصل مع الدعم الفني لمزيد من التفاصيل.',
+    'en': 'You won\'t receive new requests until your vehicle is reactivated. Contact support for details.',
+  },
+  'driver_vehicle_suspended_banner_reason_prefix': {'ar': 'السبب: ', 'en': 'Reason: '},
+  'driver_vehicle_suspended_toggle_blocked': {
+    'ar': '⏸️ سيارتك موقوفة حاليًا — لا يمكنك استقبال طلبات',
+    'en': '⏸️ Your vehicle is currently suspended — you can\'t receive requests',
+  },
+  'driver_shell_rejected_reason_prefix': {'ar': 'السبب: ', 'en': 'Reason: '},
   'driver_vehicle_change_pending_banner': {
     'ar': 'طلبك قيد المراجعة من الإدارة',
     'en': 'Your request is under review by the admin team',

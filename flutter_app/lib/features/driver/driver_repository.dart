@@ -19,6 +19,21 @@ class PendingOffer {
   PendingOffer(this.offerId, this.targetType, this.data, {this.expiresAt});
 }
 
+/// The driver's own current standing on driver_applications — status is
+/// 'pending'/'approved'/'rejected'; suspension is deliberately orthogonal
+/// to it (db/security-283: a suspended driver's status stays 'approved',
+/// so it doesn't change any of the dozens of existing status='approved'
+/// checks elsewhere) and is tracked separately via suspendedAt/
+/// suspensionReason instead.
+class DriverVehicleStatus {
+  final String? status;
+  final String? suspendedAt;
+  final String? suspensionReason;
+  final String? rejectionReason;
+  bool get isSuspended => suspendedAt != null;
+  DriverVehicleStatus({this.status, this.suspendedAt, this.suspensionReason, this.rejectionReason});
+}
+
 /// Same driver_locations table + dispatch RPCs driver-dashboard.astro uses
 /// (get_my_pending_offer / accept_dispatch_offer / reject_dispatch_offer).
 class DriverRepository {
@@ -80,16 +95,12 @@ class DriverRepository {
     return true;
   }
 
-  /// Latest driver_applications.status for this phone, or null if no
-  /// application exists at all. Used to gate the driver home shell before
-  /// the driver ever sees the online toggle — accept_dispatch_offer()
-  /// enforces the same check server-side regardless (see
-  /// db/security-15-driver-approval-gate.sql), this is just so an
-  /// unapproved driver gets a clear explanation instead of every accept
-  /// silently failing.
-  Future<String?> fetchApprovalStatus(String phone) async {
+  /// Raw fetch behind fetchVehicleStatus below — kept as its own method
+  /// (rather than inlined) so the "get my row" and "project it into
+  /// DriverVehicleStatus" concerns stay separate.
+  Future<Map<String, dynamic>?> _fetchMyApplicationRow(String phone) async {
     final data = await ApiSession.getJson('/api/profile/driver-application');
-    if (data != null) return (data['application'] as Map<String, dynamic>?)?['status'] as String?;
+    if (data != null) return data['application'] as Map<String, dynamic>?;
     // Same 15s timeout ApiSession's HTTP calls already use — a raw sb.rpc()
     // call has no timeout of its own, so a hung (not failed) connection left
     // driver_home_shell.dart's _loadingStatus spinner stuck forever (its
@@ -97,7 +108,31 @@ class DriverRepository {
     // that simply never resolves).
     final rows = await sb.rpc('get_my_driver_application', params: {'p_phone': phone}).timeout(const Duration(seconds: 15));
     if (rows is! List || rows.isEmpty) return null;
-    return (rows.first as Map<String, dynamic>)['status'] as String?;
+    return rows.first as Map<String, dynamic>;
+  }
+
+  /// The driver's own current driver_applications status plus suspension/
+  /// rejection detail. Used to gate the driver home shell before the
+  /// driver ever sees the online toggle — accept_dispatch_offer() enforces
+  /// the same approval check server-side regardless (see
+  /// db/security-15-driver-approval-gate.sql), and dispatch_find_and_offer
+  /// enforces the suspension check regardless too (security-285) — this is
+  /// just so the driver gets a clear explanation instead of every accept
+  /// silently failing, or the online toggle sitting on with no offers ever
+  /// arriving and no idea why. Previously only ['status'] was ever read off
+  /// this same row (via a now-removed fetchApprovalStatus) and the rest —
+  /// suspended_at/suspension_reason/rejection_reason — was fetched and
+  /// silently discarded; reported live as "the app shows nothing when a
+  /// vehicle is suspended/rejected/blocked".
+  Future<DriverVehicleStatus?> fetchVehicleStatus(String phone) async {
+    final row = await _fetchMyApplicationRow(phone);
+    if (row == null) return null;
+    return DriverVehicleStatus(
+      status: row['status'] as String?,
+      suspendedAt: row['suspended_at'] as String?,
+      suspensionReason: row['suspension_reason'] as String?,
+      rejectionReason: row['rejection_reason'] as String?,
+    );
   }
 
   // update(), not upsert(): this payload has no lat/lng, and those columns
