@@ -833,10 +833,11 @@
                   <th style="padding:.5rem">الحالة</th>
                   <th style="padding:.5rem">المستندات</th>
                   <th style="padding:.5rem">التاريخ</th>
+                  <th style="padding:.5rem"></th>
                 </tr>
               </thead>
               <tbody id="vr-tbody">
-                <tr><td colspan="7" style="padding:1rem;color:#94A3B8;text-align:center">جاري التحميل...</td></tr>
+                <tr><td colspan="8" style="padding:1rem;color:#94A3B8;text-align:center">جاري التحميل...</td></tr>
               </tbody>
             </table>
           </div>
@@ -2381,6 +2382,24 @@
       <button class="btn btn--red" id="driver-reject-toggle" onclick="toggleReject('driver')">❌ رفض</button>
       <button class="btn btn--red hidden" id="driver-reject-confirm" onclick="confirmReject('driver')">تأكيد الرفض</button>
       <button class="btn btn--green" id="driver-approve-btn" onclick="confirmApprove('driver')">✅ اعتماد السائق</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vehicle details drill-down (admin Vehicle Management registry, Phase 2)
+     -- read-only, no approve/reject footer: that workflow already lives
+     in the vehicle-changes section's own review cards for a pending
+     replacement, and in the driver-application review modal above for a
+     new driver's vehicle. This is purely the "complete vehicle info +
+     documents + history" view the spec's Vehicle Details section asks for. -->
+<div class="modal-bg hidden" id="vehicle-detail-modal">
+  <div class="modal">
+    <div class="modal__head">
+      <span class="modal__title">🚘 تفاصيل المركبة</span>
+      <button class="modal__close" onclick="closeModal('vehicle-detail-modal')">✕</button>
+    </div>
+    <div class="modal__body" id="vehicle-detail-modal-body">
+      <p style="color:#94A3B8">جاري التحميل…</p>
     </div>
   </div>
 </div>
@@ -5234,6 +5253,7 @@ async function toggleVehicleHistory(requestId, phone) {
    the hundreds of rows, same assumption as the other admin list views
    in this file. */
 let _vrRows = [];
+let _vrFilteredRows = [];
 const VR_STATUS_AR = { active: '✅ نشطة', previous: '📜 سابقة', pending: '⏳ قيد المراجعة', rejected: '❌ مرفوضة' };
 const VR_STATUS_COLOR = { active: '#DCFCE7;color:#14532D', previous: '#F1F5F9;color:#334155', pending: '#FEF3C7;color:#92400E', rejected: '#FEE2E2;color:#991B1B' };
 
@@ -5267,10 +5287,14 @@ function renderVehicleRegistryTable() {
   });
 
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="padding:1rem;color:#94A3B8;text-align:center">مفيش نتائج مطابقة</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="padding:1rem;color:#94A3B8;text-align:center">مفيش نتائج مطابقة</td></tr>';
     return;
   }
-  tbody.innerHTML = rows.map(r => `
+  // Indices into this exact filtered array (rebuilt fresh every render,
+  // so they always match what's on screen) — not an id, since rows come
+  // from a UNION across three tables with no single shared primary key.
+  _vrFilteredRows = rows;
+  tbody.innerHTML = rows.map((r, i) => `
     <tr style="border-bottom:1px solid #F1F5F9">
       <td style="padding:.5rem">
         <div style="font-weight:700">${escapeHtml(r.driver_name)||'—'}</div>
@@ -5282,6 +5306,7 @@ function renderVehicleRegistryTable() {
       <td style="padding:.5rem"><span style="font-size:.72rem;font-weight:700;padding:.2rem .5rem;border-radius:999px;background:${VR_STATUS_COLOR[r.status]||'#F1F5F9;color:#334155'}">${VR_STATUS_AR[r.status]||r.status}</span></td>
       <td style="padding:.5rem">${vrDocBadge(r)}</td>
       <td style="padding:.5rem;font-size:.74rem;color:#94A3B8;white-space:nowrap">${fmtTime(r.record_date)}</td>
+      <td style="padding:.5rem"><button class="btn btn--ghost btn--sm" onclick="vrShowDetails(${i})">👁️ التفاصيل</button></td>
     </tr>`).join('');
 }
 
@@ -5312,9 +5337,9 @@ async function loadVehicleRegistry() {
     }
   } catch { if (statsBox) statsBox.innerHTML = '<p style="color:#991B1B;font-size:.85rem">تعذّر تحميل الإحصائيات</p>'; }
 
-  if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="padding:1rem;color:#94A3B8;text-align:center">جاري التحميل...</td></tr>';
+  if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="padding:1rem;color:#94A3B8;text-align:center">جاري التحميل...</td></tr>';
   const rows = await sbRpcRows('admin_list_vehicle_registry', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_status: null, p_search: null });
-  if (!rows) { clearAdminPass(); if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="padding:1rem;color:#991B1B;text-align:center">❌ فشل التحميل — تحقق من كلمة مرور المشرف</td></tr>'; return; }
+  if (!rows) { clearAdminPass(); if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="padding:1rem;color:#991B1B;text-align:center">❌ فشل التحميل — تحقق من كلمة مرور المشرف</td></tr>'; return; }
   _vrRows = rows;
   renderVehicleRegistryTable();
 }
@@ -5325,6 +5350,71 @@ document.getElementById('vr-search')?.addEventListener('input', () => {
   _vrSearchDebounce = setTimeout(renderVehicleRegistryTable, 250);
 });
 document.getElementById('vr-status-filter')?.addEventListener('change', renderVehicleRegistryTable);
+
+// Vehicle Details drill-down (admin Vehicle Management, Phase 2). Reads
+// straight from _vrFilteredRows -- the row already carries every field
+// the modal needs (admin_list_vehicle_registry was extended in
+// security-281 specifically for this), so this is a pure client-side
+// render with no extra round-trip.
+const VR_SOURCE_LABEL = {
+  active: 'مركبة نشطة', pending_new: 'تسجيل سائق جديد — قيد المراجعة', rejected_new: 'تسجيل سائق جديد — مرفوض',
+  pending_replacement: 'طلب تغيير سيارة — قيد المراجعة', rejected_replacement: 'طلب تغيير سيارة — مرفوض',
+  previous: 'مركبة سابقة (مؤرشفة)',
+};
+function vrShowDetails(i) {
+  const r = _vrFilteredRows[i];
+  const box = document.getElementById('vehicle-detail-modal-body');
+  if (!r || !box) return;
+  document.getElementById('vehicle-detail-modal').classList.remove('hidden');
+
+  const vdoc = (label, url) => `
+    <div class="rev-doc">
+      ${url
+        ? `<img class="rev-doc__img" src="${escapeHtml(url)}" alt="${escapeHtml(label)}" onclick="document.getElementById('lightbox-img').src='${jsAttrSafe(url)}';document.getElementById('lightbox').classList.remove('hidden')" loading="lazy"/>`
+        : `<div class="rev-doc__img no-img">📄</div>`}
+      <div class="rev-doc__label">${escapeHtml(label)}</div>
+    </div>`;
+  const vfield = (label, val) => !val ? '' : `<div class="rev-field"><div class="rev-field__label">${escapeHtml(label)}</div><div class="rev-field__val">${escapeHtml(val)}</div></div>`;
+
+  box.innerHTML = `
+    <div style="margin-bottom:1rem">
+      <span style="font-size:.72rem;font-weight:700;padding:.2rem .5rem;border-radius:999px;background:${VR_STATUS_COLOR[r.status]||'#F1F5F9;color:#334155'}">${VR_STATUS_AR[r.status]||r.status}</span>
+      <span style="font-size:.78rem;color:#64748B;margin-right:.5rem">${escapeHtml(VR_SOURCE_LABEL[r.source] || r.source)}</span>
+    </div>
+    <div class="rev-fields" style="margin-bottom:1rem">
+      ${vfield('اسم السائق', r.driver_name)}
+      ${vfield('رقم الهاتف', r.driver_phone)}
+      ${vfield('فئة المركبة', VC_CATEGORY_AR[r.vehicle_category] || r.vehicle_category)}
+      ${vfield('الموديل', r.vehicle_model)}
+      ${vfield('سنة الصنع', r.vehicle_year)}
+      ${vfield('اللون', r.vehicle_color)}
+      ${vfield('رقم اللوحة', r.vehicle_reg_number)}
+      ${vfield('انتهاء رخصة التسجيل', r.vehicle_reg_expiry ? fmtDate(r.vehicle_reg_expiry) : null)}
+      ${vfield('انتهاء التأمين', r.insurance_expiry ? fmtDate(r.insurance_expiry) : null)}
+      ${vfield('انتهاء الفحص الدوري', r.inspection_expiry ? fmtDate(r.inspection_expiry) : null)}
+      ${vfield('تاريخ السجل', fmtTime(r.record_date))}
+      ${vfield('راجعه', r.reviewed_by)}
+      ${vfield('تاريخ المراجعة', r.reviewed_at ? fmtTime(r.reviewed_at) : null)}
+    </div>
+    ${r.driver_note ? `<div class="rev-field" style="margin-bottom:1rem"><div class="rev-field__label">ملاحظة السائق</div><div class="rev-field__val" style="font-weight:600">${escapeHtml(r.driver_note)}</div></div>` : ''}
+    ${r.rejection_reason ? `<div class="rev-field" style="margin-bottom:1rem"><div class="rev-field__label">سبب الرفض</div><div class="rev-field__val" style="font-weight:600;color:#991B1B">${escapeHtml(r.rejection_reason)}</div></div>` : ''}
+    <div class="rev-docs">
+      ${vdoc('رخصة التسجيل', r.vehicle_reg_photo_url)}
+      ${vdoc('اللوحة', r.plate_photo_url)}
+      ${vdoc('إقرار بخط اليد', r.handwritten_photo_url)}
+      ${vdoc('أمام', r.vehicle_front_url)}
+      ${vdoc('خلف', r.vehicle_back_url)}
+      ${vdoc('يمين', r.vehicle_right_url)}
+      ${vdoc('يسار', r.vehicle_left_url)}
+      ${vdoc('التأمين', r.insurance_photo_url)}
+      ${vdoc('شهادة الفحص', r.inspection_photo_url)}
+    </div>
+    <div class="btn-row" style="margin-top:1rem">
+      <button class="btn btn--ghost btn--sm" onclick="toggleVehicleHistory('vr-detail-${i}','${jsAttrSafe(r.driver_phone)}');document.getElementById('vh-history-vr-detail-${i}').scrollIntoView({behavior:'smooth'})">📜 كل سيارات هذا السائق</button>
+    </div>
+    <div id="vh-history-vr-detail-${i}" style="display:none;margin-top:.75rem"></div>
+  `;
+}
 
 async function approveVehicleChangeRequest(id) {
   if (!(await showConfirmGate('اعتماد طلب تغيير السيارة؟ سيتم تحديث بيانات مركبة السائق فورًا.'))) return;
