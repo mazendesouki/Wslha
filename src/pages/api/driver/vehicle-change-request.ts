@@ -94,6 +94,8 @@ export const POST: APIRoute = async ({ request }) => {
       p_inspection_expiry: body.inspection_expiry ?? null,
       p_inspection_photo_url: body.inspection_photo_url ?? null,
       p_driver_note: body.driver_note ?? null,
+      p_old_vehicle_purchase_date: body.old_vehicle_purchase_date ?? null,
+      p_new_vehicle_purchase_date: body.new_vehicle_purchase_date ?? null,
     }),
   });
 

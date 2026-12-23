@@ -766,6 +766,15 @@ import PageHero from '../components/PageHero.astro';
               هتقدّم طلب تغيير سيارتك المسجّلة — هيراجعه فريق وصّلها قبل ما يتفعّل على حسابك. مينفعش يكون عندك أكتر من طلب تغيير قيد المراجعة في نفس الوقت.
             </div>
 
+            <!-- Not on file anywhere (the original registration flow never
+                 asked for it), so it has to be typed in now rather than
+                 shown read-only alongside the other current-vehicle tiles
+                 above. -->
+            <div style="margin-bottom:.6rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">تاريخ شراء السيارة الحالية (القديمة) *</label>
+              <input id="vc-old-purchase-date" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+            </div>
+
             <div style="margin-bottom:.6rem">
               <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">فئة السيارة *</label>
               <select id="vc-category" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit">
@@ -819,6 +828,10 @@ import PageHero from '../components/PageHero.astro';
               </div>
             </div>
 
+            <div style="margin-bottom:.6rem">
+              <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">تاريخ شراء السيارة الجديدة *</label>
+              <input id="vc-new-purchase-date" type="date" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
+            </div>
             <div style="margin-bottom:.6rem">
               <label style="display:block;font-size:.78rem;color:var(--color-text-faint);margin-bottom:4px">رقم اللوحة *</label>
               <input id="vc-reg-number" type="text" dir="ltr" placeholder="مثال: أ ب ج 1234" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:8px;font-size:.9rem;font-family:inherit"/>
@@ -2485,6 +2498,17 @@ import PageHero from '../components/PageHero.astro';
       items.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
     if (items.some(v => v.id === prev)) sel.value = prev;
   }
+  // A purchase date can't be in the future — the trigger rejects it
+  // server-side either way, but capping the native date picker here means
+  // the driver never gets that far before noticing.
+  (() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const oldDateEl = document.getElementById('vc-old-purchase-date');
+    const newDateEl = document.getElementById('vc-new-purchase-date');
+    if (oldDateEl) oldDateEl.max = today;
+    if (newDateEl) newDateEl.max = today;
+  })();
+
   function vcApplyCategory(cat) {
     const isCar = vcIsCarCategory(cat);
     const selFg  = document.getElementById('vc-fg-model-select');
@@ -2630,11 +2654,13 @@ import PageHero from '../components/PageHero.astro';
     const driverNote = (document.getElementById('vc-note').value || '').trim();
     const insExpiry  = document.getElementById('vc-insurance-expiry').value || null;
     const inspExpiry = document.getElementById('vc-inspection-expiry').value || null;
+    const oldPurchaseDate = document.getElementById('vc-old-purchase-date').value;
+    const newPurchaseDate = document.getElementById('vc-new-purchase-date').value;
 
     const REQUIRED_UPLOADS = ['reg', 'plate', 'handwritten', 'front', 'back', 'right', 'left'];
     const missingUploads = REQUIRED_UPLOADS.filter((k) => !_vcUploads[k]);
 
-    if (!modelName || !year || !color || !regNumber || !regExpiry || !hwText || missingUploads.length) {
+    if (!modelName || !year || !color || !regNumber || !regExpiry || !hwText || !oldPurchaseDate || !newPurchaseDate || missingUploads.length) {
       vcShowMsg('⚠️ استكمل كل الحقول والصور المطلوبة (*) قبل الإرسال', false);
       return;
     }
@@ -2672,6 +2698,8 @@ import PageHero from '../components/PageHero.astro';
           inspection_expiry: inspExpiry,
           inspection_photo_url: _vcUploads.inspection || null,
           driver_note: driverNote || null,
+          old_vehicle_purchase_date: oldPurchaseDate,
+          new_vehicle_purchase_date: newPurchaseDate,
         }),
       });
       const data = await res.json().catch(() => ({}));

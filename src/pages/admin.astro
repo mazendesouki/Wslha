@@ -5092,6 +5092,8 @@ function renderVehicleChangeRequests() {
           ${vcField('انتهاء رخصة التسجيل', r.vehicle_reg_expiry ? fmtDate(r.vehicle_reg_expiry) : null)}
           ${vcField('انتهاء التأمين', r.insurance_expiry ? fmtDate(r.insurance_expiry) : null)}
           ${vcField('انتهاء الفحص', r.inspection_expiry ? fmtDate(r.inspection_expiry) : null)}
+          ${vcField('تاريخ شراء السيارة القديمة', r.old_vehicle_purchase_date ? fmtDate(r.old_vehicle_purchase_date) : null)}
+          ${vcField('تاريخ شراء السيارة الجديدة', r.new_vehicle_purchase_date ? fmtDate(r.new_vehicle_purchase_date) : null)}
         </div>
         ${r.driver_note ? `<div class="rev-field" style="margin-bottom:.85rem"><div class="rev-field__label">ملاحظة السائق</div><div class="rev-field__val" style="font-weight:600">${escapeHtml(r.driver_note)}</div></div>` : ''}
         <div class="rev-docs">
