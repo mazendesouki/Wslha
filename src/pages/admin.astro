@@ -817,6 +817,7 @@
             <select id="vr-status-filter" style="padding:8px 12px;border:1.5px solid #E2E8F0;border-radius:8px;font-size:.85rem;font-family:inherit">
               <option value="all">كل الحالات</option>
               <option value="active">نشطة</option>
+              <option value="suspended">موقوفة</option>
               <option value="previous">سابقة</option>
               <option value="pending">قيد المراجعة</option>
               <option value="rejected">مرفوضة</option>
@@ -5254,8 +5255,8 @@ async function toggleVehicleHistory(requestId, phone) {
    in this file. */
 let _vrRows = [];
 let _vrFilteredRows = [];
-const VR_STATUS_AR = { active: '✅ نشطة', previous: '📜 سابقة', pending: '⏳ قيد المراجعة', rejected: '❌ مرفوضة' };
-const VR_STATUS_COLOR = { active: '#DCFCE7;color:#14532D', previous: '#F1F5F9;color:#334155', pending: '#FEF3C7;color:#92400E', rejected: '#FEE2E2;color:#991B1B' };
+const VR_STATUS_AR = { active: '✅ نشطة', previous: '📜 سابقة', pending: '⏳ قيد المراجعة', rejected: '❌ مرفوضة', suspended: '⏸️ موقوفة' };
+const VR_STATUS_COLOR = { active: '#DCFCE7;color:#14532D', previous: '#F1F5F9;color:#334155', pending: '#FEF3C7;color:#92400E', rejected: '#FEE2E2;color:#991B1B', suspended: '#E2E8F0;color:#475569' };
 
 function vrDocBadge(row) {
   const dates = [row.vehicle_reg_expiry, row.insurance_expiry, row.inspection_expiry].filter(Boolean);
@@ -5325,7 +5326,7 @@ async function loadVehicleRegistry() {
         ['سابقة', stats.previous, '#64748B'],
         ['قيد المراجعة', stats.pending, '#D97706'],
         ['مرفوضة', stats.rejected, '#DC2626'],
-        ['موقوفة (لم تُفعَّل بعد)', stats.suspended, '#94A3B8'],
+        ['موقوفة', stats.suspended, '#475569'],
         ['مستندات منتهية', stats.expired_docs, '#DC2626'],
         ['مستندات قريبة الانتهاء', stats.expiring_soon_docs, '#D97706'],
       ];
@@ -5398,6 +5399,7 @@ function vrShowDetails(i) {
     </div>
     ${r.driver_note ? `<div class="rev-field" style="margin-bottom:1rem"><div class="rev-field__label">ملاحظة السائق</div><div class="rev-field__val" style="font-weight:600">${escapeHtml(r.driver_note)}</div></div>` : ''}
     ${r.rejection_reason ? `<div class="rev-field" style="margin-bottom:1rem"><div class="rev-field__label">سبب الرفض</div><div class="rev-field__val" style="font-weight:600;color:#991B1B">${escapeHtml(r.rejection_reason)}</div></div>` : ''}
+    ${r.suspension_reason ? `<div class="rev-field" style="margin-bottom:1rem"><div class="rev-field__label">سبب الإيقاف</div><div class="rev-field__val" style="font-weight:600;color:#475569">${escapeHtml(r.suspension_reason)}${r.suspended_at ? ' — ' + fmtTime(r.suspended_at) : ''}</div></div>` : ''}
     <div class="rev-docs">
       ${vdoc('رخصة التسجيل', r.vehicle_reg_photo_url)}
       ${vdoc('اللوحة', r.plate_photo_url)}
@@ -5410,10 +5412,46 @@ function vrShowDetails(i) {
       ${vdoc('شهادة الفحص', r.inspection_photo_url)}
     </div>
     <div class="btn-row" style="margin-top:1rem">
+      ${r.status === 'active' ? `<button class="btn btn--red btn--sm" onclick="vrSuspendVehicle('${jsAttrSafe(r.driver_phone)}')">⏸️ إيقاف السيارة</button>` : ''}
+      ${r.status === 'suspended' ? `<button class="btn btn--green btn--sm" onclick="vrReactivateVehicle('${jsAttrSafe(r.driver_phone)}')">▶️ إعادة التفعيل</button>` : ''}
       <button class="btn btn--ghost btn--sm" onclick="toggleVehicleHistory('vr-detail-${i}','${jsAttrSafe(r.driver_phone)}');document.getElementById('vh-history-vr-detail-${i}').scrollIntoView({behavior:'smooth'})">📜 كل سيارات هذا السائق</button>
     </div>
     <div id="vh-history-vr-detail-${i}" style="display:none;margin-top:.75rem"></div>
   `;
+}
+
+async function vrSuspendVehicle(phone) {
+  const reason = await showTextGate('سبب إيقاف هذه السيارة؟', { placeholder: 'مثال: شكوى من عملاء، مستندات مزوّرة...' });
+  if (reason === null) return; // cancelled
+  if (!reason) { showToast('❌ سبب الإيقاف مطلوب', '#DC2626'); return; }
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_suspend_driver_vehicle', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: phone, p_reason: reason,
+  });
+  if (ok) {
+    showToast('⏸️ تم إيقاف السيارة', '#475569');
+    closeModal('vehicle-detail-modal');
+    loadVehicleRegistry();
+  } else {
+    showToast('❌ فشل الإيقاف — تحقق من كلمة مرور المشرف', '#DC2626');
+  }
+}
+
+async function vrReactivateVehicle(phone) {
+  if (!(await showConfirmGate('إعادة تفعيل هذه السيارة؟ هتقدر تستقبل طلبات تاني.'))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_reactivate_driver_vehicle', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: phone,
+  });
+  if (ok) {
+    showToast('▶️ تم تفعيل السيارة', '#16A34A');
+    closeModal('vehicle-detail-modal');
+    loadVehicleRegistry();
+  } else {
+    showToast('❌ فشل التفعيل — تحقق من كلمة مرور المشرف', '#DC2626');
+  }
 }
 
 async function approveVehicleChangeRequest(id) {
