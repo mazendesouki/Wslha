@@ -1719,6 +1719,25 @@
             <button class="btn btn--outline" onclick="changeMyPhone()">📱 تغيير رقم هاتفي</button>
           </div>
         </div>
+        <!-- Self-service password change — previously missing entirely
+             (admin_verify_password was the only password-related RPC);
+             added after a real exposure incident. Same two-factor
+             pattern as changeMyPhone(): current password + the separate
+             action-security-key, never the new password typed anywhere
+             but directly into this form. -->
+        <div class="card">
+          <div class="card__head"><span class="card__title">🔑 كلمة مرور الدخول</span></div>
+          <div class="card__body">
+            <p style="font-size:.8rem;color:#64748B;margin-bottom:.75rem">غيّر كلمة مرور دخولك للوحة التحكم. لازم تعرف كلمة المرور الحالية ومفتاح الأمان.</p>
+            <div style="display:flex;flex-direction:column;gap:.6rem;margin-bottom:.75rem">
+              <input type="password" class="search-input" id="change-pw-current" placeholder="كلمة المرور الحالية" autocomplete="current-password"/>
+              <input type="password" class="search-input" id="change-pw-new" placeholder="كلمة المرور الجديدة (٨ أحرف على الأقل)" autocomplete="new-password"/>
+              <input type="password" class="search-input" id="change-pw-confirm" placeholder="تأكيد كلمة المرور الجديدة" autocomplete="new-password"/>
+            </div>
+            <button class="btn btn--outline" onclick="changeMyPassword()">🔑 تغيير كلمة المرور</button>
+            <div id="change-pw-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
+          </div>
+        </div>
         <!-- تذكيرات سداد الكاش (db/security-92) — تسجيل مبلغ مستحق على
              سائق بيتعمل من زرار "💰 تذكير كاش" في جدول المستخدمين نفسه؛
              الكارت ده بس لعرض/متابعة كل التذكيرات وتسجيل السداد. -->
@@ -4240,6 +4259,42 @@ async function changeMyPhone() {
   } else {
     clearAdminPass();
     showToast('❌ فشل — تأكد إن الرقم الجديد مش مستخدم بالفعل، أو تحقق من كلمة المرور ومفتاح الأمان', '#DC2626');
+  }
+}
+async function changeMyPassword() {
+  const msg = document.getElementById('change-pw-msg');
+  const show = (text, ok) => {
+    msg.textContent = text;
+    msg.style.cssText = `display:block;background:${ok ? '#DCFCE7' : '#FEE2E2'};color:${ok ? '#14532D' : '#991B1B'};font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem`;
+  };
+  const current  = document.getElementById('change-pw-current').value;
+  const newPass  = document.getElementById('change-pw-new').value;
+  const confirm  = document.getElementById('change-pw-confirm').value;
+
+  if (!current || !newPass || !confirm) { show('❌ كل الحقول مطلوبة', false); return; }
+  if (newPass.length < 8) { show('❌ كلمة المرور الجديدة لازم تكون ٨ أحرف على الأقل', false); return; }
+  if (newPass !== confirm) { show('❌ كلمة المرور الجديدة وتأكيدها مش متطابقين', false); return; }
+  if (!(await showConfirmGate('تغيير كلمة مرور دخولك؟ هتحتاج تستخدم الجديدة في أي إجراء حسّاس بعد كده.', { danger: true }))) return;
+
+  const key = await getActionKey();
+  if (!key) return;
+
+  const ok = await sbRpc('admin_change_own_password', {
+    p_admin_phone: ADMIN.phone, p_admin_password: current, p_new_password: newPass, p_action_key: key,
+  });
+  if (ok) {
+    // The admin password just changed under this session's feet — the
+    // cached _adminPass (and anything in sessionStorage) is now stale
+    // and would make _check_admin reject every subsequent sensitive
+    // action with a confusing "wrong password". Clear it so the very
+    // next one re-prompts, where the new password now works.
+    clearAdminPass();
+    document.getElementById('change-pw-current').value = '';
+    document.getElementById('change-pw-new').value = '';
+    document.getElementById('change-pw-confirm').value = '';
+    show('✅ تم تغيير كلمة المرور — هتتسأل عنها تاني في أول إجراء حسّاس', true);
+  } else {
+    show('❌ فشل — تأكد من كلمة المرور الحالية ومفتاح الأمان', false);
   }
 }
 async function changeUserRole(phone, role) {
