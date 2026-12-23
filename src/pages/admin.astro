@@ -1728,7 +1728,7 @@
         <div class="card">
           <div class="card__head"><span class="card__title">🔑 كلمة مرور الدخول</span></div>
           <div class="card__body">
-            <p style="font-size:.8rem;color:#64748B;margin-bottom:.75rem">غيّر كلمة مرور دخولك للوحة التحكم. لازم تعرف كلمة المرور الحالية ومفتاح الأمان.</p>
+            <p style="font-size:.8rem;color:#64748B;margin-bottom:.75rem">غيّر كلمة مرور دخولك للوحة التحكم. لازم تعرف كلمة المرور الحالية بس.</p>
             <div style="display:flex;flex-direction:column;gap:.6rem;margin-bottom:.75rem">
               <input type="password" class="search-input" id="change-pw-current" placeholder="كلمة المرور الحالية" autocomplete="current-password"/>
               <input type="password" class="search-input" id="change-pw-new" placeholder="كلمة المرور الجديدة (٨ أحرف على الأقل)" autocomplete="new-password"/>
@@ -4294,11 +4294,13 @@ async function changeMyPassword() {
   if (newPass !== confirm) { show('❌ كلمة المرور الجديدة وتأكيدها مش متطابقين', false); return; }
   if (!(await showConfirmGate('تغيير كلمة مرور دخولك؟ هتحتاج تستخدم الجديدة في أي إجراء حسّاس بعد كده.', { danger: true }))) return;
 
-  const key = await getActionKey();
-  if (!key) return;
-
+  // Deliberately NOT gated behind getActionKey() — the current password
+  // typed above is already full proof of identity for changing it.
+  // Requiring the separate action key too used to mean forgetting
+  // EITHER secret broke both self-service recovery paths at once
+  // (reported live, fixed in security-290).
   const ok = await sbRpc('admin_change_own_password', {
-    p_admin_phone: ADMIN.phone, p_admin_password: current, p_new_password: newPass, p_action_key: key,
+    p_admin_phone: ADMIN.phone, p_admin_password: current, p_new_password: newPass,
   });
   if (ok) {
     // The admin password just changed under this session's feet — the
@@ -4312,7 +4314,7 @@ async function changeMyPassword() {
     document.getElementById('change-pw-confirm').value = '';
     show('✅ تم تغيير كلمة المرور — هتتسأل عنها تاني في أول إجراء حسّاس', true);
   } else {
-    show('❌ فشل — تأكد من كلمة المرور الحالية ومفتاح الأمان', false);
+    show('❌ فشل — تأكد من كلمة المرور الحالية', false);
   }
 }
 async function changeActionKey() {
