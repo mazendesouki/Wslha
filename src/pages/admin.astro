@@ -5073,6 +5073,16 @@ function renderVehicleChangeRequests() {
       <div class="rev-doc__label">${escapeHtml(label)}</div>
     </div>`;
   const vcField = (label, val) => !val ? '' : `<div class="rev-field"><div class="rev-field__label">${escapeHtml(label)}</div><div class="rev-field__val">${escapeHtml(val)}</div></div>`;
+  // Old vehicle comes from a LEFT JOIN in admin_list_vehicle_change_requests
+  // (the driver's current approved driver_applications row) — can be null
+  // if that row genuinely can't be found, so this falls back to an em dash
+  // the same way vcField does for any other optional value, instead of
+  // hiding the whole comparison row.
+  const vcCompare = (label, oldVal, newVal) => `
+    <div class="rev-field">
+      <div class="rev-field__label">${escapeHtml(label)}</div>
+      <div class="rev-field__val">${oldVal != null ? escapeHtml(String(oldVal)) : '—'} <span style="color:#94A3B8">→</span> <b>${newVal != null ? escapeHtml(String(newVal)) : '—'}</b></div>
+    </div>`;
 
   list.innerHTML = rows.map(r => `
     <div class="card" style="box-shadow:none">
@@ -5084,6 +5094,14 @@ function renderVehicleChangeRequests() {
         <span style="font-size:.74rem;color:#94A3B8;white-space:nowrap">${fmtTime(r.created_at)}</span>
       </div>
       <div class="card__body">
+        <div class="rev-fields" style="margin-bottom:.85rem;background:#F8FAFC;border-radius:10px;padding:.75rem">
+          <div style="grid-column:1/-1;font-size:.8rem;font-weight:800;color:#475569;margin-bottom:.4rem">🔄 الحالية ← الجديدة</div>
+          ${vcCompare('الفئة', VC_CATEGORY_AR[r.old_vehicle_category] || r.old_vehicle_category, VC_CATEGORY_AR[r.vehicle_category] || r.vehicle_category)}
+          ${vcCompare('الموديل', r.old_vehicle_model, r.vehicle_model)}
+          ${vcCompare('سنة الصنع', r.old_vehicle_year, r.vehicle_year)}
+          ${vcCompare('رقم اللوحة', r.old_vehicle_reg_number, r.vehicle_reg_number)}
+          ${vcCompare('اللون', r.old_vehicle_color, r.vehicle_color)}
+        </div>
         <div class="rev-fields" style="margin-bottom:.85rem">
           ${vcField('رقم اللوحة', r.vehicle_reg_number)}
           ${vcField('اللون', r.vehicle_color)}
