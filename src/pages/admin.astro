@@ -5453,8 +5453,8 @@ function vrShowDetails(i) {
       ${vfield('تاريخ المراجعة', r.reviewed_at ? fmtTime(r.reviewed_at) : null)}
     </div>
     ${r.driver_note ? `<div class="rev-field" style="margin-bottom:1rem"><div class="rev-field__label">ملاحظة السائق</div><div class="rev-field__val" style="font-weight:600">${escapeHtml(r.driver_note)}</div></div>` : ''}
-    ${r.rejection_reason ? `<div class="rev-field" style="margin-bottom:1rem"><div class="rev-field__label">سبب الرفض</div><div class="rev-field__val" style="font-weight:600;color:#991B1B">${escapeHtml(r.rejection_reason)}</div></div>` : ''}
-    ${r.suspension_reason ? `<div class="rev-field" style="margin-bottom:1rem"><div class="rev-field__label">سبب الإيقاف</div><div class="rev-field__val" style="font-weight:600;color:#475569">${escapeHtml(r.suspension_reason)}${r.suspended_at ? ' — ' + fmtTime(r.suspended_at) : ''}</div></div>` : ''}
+    ${r.rejection_reason ? `<div class="rev-field" style="margin-bottom:1rem;display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem"><div><div class="rev-field__label">سبب الرفض</div><div class="rev-field__val" style="font-weight:600;color:#991B1B">${escapeHtml(r.rejection_reason)}</div></div>${r.source === 'rejected_new' ? `<button class="btn btn--ghost btn--sm" style="flex-shrink:0" onclick="vrEditRejectionReason('${jsAttrSafe(r.driver_phone)}', ${i})">✏️ تعديل</button>` : ''}</div>` : ''}
+    ${r.suspension_reason ? `<div class="rev-field" style="margin-bottom:1rem;display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem"><div><div class="rev-field__label">سبب الإيقاف</div><div class="rev-field__val" style="font-weight:600;color:#475569">${escapeHtml(r.suspension_reason)}${r.suspended_at ? ' — ' + fmtTime(r.suspended_at) : ''}</div></div><button class="btn btn--ghost btn--sm" style="flex-shrink:0" onclick="vrEditSuspensionReason('${jsAttrSafe(r.driver_phone)}', ${i})">✏️ تعديل</button></div>` : ''}
     <div class="rev-docs">
       ${vdoc('رخصة التسجيل', r.vehicle_reg_photo_url)}
       ${vdoc('اللوحة', r.plate_photo_url)}
@@ -5490,6 +5490,44 @@ async function vrSuspendVehicle(phone) {
     loadVehicleRegistry();
   } else {
     showToast('❌ فشل الإيقاف — تحقق من كلمة مرور المشرف', '#DC2626');
+  }
+}
+
+async function vrEditSuspensionReason(phone, i) {
+  const current = _vrFilteredRows?.[i]?.suspension_reason || '';
+  const reason = await showTextGate('تعديل سبب الإيقاف', { defaultValue: current, placeholder: 'مثال: شكوى من عملاء، مستندات مزوّرة...' });
+  if (reason === null) return; // cancelled
+  if (!reason.trim()) { showToast('❌ السبب مطلوب', '#DC2626'); return; }
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_update_suspension_reason', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: phone, p_new_reason: reason.trim(),
+  });
+  if (ok) {
+    showToast('✅ تم تعديل سبب الإيقاف', '#16A34A');
+    closeModal('vehicle-detail-modal');
+    loadVehicleRegistry();
+  } else {
+    showToast('❌ فشل التعديل — تحقق من كلمة مرور المشرف', '#DC2626');
+  }
+}
+
+async function vrEditRejectionReason(phone, i) {
+  const current = _vrFilteredRows?.[i]?.rejection_reason || '';
+  const reason = await showTextGate('تعديل سبب الرفض', { defaultValue: current, placeholder: 'مثال: مستندات ناقصة، سيارة لا تطابق الشروط...' });
+  if (reason === null) return; // cancelled
+  if (!reason.trim()) { showToast('❌ السبب مطلوب', '#DC2626'); return; }
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_update_rejection_reason', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass, p_phone: phone, p_new_reason: reason.trim(),
+  });
+  if (ok) {
+    showToast('✅ تم تعديل سبب الرفض', '#16A34A');
+    closeModal('vehicle-detail-modal');
+    loadVehicleRegistry();
+  } else {
+    showToast('❌ فشل التعديل — تحقق من كلمة مرور المشرف', '#DC2626');
   }
 }
 
