@@ -382,6 +382,9 @@
       <span class="nav-item__icon">🚙</span> طلبات تغيير السيارة
       <span class="nav-item__badge hidden" id="badge-vehicle-changes">0</span>
     </button>
+    <button class="nav-item" data-section="vehicle-registry">
+      <span class="nav-item__icon">🚘</span> إدارة المركبات
+    </button>
     <button class="nav-item" data-section="merchants">
       <span class="nav-item__icon">🏪</span> التجار
       <span class="nav-item__badge hidden" id="badge-merchants">0</span>
@@ -783,6 +786,60 @@
         <div class="card__body">
           <p style="font-size:.8rem;color:#64748B;margin-bottom:1rem">طلبات السائقين المعتمدين لتغيير بيانات مركباتهم — الموافقة بتطبّق بيانات المركبة الجديدة على ملف السائق تلقائيًا.</p>
           <div id="vehicle-changes-list" style="display:flex;flex-direction:column;gap:1rem"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════ VEHICLE REGISTRY (admin vehicle management) ═════════
+         Every vehicle record in the system (active/previous/pending/rejected),
+         built on driver_applications + driver_vehicle_change_requests +
+         driver_vehicle_history -- not a new parallel schema. -->
+    <div class="section" id="sec-vehicle-registry">
+      <div class="card" style="margin-bottom:1rem">
+        <div class="card__head">
+          <span class="card__title">🚘 نظرة عامة على المركبات</span>
+          <button class="btn btn--ghost btn--sm" onclick="loadVehicleRegistry()">🔄 تحديث</button>
+        </div>
+        <div class="card__body">
+          <div id="vr-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.75rem">
+            <p style="color:#94A3B8;font-size:.85rem">جاري التحميل...</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card__head">
+          <span class="card__title">📋 سجل المركبات</span>
+        </div>
+        <div class="card__body">
+          <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem">
+            <input id="vr-search" type="text" placeholder="ابحث برقم اللوحة، الموديل، اسم أو رقم السائق..." style="flex:1;min-width:220px;box-sizing:border-box;padding:8px 12px;border:1.5px solid #E2E8F0;border-radius:8px;font-size:.85rem;font-family:inherit"/>
+            <select id="vr-status-filter" style="padding:8px 12px;border:1.5px solid #E2E8F0;border-radius:8px;font-size:.85rem;font-family:inherit">
+              <option value="all">كل الحالات</option>
+              <option value="active">نشطة</option>
+              <option value="previous">سابقة</option>
+              <option value="pending">قيد المراجعة</option>
+              <option value="rejected">مرفوضة</option>
+            </select>
+          </div>
+          <div style="overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse;font-size:.82rem" id="vr-table">
+              <thead>
+                <tr style="text-align:right;border-bottom:2px solid #E2E8F0">
+                  <th style="padding:.5rem">السائق</th>
+                  <th style="padding:.5rem">المركبة</th>
+                  <th style="padding:.5rem">رقم اللوحة</th>
+                  <th style="padding:.5rem">اللون</th>
+                  <th style="padding:.5rem">الحالة</th>
+                  <th style="padding:.5rem">المستندات</th>
+                  <th style="padding:.5rem">التاريخ</th>
+                </tr>
+              </thead>
+              <tbody id="vr-tbody">
+                <tr><td colspan="7" style="padding:1rem;color:#94A3B8;text-align:center">جاري التحميل...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -3177,7 +3234,7 @@ async function adminListAccounts(roleFilter) {
 /* ── Navigation ─────────────────────────────────────────────── */
 const sectionTitles = {
   dash:'لوحة التحكم', users:'إدارة المستخدمين', drivers:'إدارة السائقين',
-  'vehicle-changes':'طلبات تغيير السيارة',
+  'vehicle-changes':'طلبات تغيير السيارة', 'vehicle-registry':'إدارة المركبات',
   merchants:'إدارة التجار', orders:'إدارة الطلبات', rides:'إدارة الرحلات',
   stores:'إدارة المتاجر', courier:'الطرود والمستندات', 'merchant-delivery':'توصيل التجار', 'general-delivery':'خدمة دليفري', marketplace:'سوق المستعمل',
   corporate:'عقود الشركات', support:'الدعم الفني', complaints:'الشكاوى', 'ride-conversations':'محادثات الرحلات', coupons:'الكوبونات', campaigns:'إشعارات ترويجية',
@@ -3236,7 +3293,7 @@ async function setAppReviewApproved(id, approved) {
   else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
 }
 const loaders = { dash:loadDash, users:loadUsers, drivers:loadDriversSection,
-  'vehicle-changes':loadVehicleChangeRequests,
+  'vehicle-changes':loadVehicleChangeRequests, 'vehicle-registry':loadVehicleRegistry,
   merchants:loadMerchantsSection, orders:loadOrders, rides:loadRides, stores:loadStores,
   courier:loadCourierOrders, 'merchant-delivery':loadMerchantDeliveries, 'general-delivery':loadGeneralDeliveries, marketplace:loadMarketplaceSection, corporate:loadCorporateContracts,
   messages:loadMessages, support:loadSupportChats, complaints:loadComplaints, 'ride-conversations':loadRideConversations, coupons:loadCoupons, campaigns:loadCampaignsSection, 'app-reviews':loadAppReviews, finance:loadFinance, wallets:loadWalletsSection, 'service-controls':loadServiceControls, 'vehicle-services':loadVehicleServices, settings:loadSettingsSection };
@@ -5166,6 +5223,108 @@ async function toggleVehicleHistory(requestId, phone) {
       </div>`).join('') +
     `</div>`;
 }
+
+/* ── Vehicle Registry (admin vehicle management, Phase 1) ──
+   Every vehicle record (active/previous/pending/rejected) across every
+   driver, built on admin_vehicle_registry_stats + admin_list_vehicle_
+   registry — both read-only RPCs over the existing driver_applications/
+   driver_vehicle_change_requests/driver_vehicle_history tables, no new
+   schema. Fetched once per section-load, filtered client-side (search +
+   status) for instant feedback — this registry is expected to stay in
+   the hundreds of rows, same assumption as the other admin list views
+   in this file. */
+let _vrRows = [];
+const VR_STATUS_AR = { active: '✅ نشطة', previous: '📜 سابقة', pending: '⏳ قيد المراجعة', rejected: '❌ مرفوضة' };
+const VR_STATUS_COLOR = { active: '#DCFCE7;color:#14532D', previous: '#F1F5F9;color:#334155', pending: '#FEF3C7;color:#92400E', rejected: '#FEE2E2;color:#991B1B' };
+
+function vrDocBadge(row) {
+  const dates = [row.vehicle_reg_expiry, row.insurance_expiry, row.inspection_expiry].filter(Boolean);
+  if (!dates.length) return '<span style="color:#94A3B8">—</span>';
+  const today = new Date(); today.setHours(0,0,0,0);
+  const in30 = new Date(today); in30.setDate(in30.getDate() + 30);
+  let worst = 'ok';
+  for (const d of dates) {
+    const dt = new Date(d);
+    if (dt < today) { worst = 'expired'; break; }
+    if (dt <= in30) worst = 'soon';
+  }
+  if (worst === 'expired') return '<span style="color:#991B1B;font-weight:700">❌ منتهية</span>';
+  if (worst === 'soon') return '<span style="color:#92400E;font-weight:700">⚠️ قريبة الانتهاء</span>';
+  return '<span style="color:#14532D;font-weight:700">✅ سارية</span>';
+}
+
+function renderVehicleRegistryTable() {
+  const search = (document.getElementById('vr-search')?.value || '').trim().toLowerCase();
+  const statusFilter = document.getElementById('vr-status-filter')?.value || 'all';
+  const tbody = document.getElementById('vr-tbody');
+  if (!tbody) return;
+
+  const rows = _vrRows.filter(r => {
+    if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+    if (!search) return true;
+    return [r.driver_name, r.driver_phone, r.vehicle_model, r.vehicle_reg_number]
+      .some(v => (v || '').toLowerCase().includes(search));
+  });
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="padding:1rem;color:#94A3B8;text-align:center">مفيش نتائج مطابقة</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r => `
+    <tr style="border-bottom:1px solid #F1F5F9">
+      <td style="padding:.5rem">
+        <div style="font-weight:700">${escapeHtml(r.driver_name)||'—'}</div>
+        <div style="font-size:.72rem;color:#94A3B8;direction:ltr;text-align:right">${escapeHtml(r.driver_phone)||'—'}</div>
+      </td>
+      <td style="padding:.5rem">${escapeHtml(VC_CATEGORY_AR[r.vehicle_category] || r.vehicle_category || '—')} — ${escapeHtml(r.vehicle_model)||'—'} ${r.vehicle_year ? escapeHtml(String(r.vehicle_year)) : ''}</td>
+      <td style="padding:.5rem;direction:ltr;text-align:right">${escapeHtml(r.vehicle_reg_number)||'—'}</td>
+      <td style="padding:.5rem">${escapeHtml(r.vehicle_color)||'—'}</td>
+      <td style="padding:.5rem"><span style="font-size:.72rem;font-weight:700;padding:.2rem .5rem;border-radius:999px;background:${VR_STATUS_COLOR[r.status]||'#F1F5F9;color:#334155'}">${VR_STATUS_AR[r.status]||r.status}</span></td>
+      <td style="padding:.5rem">${vrDocBadge(r)}</td>
+      <td style="padding:.5rem;font-size:.74rem;color:#94A3B8;white-space:nowrap">${fmtTime(r.record_date)}</td>
+    </tr>`).join('');
+}
+
+async function loadVehicleRegistry() {
+  const statsBox = document.getElementById('vr-stats');
+  const tbody = document.getElementById('vr-tbody');
+  const pass = await getAdminPass();
+  if (!pass) { if (statsBox) statsBox.innerHTML = ''; return; }
+
+  try {
+    const stats = await sbRpcJson('admin_vehicle_registry_stats', { p_admin_phone: ADMIN.phone, p_admin_password: pass });
+    if (statsBox && stats) {
+      const tiles = [
+        ['إجمالي المركبات', stats.total, '#0E4B49'],
+        ['نشطة', stats.active, '#16A34A'],
+        ['سابقة', stats.previous, '#64748B'],
+        ['قيد المراجعة', stats.pending, '#D97706'],
+        ['مرفوضة', stats.rejected, '#DC2626'],
+        ['موقوفة (لم تُفعَّل بعد)', stats.suspended, '#94A3B8'],
+        ['مستندات منتهية', stats.expired_docs, '#DC2626'],
+        ['مستندات قريبة الانتهاء', stats.expiring_soon_docs, '#D97706'],
+      ];
+      statsBox.innerHTML = tiles.map(([label, val, color]) => `
+        <div style="background:var(--color-bg-soft, #F8FAFC);border-radius:10px;padding:.75rem;text-align:center">
+          <div style="font-size:1.4rem;font-weight:900;color:${color}">${val ?? 0}</div>
+          <div style="font-size:.7rem;color:#64748B;margin-top:2px">${label}</div>
+        </div>`).join('');
+    }
+  } catch { if (statsBox) statsBox.innerHTML = '<p style="color:#991B1B;font-size:.85rem">تعذّر تحميل الإحصائيات</p>'; }
+
+  if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="padding:1rem;color:#94A3B8;text-align:center">جاري التحميل...</td></tr>';
+  const rows = await sbRpcRows('admin_list_vehicle_registry', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_status: null, p_search: null });
+  if (!rows) { clearAdminPass(); if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="padding:1rem;color:#991B1B;text-align:center">❌ فشل التحميل — تحقق من كلمة مرور المشرف</td></tr>'; return; }
+  _vrRows = rows;
+  renderVehicleRegistryTable();
+}
+
+let _vrSearchDebounce = null;
+document.getElementById('vr-search')?.addEventListener('input', () => {
+  clearTimeout(_vrSearchDebounce);
+  _vrSearchDebounce = setTimeout(renderVehicleRegistryTable, 250);
+});
+document.getElementById('vr-status-filter')?.addEventListener('change', renderVehicleRegistryTable);
 
 async function approveVehicleChangeRequest(id) {
   if (!(await showConfirmGate('اعتماد طلب تغيير السيارة؟ سيتم تحديث بيانات مركبة السائق فورًا.'))) return;
