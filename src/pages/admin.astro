@@ -975,6 +975,22 @@
 
     <!-- ═══════════════════ STORES ══════════════════════════ -->
     <div class="section" id="sec-stores">
+      <!-- Stats + merchandising visibility (security-294) -- added after
+           the 2027 stores redesign (security-292) shipped on web/Flutter,
+           so an admin can actually see whether a merchant has used the
+           featured-product/collection tools, not just moderate basic
+           store fields. -->
+      <div class="card" style="margin-bottom:1rem">
+        <div class="card__head">
+          <span class="card__title">🏪 نظرة عامة على المتاجر</span>
+          <button class="btn btn--ghost btn--sm" onclick="loadStores()">🔄 تحديث</button>
+        </div>
+        <div class="card__body">
+          <div id="stores-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.75rem">
+            <p style="color:#94A3B8;font-size:.85rem">جاري التحميل...</p>
+          </div>
+        </div>
+      </div>
       <div class="filters-bar">
         <input class="search-input" id="stores-search" type="search" placeholder="🔍 بحث بالاسم أو المنطقة…"/>
         <button class="btn btn--primary" onclick="loadStores()">🔄 تحديث</button>
@@ -983,8 +999,8 @@
       <div class="card">
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>المتجر</th><th>الفئة</th><th>المنطقة</th><th>صاحب العمل</th><th>رسوم التوصيل</th><th>التقييم</th><th>نشط</th><th>مفتوح</th><th>إجراءات</th></tr></thead>
-            <tbody id="stores-tbody"><tr><td colspan="9" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
+            <thead><tr><th>المتجر</th><th>الفئة</th><th>المنطقة</th><th>صاحب العمل</th><th>رسوم التوصيل</th><th>التقييم</th><th>العرض المميز</th><th>نشط</th><th>مفتوح</th><th>إجراءات</th></tr></thead>
+            <tbody id="stores-tbody"><tr><td colspan="10" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -6116,9 +6132,32 @@ let allStores = [];
 async function loadStores() {
   // db/security-243 — stores.owner_phone lost its anon SELECT grant
   // (column-level lockdown), so a raw select no longer returns it.
+  const statsBox = document.getElementById('stores-stats');
   const pass = await getAdminPass();
-  const data = pass ? await sbRpcRows('admin_list_stores', { p_admin_phone: ADMIN.phone, p_admin_password: pass }) : null;
-  allStores = data || [];
+  if (!pass) { if (statsBox) statsBox.innerHTML = ''; return; }
+
+  try {
+    const stats = await sbRpcJson('admin_stores_registry_stats', { p_admin_phone: ADMIN.phone, p_admin_password: pass });
+    if (statsBox && stats) {
+      const tiles = [
+        ['إجمالي المتاجر', stats.total, '#0E4B49'],
+        ['نشطة', stats.active, '#16A34A'],
+        ['مفتوحة الآن', stats.open_now, '#16A34A'],
+        ['بمنتجات مميزة', stats.featured_stores, '#D97706'],
+        ['بتصنيفات', stats.stores_with_collections, '#0E4B49'],
+        ['لديها عرض مميز', stats.merchandising_active_stores, '#B8863B'],
+      ];
+      statsBox.innerHTML = tiles.map(([label, val, color]) => `
+        <div style="background:var(--color-bg-soft, #F8FAFC);border-radius:10px;padding:.75rem;text-align:center">
+          <div style="font-size:1.4rem;font-weight:900;color:${color}">${val ?? 0}</div>
+          <div style="font-size:.7rem;color:#64748B;margin-top:2px">${label}</div>
+        </div>`).join('');
+    }
+  } catch { if (statsBox) statsBox.innerHTML = '<p style="color:#991B1B;font-size:.85rem">تعذّر تحميل الإحصائيات</p>'; }
+
+  const data = await sbRpcRows('admin_list_stores', { p_admin_phone: ADMIN.phone, p_admin_password: pass });
+  if (!data) { clearAdminPass(); showToast('❌ فشل تحميل المتاجر — تحقق من كلمة مرور المشرف', '#DC2626'); return; }
+  allStores = data;
   renderStores();
 }
 function renderStores() {
@@ -6133,6 +6172,9 @@ function renderStores() {
       <td style="direction:ltr;font-size:.82rem">${s.owner_phone||'—'}</td>
       <td>${fmt(s.delivery_fee)} ج.م</td>
       <td>${s.rating||'—'} ⭐ (${s.reviews||0})</td>
+      <td style="font-size:.78rem;white-space:nowrap" title="${s.product_count||0} منتج">
+        📦 ${s.product_count||0}${s.featured_product_count ? ` · ⭐ ${s.featured_product_count}` : ''}${s.collection_count ? ` · 🗂️ ${s.collection_count}` : ''}
+      </td>
       <td>
         <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer">
           <input type="checkbox" ${s.is_active?'checked':''} onchange="toggleStore('${s.id}',this.checked)" style="cursor:pointer"/>
@@ -6143,7 +6185,7 @@ function renderStores() {
       <td>
         <button class="btn btn--red btn--sm" onclick="deleteStore('${s.id}')">حذف</button>
       </td>
-    </tr>`).join('') || '<tr><td colspan="9" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد متاجر</td></tr>';
+    </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد متاجر</td></tr>';
   document.getElementById('stores-tbody').innerHTML = html;
 }
 document.getElementById('stores-search').addEventListener('input', renderStores);
