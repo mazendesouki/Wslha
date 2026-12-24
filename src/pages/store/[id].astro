@@ -46,6 +46,7 @@ export async function getStaticPaths() {
             name: row.name,
             emoji: row.emoji || '🏪',
             category: row.category || '',
+            categoryId: row.category_id || '',
             area: row.area || '',
             tagline: row.tagline || '',
             rating: Number(row.rating) || 0,
@@ -220,6 +221,26 @@ const staticMenuJson = JSON.stringify(
     font-size: 10px; font-weight: var(--weight-bold); color: #b91c1c;
     background: #fee2e2; padding: 2px 8px; border-radius: 99px; white-space: nowrap;
   }
+
+  /* Adaptive layout by category (security-296) -- grocery/pharmacy/
+     electronics/produce stores get #menu-root.layout-grid added by the
+     client script below. Re-arranges the exact same .product/.menu-
+     section markup into a denser card grid instead of wide rows; no
+     markup/JS changes, so every behaviour above (cart sync, the product
+     detail modal, rails) keeps working exactly as-is underneath. */
+  #menu-root.layout-grid .menu-section {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: var(--sp-4);
+  }
+  #menu-root.layout-grid .menu-section__title { grid-column: 1 / -1; }
+  #menu-root.layout-grid .product {
+    flex-direction: column; align-items: stretch; margin-bottom: 0;
+  }
+  #menu-root.layout-grid .product__thumb,
+  #menu-root.layout-grid .product__emoji {
+    width: 100%; height: 110px;
+  }
+  #menu-root.layout-grid .product__price { margin-inline-start: 0; margin-top: var(--sp-2); }
 
   .stepper { display: flex; align-items: center; gap: var(--sp-2); flex-shrink: 0; }
   .stepper__btn {
@@ -446,6 +467,7 @@ const staticMenuJson = JSON.stringify(
     data-store-name={store.name}
     data-store-emoji={store.emoji}
     data-store-area={store.area}
+    data-category-id={store.categoryId}
     data-delivery-fee={store.deliveryFee}
     data-min-order={store.minOrder}
   >
@@ -719,11 +741,25 @@ const staticMenuJson = JSON.stringify(
       name: head.dataset.storeName!,
       emoji: head.dataset.storeEmoji!,
       area: head.dataset.storeArea!,
+      categoryId: head.dataset.categoryId || '',
       deliveryFee: Number(head.dataset.deliveryFee),
       minOrder: Number(head.dataset.minOrder),
       lat: 31.4441,   // New Damietta centre — overridden from Supabase if available
       lng: 31.6533,
     };
+
+    // Adaptive layout by store category (security-296, spec section 6) --
+    // a restaurant/bakery menu item earns a wide row (its description is
+    // part of the appeal); a grocery/pharmacy/electronics/produce item is
+    // usually browsed by name+price across many SKUs at once, which a
+    // denser grid serves better. Pure CSS switch (menu-root.layout-grid
+    // below) -- buildMenuHTML/buildRailCardHTML's markup and render()'s
+    // cart-sync logic are completely unaffected, so this can't introduce
+    // the kind of id-scoping bug fixed earlier in this file.
+    const RETAIL_LAYOUT_CATEGORIES = new Set(['grocery', 'pharmacy', 'electronics', 'produce']);
+    if (RETAIL_LAYOUT_CATEGORIES.has(STORE.categoryId)) {
+      document.getElementById('menu-root')?.classList.add('layout-grid');
+    }
 
     let cart: Cart = getCart() && getCart()!.storeId === STORE.id
       ? getCart()!

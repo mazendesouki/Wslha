@@ -28,6 +28,15 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
   final _ratingsRepo = RatingsRepository();
   Set<String> _topItemNames = {};
 
+  // Adaptive layout by store category (security-296, spec section 6) --
+  // same reasoning/category set as the website's store/[id].astro: a
+  // restaurant/bakery item earns a wide row (its description is part of
+  // the appeal), a grocery/pharmacy/electronics/produce item is usually
+  // browsed by name+price across many SKUs, which a denser grid serves
+  // better.
+  static const _retailLayoutCategories = {'grocery', 'pharmacy', 'electronics', 'produce'};
+  bool get _isRetailLayout => _retailLayoutCategories.contains(widget.store.categoryId);
+
   @override
   void initState() {
     super.initState();
@@ -318,13 +327,38 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
           padding: const EdgeInsets.only(bottom: 8, top: 4),
           child: Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
         ),
-        ...items.map((p) => _ProductTile(
-              product: p,
-              qty: _cart.qtyOf(p.id),
-              isTopRated: _topItemNames.contains(p.name),
-              onQtyChanged: (q) => _setQty(p, q),
-              onTap: () => _openProductDetail(p),
-            )),
+        // Retail categories reuse the compact rail card in a wrapping grid
+        // instead of the full-width row -- same card already built for
+        // the rails above, so this is a pure layout swap, no new widget.
+        // _RailProductCard's Column has a Spacer(), which needs a bounded
+        // height from an ancestor (the rail gives it one via its own
+        // SizedBox(height: 168) around a horizontal ListView) -- a bare
+        // Wrap gives its children unbounded height instead, so each card
+        // is wrapped in its own fixed-height SizedBox here to match.
+        if (_isRetailLayout)
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: items
+                .map((p) => SizedBox(
+                      height: 168,
+                      child: _RailProductCard(
+                        product: p,
+                        qty: _cart.qtyOf(p.id),
+                        onQtyChanged: (q) => _setQty(p, q),
+                        onTap: () => _openProductDetail(p),
+                      ),
+                    ))
+                .toList(),
+          )
+        else
+          ...items.map((p) => _ProductTile(
+                product: p,
+                qty: _cart.qtyOf(p.id),
+                isTopRated: _topItemNames.contains(p.name),
+                onQtyChanged: (q) => _setQty(p, q),
+                onTap: () => _openProductDetail(p),
+              )),
         const SizedBox(height: 12),
       ];
 

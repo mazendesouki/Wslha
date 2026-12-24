@@ -5,6 +5,7 @@ class StoreRow {
   final String id;
   final String name;
   final String category;
+  final String categoryId;
   final String emoji;
   final String area;
   final num rating;
@@ -21,6 +22,7 @@ class StoreRow {
     required this.id,
     required this.name,
     required this.category,
+    this.categoryId = '',
     required this.emoji,
     required this.area,
     required this.rating,
@@ -38,6 +40,7 @@ class StoreRow {
         id: j['id'] as String,
         name: j['name'] as String? ?? '',
         category: j['category'] as String? ?? '',
+        categoryId: j['category_id'] as String? ?? '',
         emoji: j['emoji'] as String? ?? '🏪',
         area: j['area'] as String? ?? '',
         rating: (j['rating'] as num?) ?? 0,

@@ -5,10 +5,9 @@ import 'stores_models.dart';
 class StoresRepository {
   // Trimmed to exactly the columns StoreRow/SectionRow/ProductRow.fromJson
   // read (stores_models.dart) — each table has several columns (address,
-  // owner_phone, phone, category_id, attributes, etc.) that these screens
-  // never use.
+  // owner_phone, phone, etc.) that these screens never use.
   static const _storeCols =
-      'id,name,category,emoji,area,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,lat,lng';
+      'id,name,category,category_id,emoji,area,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,lat,lng';
   static const _sectionCols = 'id,store_id,name,sort_order';
   static const _productCols =
       'id,store_id,section_id,name,description,price,compare_at_price,emoji,image_url,is_available,stock_quantity,is_featured,attributes';
