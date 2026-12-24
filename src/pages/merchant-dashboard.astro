@@ -547,6 +547,23 @@ import Layout from '../components/layout.astro';
         </div>
 
         <div id="sections-container"></div>
+
+        <!-- Collections (security-292) — named, ordered, merchant-curated
+             product groups shown as horizontal rails on the storefront
+             (e.g. "🔥 الأكثر مبيعًا"), separate from the plain menu
+             sections above. -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:var(--sp-8) 0 var(--sp-5);">
+          <h2 style="font-weight:var(--weight-black);font-size:var(--text-lg);">🗂️ التصنيفات المميزة</h2>
+          <button class="btn-primary" id="add-collection-btn">+ تصنيف جديد</button>
+        </div>
+        <div id="add-collection-form" style="display:none;background:var(--color-primary-light);border:1.5px solid var(--color-border);border-radius:var(--radius-xl);padding:var(--sp-4);margin-bottom:var(--sp-5);">
+          <div style="display:flex;gap:var(--sp-3);align-items:center;">
+            <input class="field__input" id="new-collection-name" placeholder="اسم التصنيف (مثال: 🔥 الأكثر مبيعًا)" style="flex:1;" />
+            <button class="btn-primary" id="save-collection-btn">حفظ</button>
+            <button class="btn-ghost" id="cancel-collection-btn">إلغاء</button>
+          </div>
+        </div>
+        <div id="collections-container"></div>
       </div>
 
       <!-- Tab: Orders -->
@@ -932,6 +949,10 @@ import Layout from '../components/layout.astro';
   let currentStore: any = null;
   let sections: any[]   = [];
   let products: any[]   = [];
+  // Each: { id, name, sort_order, product_ids: string[] } — see
+  // merchant_get_collections (security-293), the unfiltered merchant-side
+  // read (as opposed to get_store_merchandising's public, available-only one).
+  let collections: any[] = [];
 
   // ── Show/Hide sections ──
   function show(id: string) { document.getElementById(id)!.hidden = false; }
@@ -1151,6 +1172,17 @@ import Layout from '../components/layout.astro';
     });
     document.getElementById('save-section-btn')!.addEventListener('click', saveNewSection);
 
+    // Add collection
+    document.getElementById('add-collection-btn')!.addEventListener('click', () => {
+      const f = document.getElementById('add-collection-form')!;
+      f.style.display = f.style.display === 'none' ? 'block' : 'none';
+      if (f.style.display === 'block') (document.getElementById('new-collection-name') as HTMLInputElement).focus();
+    });
+    document.getElementById('cancel-collection-btn')!.addEventListener('click', () => {
+      document.getElementById('add-collection-form')!.style.display = 'none';
+    });
+    document.getElementById('save-collection-btn')!.addEventListener('click', saveNewCollection);
+
     // Settings save
     document.getElementById('save-settings-btn')!.addEventListener('click', saveSettings);
   }
@@ -1247,6 +1279,15 @@ import Layout from '../components/layout.astro';
     sections = secs || [];
     products = prods || [];
     renderMenu();
+    loadCollections();
+  }
+
+  async function loadCollections() {
+    const rows = await sbPost('rpc/merchant_get_collections', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id,
+    });
+    collections = Array.isArray(rows) ? rows : [];
+    renderCollections();
   }
 
   function renderMenu() {
@@ -1257,8 +1298,8 @@ import Layout from '../components/layout.astro';
     }
 
     container.innerHTML = sections.map(sec => {
-      const secProducts = products.filter(p => p.section_id === sec.id);
-      const productRows = secProducts.map(p => {
+      const secProducts = products.filter(p => p.section_id === sec.id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+      const productRows = secProducts.map((p, idx) => {
         const thumb = p.image_url
           ? `<img src="${p.image_url}" alt="" class="product-thumb" />`
           : `<span class="product-emoji">${p.emoji || '📦'}</span>`;
@@ -1279,6 +1320,9 @@ import Layout from '../components/layout.astro';
           </div>
           ${priceHtml}
           <div class="product-actions">
+            <button class="btn-ghost move-product-up" data-pid="${p.id}" data-sid="${sec.id}" title="لأعلى" ${idx === 0 ? 'disabled style="opacity:.3"' : ''}>⬆️</button>
+            <button class="btn-ghost move-product-down" data-pid="${p.id}" data-sid="${sec.id}" title="لأسفل" ${idx === secProducts.length - 1 ? 'disabled style="opacity:.3"' : ''}>⬇️</button>
+            <button class="btn-ghost feat-toggle ${p.is_featured ? 'on' : ''}" data-pid="${p.id}" title="${p.is_featured ? 'مميز' : 'اجعله مميزًا'}">${p.is_featured ? '⭐' : '☆'}</button>
             <button class="avail-toggle ${p.is_available ? 'on' : ''}" data-pid="${p.id}" title="${p.is_available ? 'متاح' : 'غير متاح'}"></button>
             <button class="btn-ghost edit-product-btn" data-pid="${p.id}">✏️</button>
             <button class="btn-danger del-product-btn" data-pid="${p.id}">🗑️</button>
@@ -1381,7 +1425,9 @@ import Layout from '../components/layout.astro';
       btn.addEventListener('click', async () => {
         const pid = (btn as HTMLElement).dataset.pid!;
         const isOn = btn.classList.contains('on');
-        const ok = await sbPatch(`products?id=eq.${pid}`, { is_available: !isOn });
+        const ok = await sbPost('rpc/merchant_set_product_available', {
+          p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_product_id: pid, p_available: !isOn,
+        });
         if (ok) {
           btn.classList.toggle('on');
           const p = products.find(p => p.id === pid);
@@ -1390,6 +1436,34 @@ import Layout from '../components/layout.astro';
           loadStats();
         }
       });
+    });
+
+    // Featured toggle (store_collections/is_featured — security-292)
+    document.querySelectorAll('.feat-toggle').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const pid = (btn as HTMLElement).dataset.pid!;
+        const isOn = btn.classList.contains('on');
+        const ok = await sbPost('rpc/merchant_set_product_featured', {
+          p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_product_id: pid, p_featured: !isOn,
+        });
+        if (ok) {
+          btn.classList.toggle('on');
+          btn.textContent = isOn ? '☆' : '⭐';
+          (btn as HTMLElement).title = isOn ? 'اجعله مميزًا' : 'مميز';
+          const p = products.find(p => p.id === pid);
+          if (p) p.is_featured = !isOn;
+          toast(isOn ? 'تم إلغاء التمييز' : '⭐ أصبح مميزًا');
+        }
+      });
+    });
+
+    // Move product up/down within its section (merchant_reorder_products)
+    document.querySelectorAll('.move-product-up, .move-product-down').forEach(btn => {
+      btn.addEventListener('click', () => moveProduct(
+        (btn as HTMLElement).dataset.pid!,
+        (btn as HTMLElement).dataset.sid!,
+        (btn as HTMLElement).classList.contains('move-product-up') ? -1 : 1,
+      ));
     });
 
     // Edit product
@@ -1415,30 +1489,235 @@ import Layout from '../components/layout.astro';
     });
   }
 
+  function renderCollections() {
+    const container = document.getElementById('collections-container')!;
+    if (!collections.length) {
+      container.innerHTML = '<div style="text-align:center;padding:var(--sp-10);color:var(--color-text-faint);">لا توجد تصنيفات بعد — أضف تصنيفًا لعرض مجموعات منتجات مميزة في واجهة المتجر</div>';
+      return;
+    }
+    // Sorted fresh on every render (not just on load) — moveCollection()
+    // only updates each collection object's own sort_order property, not
+    // the array's position, so without re-sorting here a reorder's result
+    // wouldn't actually be visible until the next full loadCollections().
+    const sortedCollections = [...collections].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    container.innerHTML = sortedCollections.map((c, cIdx) => {
+      const itemRows = (c.product_ids as string[]).map((pid, idx) => {
+        const p = products.find(p => p.id === pid);
+        return `
+        <div class="product-row" data-pid="${pid}">
+          <span class="product-emoji">${p?.emoji || '📦'}</span>
+          <div class="product-info"><div class="product-name">${p ? p.name : '(منتج محذوف)'}</div></div>
+          <div class="product-actions">
+            <button class="btn-ghost move-item-up" data-cid="${c.id}" data-pid="${pid}" title="لأعلى" ${idx === 0 ? 'disabled style="opacity:.3"' : ''}>⬆️</button>
+            <button class="btn-ghost move-item-down" data-cid="${c.id}" data-pid="${pid}" title="لأسفل" ${idx === c.product_ids.length - 1 ? 'disabled style="opacity:.3"' : ''}>⬇️</button>
+            <button class="btn-danger remove-item-btn" data-cid="${c.id}" data-pid="${pid}">✖️</button>
+          </div>
+        </div>`;
+      }).join('');
+
+      const availableToAdd = products.filter(p => !(c.product_ids as string[]).includes(p.id));
+      const options = availableToAdd.map(p => `<option value="${p.id}">${p.emoji || '📦'} ${p.name}</option>`).join('');
+
+      return `
+        <div class="section-block" data-cid="${c.id}">
+          <div class="section-block__header">
+            <span class="section-block__name">🗂️ ${c.name} <span style="color:var(--color-text-faint);font-size:11px;">(${c.product_ids.length} منتج)</span></span>
+            <div class="section-block__actions">
+              <button class="btn-ghost move-collection-up" data-cid="${c.id}" title="لأعلى" ${cIdx === 0 ? 'disabled style="opacity:.3"' : ''}>⬆️</button>
+              <button class="btn-ghost move-collection-down" data-cid="${c.id}" title="لأسفل" ${cIdx === collections.length - 1 ? 'disabled style="opacity:.3"' : ''}>⬇️</button>
+              <button class="btn-ghost rename-collection-btn" data-cid="${c.id}">✏️</button>
+              <button class="btn-danger del-collection-btn" data-cid="${c.id}">حذف</button>
+            </div>
+          </div>
+          ${itemRows || '<div style="padding:var(--sp-4);color:var(--color-text-faint);font-size:13px;">لا توجد منتجات في هذا التصنيف بعد</div>'}
+          <div class="form-row" style="margin-top:var(--sp-3);">
+            <select class="field__input add-item-select" id="add-item-select-${c.id}" style="flex:1;">
+              <option value="">اختر منتجًا لإضافته...</option>
+              ${options}
+            </select>
+            <button class="btn-primary add-item-to-collection-btn" data-cid="${c.id}">+ إضافة</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    bindCollectionEvents();
+  }
+
+  function bindCollectionEvents() {
+    document.querySelectorAll('.move-collection-up, .move-collection-down').forEach(btn => {
+      btn.addEventListener('click', () => moveCollection(
+        (btn as HTMLElement).dataset.cid!,
+        (btn as HTMLElement).classList.contains('move-collection-up') ? -1 : 1,
+      ));
+    });
+    document.querySelectorAll('.rename-collection-btn').forEach(btn => {
+      btn.addEventListener('click', () => renameCollection((btn as HTMLElement).dataset.cid!));
+    });
+    document.querySelectorAll('.del-collection-btn').forEach(btn => {
+      btn.addEventListener('click', () => deleteCollection((btn as HTMLElement).dataset.cid!));
+    });
+    document.querySelectorAll('.move-item-up, .move-item-down').forEach(btn => {
+      btn.addEventListener('click', () => moveCollectionItem(
+        (btn as HTMLElement).dataset.cid!,
+        (btn as HTMLElement).dataset.pid!,
+        (btn as HTMLElement).classList.contains('move-item-up') ? -1 : 1,
+      ));
+    });
+    document.querySelectorAll('.remove-item-btn').forEach(btn => {
+      btn.addEventListener('click', () => removeCollectionItem((btn as HTMLElement).dataset.cid!, (btn as HTMLElement).dataset.pid!));
+    });
+    document.querySelectorAll('.add-item-to-collection-btn').forEach(btn => {
+      btn.addEventListener('click', () => addCollectionItem((btn as HTMLElement).dataset.cid!));
+    });
+  }
+
+  async function saveNewCollection() {
+    const btn = document.getElementById('save-collection-btn') as HTMLButtonElement;
+    if (btn.disabled) return; // guards against a double-click creating two identical collections
+    const input = document.getElementById('new-collection-name') as HTMLInputElement;
+    const name = input.value.trim();
+    if (!name) { toast('❌ أدخل اسم التصنيف'); return; }
+
+    btn.disabled = true;
+    try {
+      const rows = await sbPost('rpc/merchant_create_collection', {
+        p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_name: name,
+      });
+      if (rows?.[0]) {
+        collections.push({ ...rows[0], product_ids: [] });
+        input.value = '';
+        document.getElementById('add-collection-form')!.style.display = 'none';
+        renderCollections();
+        toast('✅ تم إضافة التصنيف');
+      } else toast('❌ فشل إضافة التصنيف');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function renameCollection(cid: string) {
+    const c = collections.find(c => c.id === cid);
+    if (!c) return;
+    const name = (window.prompt('اسم التصنيف الجديد', c.name) || '').trim();
+    if (!name || name === c.name) return;
+    const ok = await sbPost('rpc/merchant_update_collection_name', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_collection_id: cid, p_name: name,
+    });
+    if (ok) { c.name = name; renderCollections(); toast('✅ تم تعديل الاسم'); }
+    else toast('❌ فشل التعديل');
+  }
+
+  async function deleteCollection(cid: string) {
+    if (!confirm('هل تريد حذف هذا التصنيف؟ (لن يحذف المنتجات نفسها)')) return;
+    const ok = await sbPost('rpc/merchant_delete_collection', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_collection_id: cid,
+    });
+    if (ok) {
+      collections = collections.filter(c => c.id !== cid);
+      renderCollections();
+      toast('🗑️ تم حذف التصنيف');
+    } else toast('❌ فشل الحذف');
+  }
+
+  async function moveCollection(cid: string, delta: number) {
+    const sorted = [...collections].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    const idx = sorted.findIndex(c => c.id === cid);
+    const newIdx = idx + delta;
+    if (idx < 0 || newIdx < 0 || newIdx >= sorted.length) return;
+    [sorted[idx], sorted[newIdx]] = [sorted[newIdx], sorted[idx]];
+    const orderedIds = sorted.map(c => c.id);
+
+    const ok = await sbPost('rpc/merchant_reorder_collections', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_ordered_ids: orderedIds,
+    });
+    if (ok) {
+      orderedIds.forEach((id, i) => { const c = collections.find(c => c.id === id); if (c) c.sort_order = i; });
+      renderCollections();
+    } else toast('❌ فشل تغيير الترتيب');
+  }
+
+  // All three of these (add/remove/reorder) share one RPC
+  // (merchant_set_collection_items) that replaces the WHOLE membership
+  // list in array order — simplest correct way to keep order and
+  // membership always consistent instead of separate add/remove/reorder
+  // endpoints that could drift out of sync with each other.
+  async function saveCollectionItems(cid: string, productIds: string[]) {
+    const ok = await sbPost('rpc/merchant_set_collection_items', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_collection_id: cid, p_product_ids: productIds,
+    });
+    if (ok) {
+      const c = collections.find(c => c.id === cid);
+      if (c) c.product_ids = productIds;
+      renderCollections();
+    } else toast('❌ فشل تحديث التصنيف');
+    return ok;
+  }
+
+  async function addCollectionItem(cid: string) {
+    const select = document.getElementById(`add-item-select-${cid}`) as HTMLSelectElement;
+    const pid = select.value;
+    if (!pid) return;
+    const c = collections.find(c => c.id === cid);
+    if (!c) return;
+    if (await saveCollectionItems(cid, [...c.product_ids, pid])) toast('✅ تمت الإضافة');
+  }
+
+  async function removeCollectionItem(cid: string, pid: string) {
+    const c = collections.find(c => c.id === cid);
+    if (!c) return;
+    if (await saveCollectionItems(cid, c.product_ids.filter((id: string) => id !== pid))) toast('🗑️ تمت الإزالة');
+  }
+
+  async function moveCollectionItem(cid: string, pid: string, delta: number) {
+    const c = collections.find(c => c.id === cid);
+    if (!c) return;
+    const ids = [...c.product_ids];
+    const idx = ids.indexOf(pid);
+    const newIdx = idx + delta;
+    if (idx < 0 || newIdx < 0 || newIdx >= ids.length) return;
+    [ids[idx], ids[newIdx]] = [ids[newIdx], ids[idx]];
+    await saveCollectionItems(cid, ids);
+  }
+
   async function saveNewSection() {
+    const btn = document.getElementById('save-section-btn') as HTMLButtonElement;
+    if (btn.disabled) return; // guards against a double-click creating two identical sections
     const input = document.getElementById('new-section-name') as HTMLInputElement;
     const name  = input.value.trim();
     if (!name) { toast('❌ أدخل اسم القسم'); return; }
 
-    const rows = await sbPost('menu_sections', {
-      store_id: currentStore.id, name, sort_order: sections.length,
-    });
-    if (rows?.[0]) {
-      sections.push(rows[0]);
-      input.value = '';
-      document.getElementById('add-section-form')!.style.display = 'none';
-      renderMenu();
-      toast('✅ تم إضافة القسم');
-    } else toast('❌ فشل إضافة القسم');
+    btn.disabled = true;
+    try {
+      const rows = await sbPost('rpc/merchant_create_menu_section', {
+        p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_name: name,
+      });
+      if (rows?.[0]) {
+        sections.push(rows[0]);
+        input.value = '';
+        document.getElementById('add-section-form')!.style.display = 'none';
+        renderMenu();
+        toast('✅ تم إضافة القسم');
+      } else toast('❌ فشل إضافة القسم');
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   async function deleteSection(sid: string) {
     if (!confirm('هل تريد حذف هذا القسم وكل منتجاته؟')) return;
-    const ok = await sbDel(`menu_sections?id=eq.${sid}`);
+    const ok = await sbPost('rpc/merchant_delete_menu_section', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_section_id: sid,
+    });
     if (ok) {
-      sections = sections.filter(s => s.id !== sid);
-      products = products.filter(p => p.section_id !== sid);
-      renderMenu();
+      // Deleting a section doesn't delete its products (products.section_id
+      // is ON DELETE SET NULL, not cascade) -- they still exist, unsectioned,
+      // and can still be referenced by a collection. A full loadMenu() (which
+      // also reloads collections) instead of locally filtering `products`
+      // keeps #collections-container from showing a still-real product under
+      // a false "(منتج محذوف)" label just because it briefly vanished from
+      // the local array here.
+      await loadMenu();
       toast('🗑️ تم حذف القسم');
     } else toast('❌ فشل حذف القسم');
   }
@@ -1471,14 +1750,12 @@ import Layout from '../components/layout.astro';
       if (!imageUrl) toast('⚠️ فشل رفع الصورة — تم حفظ المنتج بدونها');
     }
 
-    const secProds = products.filter(p => p.section_id === sid);
-    const rows = await sbPost('products', {
-      store_id: currentStore.id, section_id: sid,
-      name, emoji, price, description: desc || null,
-      compare_at_price: compareStr ? parseFloat(compareStr) : null,
-      stock_quantity: stockStr ? parseInt(stockStr) : null,
-      image_url: imageUrl, attributes,
-      is_available: true, sort_order: secProds.length,
+    const rows = await sbPost('rpc/merchant_create_product', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_section_id: sid,
+      p_name: name, p_emoji: emoji, p_price: price, p_description: desc || null,
+      p_compare_at_price: compareStr ? parseFloat(compareStr) : null,
+      p_stock_quantity: stockStr ? parseInt(stockStr) : null,
+      p_image_url: imageUrl, p_attributes: attributes,
     });
     if (rows?.[0]) {
       products.push(rows[0]);
@@ -1524,7 +1801,17 @@ import Layout from '../components/layout.astro';
     };
     if (imageUrl) patch.image_url = imageUrl;
 
-    const ok = await sbPatch(`products?id=eq.${pid}`, patch);
+    // p_image_url omitted (undefined -> dropped by JSON.stringify) keeps the
+    // existing image unchanged server-side (merchant_update_product coalesces
+    // against the current value) — same "only touch it if a new file was
+    // picked" behavior the old PATCH-based patch object had.
+    const ok = await sbPost('rpc/merchant_update_product', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_product_id: pid,
+      p_name: name, p_emoji: emoji, p_price: price, p_description: desc || null,
+      p_compare_at_price: compareStr ? parseFloat(compareStr) : null,
+      p_stock_quantity: stockStr ? parseInt(stockStr) : null,
+      p_image_url: imageUrl, p_attributes: attributes,
+    });
     if (ok) {
       const p = products.find(p => p.id === pid);
       if (p) Object.assign(p, patch);
@@ -1535,13 +1822,45 @@ import Layout from '../components/layout.astro';
 
   async function deleteProduct(pid: string) {
     if (!confirm('هل تريد حذف هذا المنتج؟')) return;
-    const ok = await sbDel(`products?id=eq.${pid}`);
+    const ok = await sbPost('rpc/merchant_delete_product', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_product_id: pid,
+    });
     if (ok) {
       products = products.filter(p => p.id !== pid);
       renderMenu();
       loadStats();
+      // The deleted product's store_collection_items row cascades away
+      // server-side (security-292's FK) -- refresh so any collection it
+      // was in stops showing it instead of waiting for the next full
+      // page load to notice.
+      loadCollections();
       toast('🗑️ تم حذف المنتج');
     } else toast('❌ فشل حذف المنتج');
+  }
+
+  // Swaps pid with its neighbor (delta -1/+1) within its own section, then
+  // persists the WHOLE section's new order in one merchant_reorder_products
+  // call (simpler and more robust than two separate single-row updates —
+  // one call always leaves sort_order fully consistent even if a previous
+  // reorder ever left gaps/duplicates).
+  async function moveProduct(pid: string, sid: string, delta: number) {
+    const secProducts = products.filter(p => p.section_id === sid).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    const idx = secProducts.findIndex(p => p.id === pid);
+    const newIdx = idx + delta;
+    if (idx < 0 || newIdx < 0 || newIdx >= secProducts.length) return;
+    [secProducts[idx], secProducts[newIdx]] = [secProducts[newIdx], secProducts[idx]];
+    const orderedIds = secProducts.map(p => p.id);
+
+    const ok = await sbPost('rpc/merchant_reorder_products', {
+      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_section_id: sid, p_ordered_ids: orderedIds,
+    });
+    if (ok) {
+      orderedIds.forEach((id, i) => {
+        const p = products.find(p => p.id === id);
+        if (p) p.sort_order = i;
+      });
+      renderMenu();
+    } else toast('❌ فشل تغيير الترتيب');
   }
 
   // ── Orders (real-time) ──

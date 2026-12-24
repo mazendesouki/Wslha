@@ -155,6 +155,37 @@ const staticMenuJson = JSON.stringify(
     border-bottom: 2px solid var(--color-border);
     background: var(--color-bg);
   }
+
+  /* Featured/collection rails (security-292) — horizontally-scrolling
+     cards, separate from the plain vertical .menu-section product list
+     above. Same .product visual language (emoji/thumb, price) so a
+     product reads the same whether it appears in a rail or the regular
+     list below it. */
+  .rail { margin-bottom: var(--sp-8); }
+  .rail__title {
+    font-size: var(--text-lg); font-weight: var(--weight-black);
+    margin-bottom: var(--sp-4);
+  }
+  .rail__scroller {
+    display: flex; gap: var(--sp-3); overflow-x: auto;
+    padding-bottom: var(--sp-2); scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .rail-card {
+    flex: 0 0 auto; width: 150px; scroll-snap-align: start;
+    border: 1.5px solid var(--color-border); border-radius: var(--radius-lg);
+    background: var(--color-bg); padding: var(--sp-3);
+    display: flex; flex-direction: column; gap: var(--sp-2);
+    transition: border-color var(--ease), box-shadow var(--ease), transform var(--ease);
+  }
+  .rail-card:hover { border-color: var(--color-primary); box-shadow: 0 6px 18px rgba(0,0,0,.06); transform: translateY(-1px); }
+  .rail-card__thumb { width: 100%; height: 100px; border-radius: var(--radius); object-fit: cover; background: var(--color-bg-soft); }
+  .rail-card__emoji {
+    width: 100%; height: 100px; border-radius: var(--radius); background: var(--color-bg-soft);
+    display: flex; align-items: center; justify-content: center; font-size: var(--text-2xl);
+  }
+  .rail-card__name { font-weight: var(--weight-bold); font-size: var(--text-xs); line-height: 1.4; }
+  .rail-card__price { font-weight: var(--weight-black); color: var(--color-primary); font-size: var(--text-sm); }
   .product {
     display: flex; align-items: center; gap: var(--sp-4);
     padding: var(--sp-4); border: 1.5px solid var(--color-border);
@@ -398,6 +429,7 @@ const staticMenuJson = JSON.stringify(
 
   <div class="store-layout">
     <div id="menu-root">
+      <div id="rails-root"></div>
       <div id="menu-loading" class="menu-loading">
         <div class="skel"></div>
         <div class="skel" style="opacity:.65"></div>
@@ -686,14 +718,23 @@ const staticMenuJson = JSON.stringify(
     }
 
     function render(): void {
+      // Scoped to btn's own card/row (not a bare document-wide query) --
+      // a product that's both in a rail (security-292) and its regular
+      // section row now has TWO [data-add] buttons sharing one id. An
+      // unscoped querySelector always resolves to the first match in
+      // document order (the rail's, since rails render above the regular
+      // sections), so the regular row's own stepper would never actually
+      // unhide -- the row would show neither its add button nor a
+      // stepper once qty > 0.
       document.querySelectorAll<HTMLElement>('[data-add]').forEach(btn => {
         const id = btn.dataset.id!;
         const q = qtyOf(id);
-        const stepper = document.querySelector<HTMLElement>(`[data-stepper="${id}"]`);
+        const scope = btn.closest<HTMLElement>('.product, .rail-card') ?? document;
+        const stepper = scope.querySelector<HTMLElement>(`[data-stepper="${id}"]`);
         if (!stepper) return;
         btn.hidden = q > 0;
         stepper.hidden = q === 0;
-        const qEl = document.querySelector(`[data-qty="${id}"]`);
+        const qEl = stepper.querySelector(`[data-qty="${id}"]`);
         if (qEl) qEl.textContent = String(q);
       });
 
@@ -781,8 +822,48 @@ const staticMenuJson = JSON.stringify(
       }).join('');
     }
 
+    // Reuses the exact [data-add]/[data-stepper] pair the regular product
+    // rows use (same product id) -- render()'s cart-sync loop iterates
+    // every [data-add] element for a given id, so a rail card and that
+    // same product's regular row stay in sync automatically with no extra
+    // wiring: add from the rail, and the row below (or another rail it's
+    // also in) updates too, and vice versa.
+    function buildRailCardHTML(p: any): string {
+      const thumb = p.image_url
+        ? `<img class="rail-card__thumb" src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" loading="lazy" />`
+        : `<div class="rail-card__emoji" aria-hidden="true">${p.emoji || '🍽️'}</div>`;
+      const outOfStock = p.stock_quantity === 0;
+      const actionHtml = outOfStock
+        ? `<span class="product__stock-out">نفذت الكمية</span>`
+        : `<button class="add-btn" data-add
+            data-id="${p.id}" data-name="${escapeHtml(p.name)}"
+            data-price="${p.price}" data-emoji="${p.emoji || '🍽️'}">+ أضف</button>
+          <div class="stepper" data-stepper="${p.id}" hidden>
+            <button class="stepper__btn" data-dec="${p.id}" aria-label="إنقاص">−</button>
+            <span class="stepper__qty" data-qty="${p.id}">0</span>
+            <button class="stepper__btn" data-inc="${p.id}" aria-label="زيادة">+</button>
+          </div>`;
+      return `
+        <div class="rail-card">
+          ${thumb}
+          <p class="rail-card__name">${escapeHtml(p.name)}</p>
+          <span class="rail-card__price">${p.price} ج.م</span>
+          ${actionHtml}
+        </div>`;
+    }
+
+    function buildRailHTML(title: string, items: any[]): string {
+      if (!items.length) return '';
+      return `
+        <section class="rail">
+          <h2 class="rail__title">${escapeHtml(title)}</h2>
+          <div class="rail__scroller">${items.map(buildRailCardHTML).join('')}</div>
+        </section>`;
+    }
+
     async function loadMenu(): Promise<void> {
       const root = document.getElementById('menu-root')!;
+      const railsRoot = document.getElementById('rails-root')!;
       const loading = document.getElementById('menu-loading');
 
       // Try Supabase
@@ -812,6 +893,28 @@ const staticMenuJson = JSON.stringify(
       }
 
       loading?.remove();
+
+      // Rails (featured + collections, security-292) -- only for a real
+      // DB-backed store (the static demo stores below have no such data,
+      // and get_store_merchandising would just come back empty for them
+      // anyway, but skipping the call entirely avoids a pointless request).
+      if (sections && sections.length > 0) {
+        try {
+          const mr = await fetch(`${SB_URL}/rest/v1/rpc/get_store_merchandising`, {
+            method: 'POST', headers: { ...SB_H, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ p_store_id: STORE.id }),
+          });
+          if (mr.ok) {
+            const m = await mr.json();
+            const railsHtml = [
+              buildRailHTML('⭐ منتجات مميزة', m?.featured || []),
+              ...((m?.collections || []) as any[]).map(c => buildRailHTML(c.name, c.products || [])),
+            ].join('');
+            railsRoot.innerHTML = railsHtml;
+          }
+        } catch { /* rails are purely additive -- a failure here must never block the regular menu below */ }
+      }
+
       root.insertAdjacentHTML('beforeend', buildMenuHTML(usedSections, usedProducts));
       render();
     }
