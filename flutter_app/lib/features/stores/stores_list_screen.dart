@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../core/feature_flags.dart';
 import '../../core/i18n.dart';
 import '../../core/service_controls.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/branded_header.dart';
+import '../favorites/favorites_repository.dart';
 import '../orders/orders_repository.dart';
 import 'store_detail_screen.dart';
 import 'stores_models.dart';
@@ -48,9 +50,11 @@ class StoresListScreen extends StatefulWidget {
 class _StoresListScreenState extends State<StoresListScreen> {
   final _repo = StoresRepository();
   final _ordersRepo = OrdersRepository();
+  final _favoritesRepo = FavoritesRepository();
   List<StoreRow>? _stores;
   List<ProductSearchHit> _productIndex = [];
   Set<String> _featuredStoreIds = {};
+  Set<String> _favoriteStoreIds = {};
   bool _loading = true;
   String? _error;
   String _query = '';
@@ -79,6 +83,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
       final results = await Future.wait([
         _fetchOrderCounts(),
         _repo.fetchProductCatalogIndex(),
+        _loadFavoriteStoreIds(),
       ]);
       final catalog = results[1] as ProductCatalogIndex;
       // A store counts as "مميزة" if any of its products is featured, or
@@ -98,6 +103,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
         _stores = _rankedByOrderHistory(stores, results[0] as Map<String, int>);
         _productIndex = catalog.hits;
         _featuredStoreIds = featuredIds;
+        _favoriteStoreIds = results[2] as Set<String>;
         _loading = false;
       });
     } catch (e) {
@@ -127,6 +133,51 @@ class _StoresListScreenState extends State<StoresListScreen> {
       return counts;
     } catch (_) {
       return const {};
+    }
+  }
+
+  /// {} for a guest session too -- same fail-open shape as
+  /// [_fetchOrderCounts] above, since this is purely additive heart
+  /// decoration on top of the grid, which must keep working regardless.
+  Future<Set<String>> _loadFavoriteStoreIds() async {
+    if (!FeatureFlags.favoritesEnabled) return const {};
+    final session = await SessionStore.load();
+    if (session == null) return const {};
+    return _favoritesRepo.listFavoriteStoreIds(session.phone);
+  }
+
+  /// Shared by every heart button on this screen (grid cards) -- a
+  /// guest gets a "log in first" toast rather than a silent no-op, since
+  /// tapping a heart with no visible feedback at all would read as
+  /// broken rather than "you need an account for this."
+  Future<void> _toggleFavorite(BuildContext context, String storeId) async {
+    final session = await SessionStore.load();
+    if (session == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('stores_list_favorite_login_required'))));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final wasFavorite = _favoriteStoreIds.contains(storeId);
+    setState(() {
+      // Optimistic -- flips immediately so the tap feels instant, then
+      // corrected below if the server call actually failed.
+      if (wasFavorite) {
+        _favoriteStoreIds.remove(storeId);
+      } else {
+        _favoriteStoreIds.add(storeId);
+      }
+    });
+    final result = await _favoritesRepo.toggleFavoriteStore(session.phone, storeId);
+    if (result == null && mounted) {
+      setState(() {
+        if (wasFavorite) {
+          _favoriteStoreIds.add(storeId);
+        } else {
+          _favoriteStoreIds.remove(storeId);
+        }
+      });
     }
   }
 
@@ -250,7 +301,11 @@ class _StoresListScreenState extends State<StoresListScreen> {
                                 childAspectRatio: 0.68,
                               ),
                               itemCount: filtered.length,
-                              itemBuilder: (context, i) => _StoreGridCard(store: filtered[i]),
+                              itemBuilder: (context, i) => _StoreGridCard(
+                                store: filtered[i],
+                                isFavorite: _favoriteStoreIds.contains(filtered[i].id),
+                                onToggleFavorite: FeatureFlags.favoritesEnabled ? () => _toggleFavorite(context, filtered[i].id) : null,
+                              ),
                             ),
                           ),
             ),
@@ -372,7 +427,9 @@ class _FeaturedStoreCard extends StatelessWidget {
 /// on wider screens.
 class _StoreGridCard extends StatelessWidget {
   final StoreRow store;
-  const _StoreGridCard({required this.store});
+  final bool isFavorite;
+  final VoidCallback? onToggleFavorite;
+  const _StoreGridCard({required this.store, this.isFavorite = false, this.onToggleFavorite});
 
   @override
   Widget build(BuildContext context) {
@@ -405,6 +462,34 @@ class _StoreGridCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(99)),
                         child: Text(context.tr('stores_list_closed_badge'), style: const TextStyle(fontSize: 9.5, color: AppColors.error, fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                  if (onToggleFavorite != null)
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      // A tap on this circle is claimed by its own
+                      // InkWell before it ever reaches the card's own
+                      // InkWell.onTap (standard Flutter gesture-arena
+                      // behavior, same pattern already proven for the
+                      // product add/stepper buttons elsewhere in this
+                      // app) -- so tapping the heart never also opens
+                      // the store.
+                      child: Material(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: onToggleFavorite,
+                          child: Padding(
+                            padding: const EdgeInsets.all(5),
+                            child: Icon(
+                              isFavorite ? Icons.favorite : Icons.favorite_border,
+                              color: isFavorite ? AppColors.error : AppColors.textFaint,
+                              size: 16,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                 ],

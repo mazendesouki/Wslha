@@ -30,6 +30,13 @@ const Map<String, Map<String, String>> batchEStrings = {
   },
   'favorites_driver_fallback': {'ar': 'سائق', 'en': 'Driver'},
 
+  // --- favorites/favorite_stores_screen.dart ---
+  'favorite_stores_appbar_title': {'ar': 'المتاجر المفضّلة', 'en': 'Favorite stores'},
+  'favorite_stores_empty': {
+    'ar': 'لسه مفيش متاجر مفضّلة — دوس على أيقونة ❤️ على أي متجر عشان تضيفه هنا',
+    'en': 'No favorite stores yet — tap the ❤️ icon on any store to add it here',
+  },
+
   // --- referrals/referral_screen.dart ---
   'referral_share_prefix': {'ar': 'انزل تطبيق وصّلها واستخدم كود الدعوة بتاعي', 'en': 'Download the وصّلها app and use my invite code'},
   'referral_share_suffix': {'ar': 'كل واحد فينا ياخد رصيد 20 ج.م في المحفظة 🎁', 'en': 'we each get 20 ج.م credit in our wallet 🎁'},

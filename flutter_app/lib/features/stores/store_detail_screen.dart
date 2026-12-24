@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../core/feature_flags.dart';
 import '../../core/i18n.dart';
+import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../favorites/favorites_repository.dart';
 import '../ratings/ratings_repository.dart';
 import 'cart_store.dart';
 import 'checkout_sheet.dart';
@@ -26,7 +29,9 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
   String? _error;
   final _cart = CartStore.instance;
   final _ratingsRepo = RatingsRepository();
+  final _favoritesRepo = FavoritesRepository();
   Set<String> _topItemNames = {};
+  bool _isFavorite = false;
 
   // Adaptive layout by store category (security-296, spec section 6) --
   // same reasoning/category set as the website's store/[id].astro: a
@@ -45,6 +50,30 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
     _ratingsRepo.storeTopItems(widget.store.id).then((top) {
       if (mounted) setState(() => _topItemNames = top.map((e) => e.key).toSet());
     });
+    _loadFavoriteState();
+  }
+
+  Future<void> _loadFavoriteState() async {
+    if (!FeatureFlags.favoritesEnabled) return;
+    final session = await SessionStore.load();
+    if (session == null || !mounted) return;
+    final ids = await _favoritesRepo.listFavoriteStoreIds(session.phone);
+    if (mounted) setState(() => _isFavorite = ids.contains(widget.store.id));
+  }
+
+  Future<void> _toggleFavorite() async {
+    final session = await SessionStore.load();
+    if (session == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('stores_list_favorite_login_required'))));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final was = _isFavorite;
+    setState(() => _isFavorite = !was);
+    final result = await _favoritesRepo.toggleFavoriteStore(session.phone, widget.store.id);
+    if (result == null && mounted) setState(() => _isFavorite = was);
   }
 
   @override
@@ -174,7 +203,16 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.mutedSurface,
-      appBar: AppBar(title: Text(widget.store.name)),
+      appBar: AppBar(
+        title: Text(widget.store.name),
+        actions: [
+          if (FeatureFlags.favoritesEnabled)
+            IconButton(
+              onPressed: _toggleFavorite,
+              icon: Icon(_isFavorite ? Icons.favorite : Icons.favorite_border, color: _isFavorite ? AppColors.error : null),
+            ),
+        ],
+      ),
       body: _loading
           ? const SkeletonList()
           : _error != null

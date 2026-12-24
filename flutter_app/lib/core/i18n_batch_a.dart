@@ -134,6 +134,7 @@ const Map<String, Map<String, String>> batchAStrings = {
   'account_title': {'ar': 'حسابي', 'en': 'My Account'},
   'account_invoices': {'ar': 'فواتيري', 'en': 'My Invoices'},
   'account_favorite_drivers': {'ar': 'السائقين المفضّلين', 'en': 'Favorite Drivers'},
+  'account_favorite_stores': {'ar': 'المتاجر المفضّلة', 'en': 'Favorite Stores'},
   'account_referral_code': {'ar': 'كود الدعوة', 'en': 'Referral Code'},
   'account_total_orders_label': {'ar': 'إجمالي الطلبات', 'en': 'Total Orders'},
   'account_total_spent_label': {'ar': 'إجمالي الإنفاق (ج.م)', 'en': 'Total Spent (EGP)'},

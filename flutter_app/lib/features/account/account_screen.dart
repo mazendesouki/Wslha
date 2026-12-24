@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/key_value_row.dart';
 import '../favorites/favorite_drivers_screen.dart';
+import '../favorites/favorite_stores_screen.dart';
 import '../orders/orders_repository.dart';
 import '../ratings/ratings_list_screen.dart';
 import '../ratings/ratings_repository.dart';
@@ -474,6 +475,18 @@ class AccountScreenState extends State<AccountScreen> {
                     ),
                 ],
               ),
+              if (FeatureFlags.favoritesEnabled) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FavoriteStoresScreen())),
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: Text(context.tr('account_favorite_stores')),
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                  ),
+                ),
+              ],
             ],
             const SizedBox(height: 16),
             _statsRow(),
