@@ -12,21 +12,24 @@ import 'stores_repository.dart';
 
 /// A store's icon box — its merchant-set cover photo (security-297) when
 /// there is one, else the emoji placeholder every card already used.
-/// Shared by _FeaturedStoreCard and _StoreCard below, which only differ
-/// in size/radius.
-Widget _storeIconBox(StoreRow store, {required double size, required double emojiSize, required BorderRadius radius}) {
+/// Shared by _FeaturedStoreCard and _StoreGridCard below, which only
+/// differ in dimensions/radius -- width/height are independent (not a
+/// single "size") so a grid card can make this exactly as wide as its
+/// own cell and exactly as tall as that same width (a true square),
+/// something a single shared value can't express.
+Widget _storeIconBox(StoreRow store, {required double width, required double height, required double emojiSize, required BorderRadius radius}) {
   if (store.coverImageUrl != null && store.coverImageUrl!.isNotEmpty) {
     return AppNetworkImage(
       url: store.coverImageUrl!,
-      width: size,
-      height: size,
+      width: width,
+      height: height,
       borderRadius: radius,
       onTapOpenFullScreen: false,
     );
   }
   return Container(
-    width: size,
-    height: size,
+    width: width,
+    height: height,
     alignment: Alignment.center,
     decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: radius),
     child: Text(store.emoji, style: TextStyle(fontSize: emojiSize)),
@@ -228,11 +231,26 @@ class _StoresListScreenState extends State<StoresListScreen> {
                           )
                         : RefreshIndicator(
                             onRefresh: _load,
-                            child: ListView.separated(
+                            child: GridView.builder(
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                                // A square cover (forced to exactly the
+                                // cell's own width) plus the name/
+                                // tagline/rating text block below it
+                                // needs more height than a 0.82 ratio
+                                // gives at any normal phone width --
+                                // caught by review before this shipped
+                                // (worked arithmetic: ~67dp of text
+                                // block vs. only ~35-43dp of slack a
+                                // 0.82 ratio leaves beyond the square
+                                // cover itself, across 360-430dp phones).
+                                childAspectRatio: 0.68,
+                              ),
                               itemCount: filtered.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 10),
-                              itemBuilder: (context, i) => _StoreCard(store: filtered[i]),
+                              itemBuilder: (context, i) => _StoreGridCard(store: filtered[i]),
                             ),
                           ),
             ),
@@ -295,7 +313,9 @@ class _StoresListScreenState extends State<StoresListScreen> {
 }
 
 /// Compact vertical card for the horizontal "⭐ متاجر مميزة" rail above —
-/// _StoreCard's full-width row layout doesn't fit a horizontal scroller.
+/// fixed-width, so it doesn't fit a horizontal scroller the way
+/// _StoreGridCard's flexible-width square cards (sized to their own
+/// grid cell) do.
 class _FeaturedStoreCard extends StatelessWidget {
   final StoreRow store;
   const _FeaturedStoreCard({required this.store});
@@ -318,7 +338,7 @@ class _FeaturedStoreCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  _storeIconBox(store, size: 40, emojiSize: 20, radius: BorderRadius.circular(12)),
+                  _storeIconBox(store, width: 40, height: 40, emojiSize: 20, radius: BorderRadius.circular(12)),
                   const Spacer(),
                   const Text('⭐', style: TextStyle(fontSize: 14)),
                 ],
@@ -344,68 +364,77 @@ class _FeaturedStoreCard extends StatelessWidget {
   }
 }
 
-class _StoreCard extends StatelessWidget {
+/// Square grid card for the main stores directory -- a cover photo (or
+/// emoji placeholder) exactly as tall as it is wide, with a compact
+/// name/rating strip below. Replaces the old full-width _StoreCard row
+/// so the directory reads as a grid of squares rather than a stacked
+/// list, matching the layout the website's stores.astro already uses
+/// on wider screens.
+class _StoreGridCard extends StatelessWidget {
   final StoreRow store;
-  const _StoreCard({required this.store});
+  const _StoreGridCard({required this.store});
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: context.surfaceColor,
       borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => StoreDetailScreen(store: store)),
         ),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: const [BoxShadow(color: Color(0x0F000000), blurRadius: 8, offset: Offset(0, 2))],
-          ),
-          child: Row(
-            children: [
-              _storeIconBox(store, size: 52, emojiSize: 26, radius: BorderRadius.circular(14)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(store.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                        ),
-                        if (!store.isOpen)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(color: AppColors.error.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(99)),
-                            child: Text(context.tr('stores_list_closed_badge'), style: const TextStyle(fontSize: 10, color: AppColors.error, fontWeight: FontWeight.w800)),
-                          ),
-                      ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) => Stack(
+                children: [
+                  _storeIconBox(
+                    store,
+                    width: constraints.maxWidth,
+                    height: constraints.maxWidth,
+                    emojiSize: 32,
+                    radius: BorderRadius.zero,
+                  ),
+                  if (!store.isOpen)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(99)),
+                        child: Text(context.tr('stores_list_closed_badge'), style: const TextStyle(fontSize: 9.5, color: AppColors.error, fontWeight: FontWeight.w800)),
+                      ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(store.tagline.isNotEmpty ? store.tagline : store.category,
-                        style: const TextStyle(fontSize: 11, color: AppColors.textFaint), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        const Icon(Icons.star, color: AppColors.accent, size: 13),
-                        const SizedBox(width: 2),
-                        Text('${store.rating} (${store.reviews})', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                        const SizedBox(width: 10),
-                        const Icon(Icons.timer_outlined, color: AppColors.textFaint, size: 13),
-                        const SizedBox(width: 2),
-                        Text(store.deliveryTime, style: const TextStyle(fontSize: 11, color: AppColors.textFaint)),
-                      ],
-                    ),
-                  ],
-                ),
+                ],
               ),
-              const Icon(Icons.chevron_left, color: AppColors.textFaint),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(store.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text(store.tagline.isNotEmpty ? store.tagline : store.category,
+                      style: const TextStyle(fontSize: 10.5, color: AppColors.textFaint), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.star, color: AppColors.accent, size: 12),
+                      const SizedBox(width: 2),
+                      Text('${store.rating}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      const Spacer(),
+                      Flexible(
+                        child: Text(store.deliveryTime, style: const TextStyle(fontSize: 10, color: AppColors.textFaint), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

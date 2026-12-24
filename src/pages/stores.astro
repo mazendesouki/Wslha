@@ -293,8 +293,32 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
     .stores-grid { grid-template-columns: repeat(2, 1fr); }
     .merchant-cta { flex-direction: column; text-align: center; gap: var(--sp-5); }
   }
+  /* Square-card grid on phone widths instead of a single stacked
+     column -- scoped to #stores-grid specifically (an id, not the
+     bare .store-card class) so it never touches the featured rail's
+     own cards above, which are a fixed-width horizontal scroller, not
+     part of this grid, and were never a stacked list to begin with. */
   @media (max-width: 560px) {
-    .stores-grid { grid-template-columns: 1fr; }
+    .stores-grid { grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); }
+    #stores-grid .store-card__cover { height: auto; aspect-ratio: 1; font-size: 2.2rem; }
+    #stores-grid .store-card__body { padding: var(--sp-3); }
+    #stores-grid .store-card__cat,
+    #stores-grid .store-card__addr,
+    #stores-grid .store-card__tagline,
+    #stores-grid .store-card__cta { display: none; }
+    #stores-grid .store-card__name {
+      font-size: var(--text-sm); margin-bottom: 4px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #stores-grid .store-card__meta { border-top: none; padding-top: 0; }
+    /* :not([data-badge-slot]) is required here, not just :not(.store-
+       card__rating) -- that span starts hidden via an inline style
+       that its own JS later clears (not sets visible), so once cleared
+       it falls through to whatever the stylesheet says; without this
+       exclusion the "🏆 تاجر معتمد" badge could never show on mobile
+       even for a store that qualifies for it. Caught by review before
+       this shipped. */
+    #stores-grid .store-card__meta > span:not(.store-card__rating):not([data-badge-slot]) { display: none; }
   }
 </style>
 
