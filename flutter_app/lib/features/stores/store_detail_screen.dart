@@ -73,6 +73,51 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
     }
   }
 
+  /// Product detail bottom sheet (security-295 phase 4) -- same role as
+  /// the website's store/[id].astro product modal: a tap on a row/rail
+  /// card (anywhere but its own add/stepper controls, which claim the
+  /// tap themselves before it reaches this) opens a richer view with the
+  /// full description/attributes and a "related items" rail, preferring
+  /// a merchant-curated collection's other members over the generic
+  /// same-section fallback -- same preference order as the website.
+  void _openProductDetail(ProductRow p) {
+    List<ProductRow> related = const [];
+    String? relatedCollectionName;
+    for (final c in _merchandising.collections) {
+      if (!c.products.any((cp) => cp.id == p.id)) continue;
+      // Keep checking other collections this product is in until one
+      // actually has other members -- a product's sole-member collection
+      // (checked first just because of sort order) shouldn't shadow a
+      // later collection that would've given a real "related items" rail.
+      final siblings = c.products.where((cp) => cp.id != p.id).toList();
+      if (siblings.isNotEmpty) {
+        related = siblings;
+        relatedCollectionName = c.name;
+        break;
+      }
+    }
+    if (related.isEmpty) {
+      related = (_products ?? []).where((sp) => sp.sectionId == p.sectionId && sp.id != p.id).toList();
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => _ProductDetailSheet(
+        product: p,
+        related: related,
+        relatedCollectionName: relatedCollectionName,
+        onQtyChanged: (q) => _setQty(p, q),
+        onRelatedQtyChanged: (rp, q) => _setQty(rp, q),
+        onRelatedTap: (rp) {
+          Navigator.of(sheetContext).pop();
+          _openProductDetail(rp);
+        },
+      ),
+    );
+  }
+
   void _setQty(ProductRow p, int qty) {
     // guard_store_order_pricing() (db/security-229) rejects the insert
     // server-side too if this somehow goes stale — this just stops the
@@ -260,6 +305,7 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
                 product: p,
                 qty: _cart.qtyOf(p.id),
                 onQtyChanged: (q) => _setQty(p, q),
+                onTap: () => _openProductDetail(p),
               );
             },
           ),
@@ -277,6 +323,7 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
               qty: _cart.qtyOf(p.id),
               isTopRated: _topItemNames.contains(p.name),
               onQtyChanged: (q) => _setQty(p, q),
+              onTap: () => _openProductDetail(p),
             )),
         const SizedBox(height: 12),
       ];
@@ -315,77 +362,93 @@ class _ProductTile extends StatelessWidget {
   final int qty;
   final bool isTopRated;
   final ValueChanged<int> onQtyChanged;
-  const _ProductTile({required this.product, required this.qty, this.isTopRated = false, required this.onQtyChanged});
+  final VoidCallback onTap;
+  const _ProductTile({required this.product, required this.qty, this.isTopRated = false, required this.onQtyChanged, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final hasDiscount = product.compareAtPrice != null && product.compareAtPrice! > product.price;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(14)),
-      child: Row(
-        children: [
-          if (product.imageUrl != null && product.imageUrl!.isNotEmpty)
-            AppNetworkImage(
-              url: product.imageUrl!,
-              width: 56,
-              height: 56,
-              borderRadius: BorderRadius.circular(10),
-              heroTag: 'product-${product.id}',
-              errorBuilder: (_) => _emojiBox(),
-            )
-          else
-            _emojiBox(),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    // A tap on the add/stepper buttons below is claimed by their own
+    // gesture recognizers before it reaches this InkWell, so wrapping the
+    // whole row here only ever opens the detail sheet for a tap on the
+    // thumb/name/description/price -- same split as the website's
+    // delegated click handler (it only opens the modal for a click that
+    // isn't on [data-add]/[data-stepper]).
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Flexible(child: Text(product.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-                    if (isTopRated) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(999)),
-                        child: Text(context.tr('store_detail_top_rated_badge'), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Color(0xFF92400E))),
+                if (product.imageUrl != null && product.imageUrl!.isNotEmpty)
+                  AppNetworkImage(
+                    url: product.imageUrl!,
+                    width: 56,
+                    height: 56,
+                    borderRadius: BorderRadius.circular(10),
+                    heroTag: 'product-${product.id}',
+                    errorBuilder: (_) => _emojiBox(),
+                  )
+                else
+                  _emojiBox(),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(child: Text(product.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+                          if (isTopRated) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(999)),
+                              child: Text(context.tr('store_detail_top_rated_badge'), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Color(0xFF92400E))),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (product.description?.isNotEmpty == true) ...[
+                        const SizedBox(height: 2),
+                        Text(product.description!, style: const TextStyle(fontSize: 11, color: AppColors.textFaint), maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ],
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text('${product.price} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: AppColors.primary)),
+                          if (hasDiscount) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              '${product.compareAtPrice} ج.م',
+                              style: const TextStyle(fontSize: 11, color: AppColors.textFaint, decoration: TextDecoration.lineThrough),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
-                  ],
+                  ),
                 ),
-                if (product.description?.isNotEmpty == true) ...[
-                  const SizedBox(height: 2),
-                  Text(product.description!, style: const TextStyle(fontSize: 11, color: AppColors.textFaint), maxLines: 2, overflow: TextOverflow.ellipsis),
-                ],
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Text('${product.price} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: AppColors.primary)),
-                    if (hasDiscount) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        '${product.compareAtPrice} ج.م',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textFaint, decoration: TextDecoration.lineThrough),
+                const SizedBox(width: 8),
+                qty == 0
+                    ? OutlinedButton(onPressed: () => onQtyChanged(1), child: Text(context.tr('store_detail_add_button')))
+                    : Row(
+                        children: [
+                          IconButton(onPressed: () => onQtyChanged(qty - 1), icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary)),
+                          Text('$qty', style: const TextStyle(fontWeight: FontWeight.w900)),
+                          IconButton(onPressed: () => onQtyChanged(qty + 1), icon: const Icon(Icons.add_circle_outline, color: AppColors.primary)),
+                        ],
                       ),
-                    ],
-                  ],
-                ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          qty == 0
-              ? OutlinedButton(onPressed: () => onQtyChanged(1), child: Text(context.tr('store_detail_add_button')))
-              : Row(
-                  children: [
-                    IconButton(onPressed: () => onQtyChanged(qty - 1), icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary)),
-                    Text('$qty', style: const TextStyle(fontWeight: FontWeight.w900)),
-                    IconButton(onPressed: () => onQtyChanged(qty + 1), icon: const Icon(Icons.add_circle_outline, color: AppColors.primary)),
-                  ],
-                ),
-        ],
+        ),
       ),
     );
   }
@@ -405,61 +468,71 @@ class _RailProductCard extends StatelessWidget {
   final ProductRow product;
   final int qty;
   final ValueChanged<int> onQtyChanged;
-  const _RailProductCard({required this.product, required this.qty, required this.onQtyChanged});
+  final VoidCallback onTap;
+  const _RailProductCard({required this.product, required this.qty, required this.onQtyChanged, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       width: 124,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(14)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (product.imageUrl != null && product.imageUrl!.isNotEmpty)
-            AppNetworkImage(
-              url: product.imageUrl!,
-              width: 104,
-              height: 80,
-              borderRadius: BorderRadius.circular(10),
-              heroTag: 'rail-product-${product.id}',
-              errorBuilder: (_) => _emojiBox(),
-            )
-          else
-            _emojiBox(),
-          const SizedBox(height: 6),
-          Text(product.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5), maxLines: 2, overflow: TextOverflow.ellipsis),
-          const Spacer(),
-          Text('${product.price} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: AppColors.primary)),
-          const SizedBox(height: 4),
-          SizedBox(
-            width: double.infinity,
-            child: qty == 0
-                ? OutlinedButton(
-                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 4), minimumSize: const Size(0, 0)),
-                    onPressed: () => onQtyChanged(1),
-                    child: Text(context.tr('store_detail_add_button'), style: const TextStyle(fontSize: 11)),
+      child: Material(
+        color: context.surfaceColor,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (product.imageUrl != null && product.imageUrl!.isNotEmpty)
+                  AppNetworkImage(
+                    url: product.imageUrl!,
+                    width: 104,
+                    height: 80,
+                    borderRadius: BorderRadius.circular(10),
+                    heroTag: 'rail-product-${product.id}',
+                    errorBuilder: (_) => _emojiBox(),
                   )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        onPressed: () => onQtyChanged(qty - 1),
-                        icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary, size: 20),
-                      ),
-                      Text('$qty', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-                      IconButton(
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        onPressed: () => onQtyChanged(qty + 1),
-                        icon: const Icon(Icons.add_circle_outline, color: AppColors.primary, size: 20),
-                      ),
-                    ],
-                  ),
+                else
+                  _emojiBox(),
+                const SizedBox(height: 6),
+                Text(product.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5), maxLines: 2, overflow: TextOverflow.ellipsis),
+                const Spacer(),
+                Text('${product.price} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: AppColors.primary)),
+                const SizedBox(height: 4),
+                SizedBox(
+                  width: double.infinity,
+                  child: qty == 0
+                      ? OutlinedButton(
+                          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 4), minimumSize: const Size(0, 0)),
+                          onPressed: () => onQtyChanged(1),
+                          child: Text(context.tr('store_detail_add_button'), style: const TextStyle(fontSize: 11)),
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              onPressed: () => onQtyChanged(qty - 1),
+                              icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary, size: 20),
+                            ),
+                            Text('$qty', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                            IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              onPressed: () => onQtyChanged(qty + 1),
+                              icon: const Icon(Icons.add_circle_outline, color: AppColors.primary, size: 20),
+                            ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -470,5 +543,185 @@ class _RailProductCard extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(10)),
         child: Text(product.emoji, style: const TextStyle(fontSize: 22)),
+      );
+}
+
+/// Product detail bottom sheet (security-295 phase 4) -- opened by
+/// _openProductDetail() above. Listens to CartStore directly (rather
+/// than relying on the parent screen's setState) so its own qty
+/// controls and the "related items" rail's stay live even though this
+/// sheet is a separate route pushed on top of StoreDetailScreen.
+class _ProductDetailSheet extends StatelessWidget {
+  final ProductRow product;
+  final List<ProductRow> related;
+  final String? relatedCollectionName;
+  final ValueChanged<int> onQtyChanged;
+  final void Function(ProductRow, int) onRelatedQtyChanged;
+  final ValueChanged<ProductRow> onRelatedTap;
+
+  const _ProductDetailSheet({
+    required this.product,
+    required this.related,
+    required this.relatedCollectionName,
+    required this.onQtyChanged,
+    required this.onRelatedQtyChanged,
+    required this.onRelatedTap,
+  });
+
+  static const _attrLabels = {
+    'size': 'المقاس', 'color': 'اللون', 'lens_type': 'نوع العدسة', 'unit': 'الوحدة', 'warranty': 'الضمان',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = CartStore.instance;
+    final hasDiscount = product.compareAtPrice != null && product.compareAtPrice! > product.price;
+    final visibleRelated = related.length > 8 ? related.sublist(0, 8) : related;
+
+    return SafeArea(
+      child: Container(
+        margin: const EdgeInsets.only(top: 60),
+        clipBehavior: Clip.hardEdge,
+        decoration: BoxDecoration(
+          color: context.mutedSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  if (product.imageUrl != null && product.imageUrl!.isNotEmpty)
+                    // AppNetworkImage needs a finite width to compute its
+                    // decode-time cacheWidth (width * dpr).round() --
+                    // double.infinity there throws, so the modal's full
+                    // screen width stands in for "fill the sheet".
+                    AppNetworkImage(
+                      url: product.imageUrl!,
+                      width: MediaQuery.of(context).size.width,
+                      height: 220,
+                      heroTag: 'pm-product-${product.id}',
+                      errorBuilder: (_) => _emojiHero(),
+                    )
+                  else
+                    _emojiHero(),
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    child: Material(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(product.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                    if (product.description?.isNotEmpty == true) ...[
+                      const SizedBox(height: 8),
+                      Text(product.description!, style: const TextStyle(fontSize: 13, color: AppColors.textFaint, height: 1.5)),
+                    ],
+                    if (product.attributes != null && product.attributes!.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: product.attributes!.entries
+                            .map((e) => Chip(
+                                  label: Text('${_attrLabels[e.key] ?? e.key}: ${e.value}', style: const TextStyle(fontSize: 11)),
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ))
+                            .toList(),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    AnimatedBuilder(
+                      animation: cart,
+                      builder: (context, _) {
+                        final qty = cart.qtyOf(product.id);
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Text('${product.price} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: AppColors.primary)),
+                                if (hasDiscount) ...[
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${product.compareAtPrice} ج.م',
+                                    style: const TextStyle(fontSize: 13, color: AppColors.textFaint, decoration: TextDecoration.lineThrough),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            qty == 0
+                                ? FilledButton(onPressed: () => onQtyChanged(1), child: Text(context.tr('store_detail_add_button')))
+                                : Row(
+                                    children: [
+                                      IconButton(onPressed: () => onQtyChanged(qty - 1), icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary)),
+                                      Text('$qty', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                                      IconButton(onPressed: () => onQtyChanged(qty + 1), icon: const Icon(Icons.add_circle_outline, color: AppColors.primary)),
+                                    ],
+                                  ),
+                          ],
+                        );
+                      },
+                    ),
+                    if (visibleRelated.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        relatedCollectionName != null
+                            ? '${context.tr('store_detail_related_from_collection_prefix')} $relatedCollectionName'
+                            : context.tr('store_detail_related_from_section'),
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 168,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: visibleRelated.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 10),
+                          itemBuilder: (context, i) {
+                            final rp = visibleRelated[i];
+                            return AnimatedBuilder(
+                              animation: cart,
+                              builder: (context, _) => _RailProductCard(
+                                product: rp,
+                                qty: cart.qtyOf(rp.id),
+                                onQtyChanged: (q) => onRelatedQtyChanged(rp, q),
+                                onTap: () => onRelatedTap(rp),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _emojiHero() => Container(
+        width: double.infinity,
+        height: 220,
+        color: AppColors.primaryLight,
+        alignment: Alignment.center,
+        child: Text(product.emoji, style: const TextStyle(fontSize: 56)),
       );
 }

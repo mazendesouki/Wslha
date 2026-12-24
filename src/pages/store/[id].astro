@@ -282,6 +282,49 @@ const staticMenuJson = JSON.stringify(
     width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; padding: var(--sp-8);
   }
   .sheet__title { font-size: var(--text-xl); font-weight: var(--weight-black); margin-bottom: var(--sp-5); }
+
+  /* Product detail modal (security-295 phase 4) -- same overlay/dialog
+     convention as .sheet-overlay/.sheet above, kept as a separate pair
+     of classes (not reused) since the two dialogs can be open from very
+     different trigger points and shouldn't share open/close state. */
+  .pm-overlay {
+    position: fixed; inset: 0; background: rgba(15,23,42,0.55);
+    display: none; align-items: center; justify-content: center;
+    z-index: 1000; padding: var(--sp-4);
+  }
+  .pm-overlay.is-open { display: flex; }
+  .pm {
+    position: relative; background: var(--color-bg); border-radius: var(--radius-2xl);
+    width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
+  }
+  .pm__close {
+    position: absolute; top: var(--sp-3); left: var(--sp-3); z-index: 1;
+    width: 32px; height: 32px; border-radius: var(--radius-full); border: none;
+    background: rgba(255,255,255,.9); color: var(--color-text); font-size: var(--text-base);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .pm__media { width: 100%; }
+  .pm__img { width: 100%; height: 220px; object-fit: cover; display: block; }
+  .pm__img-emoji {
+    width: 100%; height: 220px; background: var(--color-bg-soft);
+    display: flex; align-items: center; justify-content: center; font-size: 4rem;
+  }
+  .pm__body { padding: var(--sp-6); }
+  .pm__name { font-size: var(--text-xl); font-weight: var(--weight-black); margin-bottom: var(--sp-2); }
+  .pm__desc { color: var(--color-text-muted); font-size: var(--text-sm); line-height: 1.6; }
+  .pm__attrs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--sp-3); }
+  .pm__price-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--color-border);
+  }
+  .pm__price { font-size: var(--text-xl); font-weight: var(--weight-black); color: var(--color-primary); }
+  .pm__related-title { font-size: var(--text-sm); font-weight: var(--weight-bold); margin: var(--sp-6) 0 var(--sp-3); }
+  .pm__related-scroller {
+    display: flex; gap: var(--sp-3); overflow-x: auto;
+    padding-bottom: var(--sp-2); scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pm__related-scroller .rail-card { width: 130px; }
   .field { margin-bottom: var(--sp-4); }
   .field__label { display: block; font-weight: var(--weight-bold); font-size: var(--text-sm); margin-bottom: var(--sp-2); }
   .field__input, .field__select, .field__textarea {
@@ -575,6 +618,27 @@ const staticMenuJson = JSON.stringify(
     </div>
   </div>
 
+  <!-- Product detail modal (security-295 phase 4) -- filled/opened by
+       openProductModal() below; data-pm-overlay is an exact-match target
+       for click-to-close (same convention as data-sheet on the checkout
+       overlay), so clicking inside the dialog itself never closes it. -->
+  <div class="pm-overlay" data-pm-overlay>
+    <div class="pm" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+      <button class="pm__close" data-pm-close aria-label="إغلاق">✕</button>
+      <div class="pm__media" data-pm-media></div>
+      <div class="pm__body">
+        <h2 class="pm__name" id="pm-title" data-pm-name></h2>
+        <p class="pm__desc" data-pm-desc></p>
+        <div class="pm__attrs" data-pm-attrs></div>
+        <div class="pm__price-row">
+          <span class="pm__price" data-pm-price></span>
+          <div class="pm__action" data-pm-action></div>
+        </div>
+        <div data-pm-related></div>
+      </div>
+    </div>
+  </div>
+
   <script>
     import { getCart, saveCart, cartCount, cartSubtotal, type Cart } from '../../utils/cart';
     import { isEgyptianMobile, normalizeEgyptianPhone, EG_PHONE_ERROR } from '../../utils/phone';
@@ -667,6 +731,14 @@ const staticMenuJson = JSON.stringify(
 
     const fmt = (n: number) => `${n} ج.م`;
 
+    // Product detail modal state (security-295 phase 4) -- populated once
+    // loadMenu() has the full product/section/collection data, so
+    // openProductModal() below can look a product and its "related"
+    // siblings up by id alone, with no extra fetch.
+    let PRODUCTS_BY_ID: Record<string, any> = {};
+    let SECTION_SIBLINGS_BY_PRODUCT: Record<string, any[]> = {};
+    let COLLECTION_SIBLINGS_BY_PRODUCT: Record<string, { name: string; siblings: any[] }> = {};
+
     // ── Distance-based delivery fee ──
     let deliveryFee = STORE.deliveryFee;   // dynamic — base until customer locates
     let custLat: number | null = null;
@@ -720,16 +792,17 @@ const staticMenuJson = JSON.stringify(
     function render(): void {
       // Scoped to btn's own card/row (not a bare document-wide query) --
       // a product that's both in a rail (security-292) and its regular
-      // section row now has TWO [data-add] buttons sharing one id. An
-      // unscoped querySelector always resolves to the first match in
-      // document order (the rail's, since rails render above the regular
-      // sections), so the regular row's own stepper would never actually
-      // unhide -- the row would show neither its add button nor a
-      // stepper once qty > 0.
+      // section row now has TWO [data-add] buttons sharing one id; the
+      // product detail modal (security-295 phase 4) can add a THIRD when
+      // open. An unscoped querySelector always resolves to the first
+      // match in document order (the rail's, since rails render above
+      // the regular sections), so the regular row's own stepper would
+      // never actually unhide -- the row would show neither its add
+      // button nor a stepper once qty > 0.
       document.querySelectorAll<HTMLElement>('[data-add]').forEach(btn => {
         const id = btn.dataset.id!;
         const q = qtyOf(id);
-        const scope = btn.closest<HTMLElement>('.product, .rail-card') ?? document;
+        const scope = btn.closest<HTMLElement>('.product, .rail-card, .pm__action') ?? document;
         const stepper = scope.querySelector<HTMLElement>(`[data-stepper="${id}"]`);
         if (!stepper) return;
         btn.hidden = q > 0;
@@ -778,6 +851,24 @@ const staticMenuJson = JSON.stringify(
       size: 'المقاس', color: 'اللون', lens_type: 'نوع العدسة', unit: 'الوحدة', warranty: 'الضمان',
     };
 
+    // Shared by the regular menu rows, rail cards AND the product detail
+    // modal below -- all three render the exact same [data-add]/
+    // [data-stepper] pair for a given product id, which is what lets
+    // render()'s cart-sync loop keep every copy of a product in sync (see
+    // its own comment): add from the modal, and the row/rail card for
+    // that same id updates too, and vice versa.
+    function buildAddControlHTML(p: any): string {
+      if (p.stock_quantity === 0) return `<span class="product__stock-out">نفذت الكمية</span>`;
+      return `<button class="add-btn" data-add
+          data-id="${p.id}" data-name="${escapeHtml(p.name)}"
+          data-price="${p.price}" data-emoji="${p.emoji || '🍽️'}">+ أضف</button>
+        <div class="stepper" data-stepper="${p.id}" hidden>
+          <button class="stepper__btn" data-dec="${p.id}" aria-label="إنقاص">−</button>
+          <span class="stepper__qty" data-qty="${p.id}">0</span>
+          <button class="stepper__btn" data-inc="${p.id}" aria-label="زيادة">+</button>
+        </div>`;
+    }
+
     function buildMenuHTML(sections: any[], products: any[]): string {
       if (!sections.length) return '<p style="color:var(--color-text-muted);padding:var(--sp-8) 0;text-align:center;">لا توجد منتجات في القائمة بعد.</p>';
       return sections.map(sec => {
@@ -796,18 +887,8 @@ const staticMenuJson = JSON.stringify(
           const attrsHtml = attrs.length
             ? `<div class="product__attrs">${attrs.map(([k, v]) => `<span class="product__attr">${escapeHtml(ATTR_LABELS[k] || k)}: ${escapeHtml(String(v))}</span>`).join('')}</div>`
             : '';
-          const actionHtml = outOfStock
-            ? `<span class="product__stock-out">نفذت الكمية</span>`
-            : `<button class="add-btn" data-add
-                data-id="${p.id}" data-name="${escapeHtml(p.name)}"
-                data-price="${p.price}" data-emoji="${p.emoji || '🍽️'}">+ أضف</button>
-              <div class="stepper" data-stepper="${p.id}" hidden>
-                <button class="stepper__btn" data-dec="${p.id}" aria-label="إنقاص">−</button>
-                <span class="stepper__qty" data-qty="${p.id}">0</span>
-                <button class="stepper__btn" data-inc="${p.id}" aria-label="زيادة">+</button>
-              </div>`;
           return `
-          <div class="product${outOfStock ? ' product--unavailable' : ''}">
+          <div class="product${outOfStock ? ' product--unavailable' : ''}" data-product-row data-product-id="${p.id}">
             ${thumb}
             <div class="product__info">
               <p class="product__name">${escapeHtml(p.name)}</p>
@@ -815,40 +896,23 @@ const staticMenuJson = JSON.stringify(
               ${attrsHtml}
             </div>
             ${priceHtml}
-            ${actionHtml}
+            ${buildAddControlHTML(p)}
           </div>`;
         }).join('');
         return `<section class="menu-section"><h2 class="menu-section__title">${escapeHtml(sec.name)}</h2>${rows}</section>`;
       }).join('');
     }
 
-    // Reuses the exact [data-add]/[data-stepper] pair the regular product
-    // rows use (same product id) -- render()'s cart-sync loop iterates
-    // every [data-add] element for a given id, so a rail card and that
-    // same product's regular row stay in sync automatically with no extra
-    // wiring: add from the rail, and the row below (or another rail it's
-    // also in) updates too, and vice versa.
     function buildRailCardHTML(p: any): string {
       const thumb = p.image_url
         ? `<img class="rail-card__thumb" src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" loading="lazy" />`
         : `<div class="rail-card__emoji" aria-hidden="true">${p.emoji || '🍽️'}</div>`;
-      const outOfStock = p.stock_quantity === 0;
-      const actionHtml = outOfStock
-        ? `<span class="product__stock-out">نفذت الكمية</span>`
-        : `<button class="add-btn" data-add
-            data-id="${p.id}" data-name="${escapeHtml(p.name)}"
-            data-price="${p.price}" data-emoji="${p.emoji || '🍽️'}">+ أضف</button>
-          <div class="stepper" data-stepper="${p.id}" hidden>
-            <button class="stepper__btn" data-dec="${p.id}" aria-label="إنقاص">−</button>
-            <span class="stepper__qty" data-qty="${p.id}">0</span>
-            <button class="stepper__btn" data-inc="${p.id}" aria-label="زيادة">+</button>
-          </div>`;
       return `
-        <div class="rail-card">
+        <div class="rail-card" data-product-row data-product-id="${p.id}">
           ${thumb}
           <p class="rail-card__name">${escapeHtml(p.name)}</p>
           <span class="rail-card__price">${p.price} ج.م</span>
-          ${actionHtml}
+          ${buildAddControlHTML(p)}
         </div>`;
     }
 
@@ -859,6 +923,60 @@ const staticMenuJson = JSON.stringify(
           <h2 class="rail__title">${escapeHtml(title)}</h2>
           <div class="rail__scroller">${items.map(buildRailCardHTML).join('')}</div>
         </section>`;
+    }
+
+    // ── Product detail modal (security-295 phase 4) ──────────────
+    // Tapping a product row or rail card (anywhere but its own add/
+    // stepper controls, see the delegated click handler below) opens
+    // this instead of a separate page/route -- there's no routing
+    // concept elsewhere on this page (the checkout sheet works the same
+    // way), and a full page nav would lose the cart/scroll position for
+    // what's meant to be a quick look at one item.
+    function openProductModal(id: string): void {
+      const p = PRODUCTS_BY_ID[id];
+      const overlay = document.querySelector('.pm-overlay') as HTMLElement;
+      if (!p || !overlay) return;
+
+      const media = overlay.querySelector('[data-pm-media]')!;
+      media.innerHTML = p.image_url
+        ? `<img class="pm__img" src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" />`
+        : `<div class="pm__img-emoji" aria-hidden="true">${p.emoji || '🍽️'}</div>`;
+
+      (overlay.querySelector('[data-pm-name]') as HTMLElement).textContent = p.name;
+      const descEl = overlay.querySelector('[data-pm-desc]') as HTMLElement;
+      descEl.textContent = p.description || '';
+      descEl.hidden = !p.description;
+
+      const attrs = p.attributes && typeof p.attributes === 'object' ? Object.entries(p.attributes) : [];
+      (overlay.querySelector('[data-pm-attrs]') as HTMLElement).innerHTML = attrs.length
+        ? attrs.map(([k, v]) => `<span class="product__attr">${escapeHtml(ATTR_LABELS[k] || k)}: ${escapeHtml(String(v))}</span>`).join('')
+        : '';
+
+      const hasDiscount = p.compare_at_price && p.compare_at_price > p.price;
+      (overlay.querySelector('[data-pm-price]') as HTMLElement).innerHTML = hasDiscount
+        ? `<span class="product__price-old">${p.compare_at_price} ج.م</span>${p.price} ج.م`
+        : `${p.price} ج.م`;
+
+      (overlay.querySelector('[data-pm-action]') as HTMLElement).innerHTML = buildAddControlHTML(p);
+
+      // Prefer a merchant-curated collection's other members over the
+      // generic same-section fallback -- a collection is a deliberate
+      // "these go together" signal; a section is just a menu grouping.
+      const collectionGroup = COLLECTION_SIBLINGS_BY_PRODUCT[id];
+      const useCollection = !!collectionGroup && collectionGroup.siblings.length > 0;
+      const siblings = useCollection ? collectionGroup.siblings : (SECTION_SIBLINGS_BY_PRODUCT[id] || []);
+      const relatedEl = overlay.querySelector('[data-pm-related]') as HTMLElement;
+      relatedEl.innerHTML = siblings.length
+        ? `<h3 class="pm__related-title">${useCollection ? `من نفس التصنيف: ${escapeHtml(collectionGroup!.name)}` : 'أصناف أخرى من نفس القسم'}</h3>
+           <div class="pm__related-scroller">${siblings.slice(0, 8).map(buildRailCardHTML).join('')}</div>`
+        : '';
+
+      overlay.classList.add('is-open');
+      render();
+    }
+
+    function closeProductModal(): void {
+      document.querySelector('.pm-overlay')?.classList.remove('is-open');
     }
 
     async function loadMenu(): Promise<void> {
@@ -894,6 +1012,12 @@ const staticMenuJson = JSON.stringify(
 
       loading?.remove();
 
+      PRODUCTS_BY_ID = Object.fromEntries(usedProducts.map((p: any) => [p.id, p]));
+      SECTION_SIBLINGS_BY_PRODUCT = {};
+      usedProducts.forEach((p: any) => {
+        SECTION_SIBLINGS_BY_PRODUCT[p.id] = usedProducts.filter((sp: any) => sp.section_id === p.section_id && sp.id !== p.id);
+      });
+
       // Rails (featured + collections, security-292) -- only for a real
       // DB-backed store (the static demo stores below have no such data,
       // and get_store_merchandising would just come back empty for them
@@ -911,6 +1035,20 @@ const staticMenuJson = JSON.stringify(
               ...((m?.collections || []) as any[]).map(c => buildRailHTML(c.name, c.products || [])),
             ].join('');
             railsRoot.innerHTML = railsHtml;
+
+            // One entry per product that's in at least one collection --
+            // used by the product modal's "related items" rail (phase 4)
+            // to prefer a merchant's own curation over the generic
+            // same-section fallback. A product in more than one
+            // collection just keeps whichever collection it hit first;
+            // this is a "related items" hint, not something that needs
+            // to be exhaustive.
+            ((m?.collections || []) as any[]).forEach(c => {
+              (c.products || []).forEach((p: any) => {
+                if (COLLECTION_SIBLINGS_BY_PRODUCT[p.id]) return;
+                COLLECTION_SIBLINGS_BY_PRODUCT[p.id] = { name: c.name, siblings: (c.products || []).filter((sp: any) => sp.id !== p.id) };
+              });
+            });
           }
         } catch { /* rails are purely additive -- a failure here must never block the regular menu below */ }
       }
@@ -1024,11 +1162,19 @@ const staticMenuJson = JSON.stringify(
       const rem = t.closest<HTMLElement>('[data-remove]');
       if (rem) { setQty(rem.dataset.remove!, 0); return; }
 
+      // By this point a click on the add/stepper controls has already
+      // returned above, so this only ever fires for the rest of a
+      // product row/rail card -- the thumb, name, description, price.
+      const prodRow = t.closest<HTMLElement>('[data-product-row]');
+      if (prodRow) { openProductModal(prodRow.dataset.productId!); return; }
+
       if (t.closest('[data-checkout]')) { openSheet(); return; }
       if (t.closest('[data-close]'))    { closeSheet(); return; }
       if (t.closest('[data-confirm]'))  { confirmOrder(); return; }
       if (t.closest('[data-locate]'))   { locateCustomer(); return; }
       if (t.matches('[data-sheet]'))    { closeSheet(); return; }
+      if (t.closest('[data-pm-close]')) { closeProductModal(); return; }
+      if (t.matches('[data-pm-overlay]')) { closeProductModal(); return; }
     });
 
     function locateCustomer() {

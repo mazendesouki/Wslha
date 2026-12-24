@@ -81,6 +81,7 @@ class ProductRow {
   final bool isAvailable;
   final int? stockQuantity;
   final bool isFeatured;
+  final Map<String, dynamic>? attributes;
 
   ProductRow({
     required this.id,
@@ -95,6 +96,7 @@ class ProductRow {
     required this.isAvailable,
     this.stockQuantity,
     this.isFeatured = false,
+    this.attributes,
   });
 
   factory ProductRow.fromJson(Map<String, dynamic> j) => ProductRow(
@@ -110,6 +112,7 @@ class ProductRow {
         isAvailable: j['is_available'] as bool? ?? true,
         stockQuantity: (j['stock_quantity'] as num?)?.toInt(),
         isFeatured: j['is_featured'] as bool? ?? false,
+        attributes: j['attributes'] is Map ? (j['attributes'] as Map).cast<String, dynamic>() : null,
       );
 }
 

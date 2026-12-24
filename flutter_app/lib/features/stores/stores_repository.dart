@@ -11,7 +11,7 @@ class StoresRepository {
       'id,name,category,emoji,area,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,lat,lng';
   static const _sectionCols = 'id,store_id,name,sort_order';
   static const _productCols =
-      'id,store_id,section_id,name,description,price,compare_at_price,emoji,image_url,is_available,stock_quantity,is_featured';
+      'id,store_id,section_id,name,description,price,compare_at_price,emoji,image_url,is_available,stock_quantity,is_featured,attributes';
 
   /// Cached for 10 minutes (core/data_cache.dart) — the store directory
   /// barely changes minute to minute, but was previously re-fetched in
