@@ -41,51 +41,55 @@ try {
     }));
 } catch { /* build proceeds with an empty store list if Supabase is unreachable at build time */ }
 
-let ALL_PRODUCTS: any[] = [];
-try {
-  const storeIds = new Set(STORES.map(s => s.id));
-  const pres = await fetch(
-    `${SB_URL}/rest/v1/products?select=id,name,description,price,emoji,store_id&is_available=eq.true`,
-    { headers: SB_HEADERS }
-  );
-  const prows = pres.ok ? await pres.json() : [];
-  const storeById = new Map(STORES.map(s => [s.id, s]));
-  ALL_PRODUCTS = (Array.isArray(prows) ? prows : [])
-    .filter((p: any) => storeIds.has(p.store_id))
-    .map((p: any) => {
-      const store = storeById.get(p.store_id);
-      return {
-        id: p.id, name: p.name, desc: p.description || '', price: p.price,
-        emoji: p.emoji || '🍽️', storeName: store.name, storeId: store.id, storeEmoji: store.emoji,
-      };
-    });
-} catch { /* search index just stays empty if this fetch fails */ }
-
 // A store counts as "مميزة" (featured) for the rail below if its merchant
 // has actually used either merchandising tool added in security-292 —
 // marked at least one product as featured, or built at least one
 // non-empty collection — rather than something editorially curated here,
 // since there's no admin/merchant UI yet for picking which STORES (as
 // opposed to products) get highlighted.
+//
+// Both signals come out of the SAME two queries ALL_PRODUCTS already
+// needs, so this is one fetch, not the separate one it used to be — the
+// collection-items query additionally builds a product_id -> [collection
+// names] map (a product can sit in more than one collection), so the
+// search box below can match "search for a collection name" the same way
+// it already matches a product name (security-295).
+let ALL_PRODUCTS: any[] = [];
 const FEATURED_STORE_IDS = new Set<string>();
 try {
   const storeIds = new Set(STORES.map(s => s.id));
-  const [fpRes, ciRes] = await Promise.all([
-    fetch(`${SB_URL}/rest/v1/products?select=store_id&is_featured=eq.true&is_available=eq.true`, { headers: SB_HEADERS }),
-    fetch(`${SB_URL}/rest/v1/store_collection_items?select=collection_id,store_collections(store_id)&limit=1000`, { headers: SB_HEADERS }),
+  const storeById = new Map(STORES.map(s => [s.id, s]));
+  const [pres, ciRes] = await Promise.all([
+    fetch(`${SB_URL}/rest/v1/products?select=id,name,description,price,emoji,store_id,is_featured&is_available=eq.true`, { headers: SB_HEADERS }),
+    fetch(`${SB_URL}/rest/v1/store_collection_items?select=product_id,store_collections(name,store_id)&limit=2000`, { headers: SB_HEADERS }),
   ]);
-  if (fpRes.ok) {
-    const rows = await fpRes.json();
-    (Array.isArray(rows) ? rows : []).forEach((r: any) => { if (storeIds.has(r.store_id)) FEATURED_STORE_IDS.add(r.store_id); });
-  }
-  if (ciRes.ok) {
-    const rows = await ciRes.json();
-    (Array.isArray(rows) ? rows : []).forEach((r: any) => {
-      const sid = r?.store_collections?.store_id;
-      if (sid && storeIds.has(sid)) FEATURED_STORE_IDS.add(sid);
+  const prows = pres.ok ? await pres.json() : [];
+  const cirows = ciRes.ok ? await ciRes.json() : [];
+
+  const collectionNamesByProduct = new Map<string, string[]>();
+  (Array.isArray(cirows) ? cirows : []).forEach((r: any) => {
+    const sid = r?.store_collections?.store_id;
+    const name = r?.store_collections?.name;
+    if (sid && storeIds.has(sid)) FEATURED_STORE_IDS.add(sid);
+    if (r.product_id && name) {
+      const list = collectionNamesByProduct.get(r.product_id) || [];
+      list.push(name);
+      collectionNamesByProduct.set(r.product_id, list);
+    }
+  });
+
+  ALL_PRODUCTS = (Array.isArray(prows) ? prows : [])
+    .filter((p: any) => storeIds.has(p.store_id))
+    .map((p: any) => {
+      const store = storeById.get(p.store_id);
+      if (p.is_featured) FEATURED_STORE_IDS.add(p.store_id);
+      return {
+        id: p.id, name: p.name, desc: p.description || '', price: p.price,
+        emoji: p.emoji || '🍽️', storeName: store.name, storeId: store.id, storeEmoji: store.emoji,
+        isFeatured: !!p.is_featured, collectionNames: collectionNamesByProduct.get(p.id) || [],
+      };
     });
-  }
-} catch { /* the featured rail just stays empty/hidden if this fails */ }
+} catch { /* search index + featured rail just stay empty/hidden if this fetch fails */ }
 
 const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
 ---
@@ -141,6 +145,7 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
   .sri-name  { font-weight: var(--weight-bold); font-size: var(--text-sm); }
   .sri-meta  { font-size: 11px; color: var(--color-text-faint); }
   .sri-price { font-weight: var(--weight-black); color: #16a34a; margin-right: auto; font-size: var(--text-sm); white-space: nowrap; }
+  .sri-featured { font-size: 10px; font-weight: var(--weight-bold); color: var(--color-accent); }
   .search-loading { padding: var(--sp-4); text-align: center; color: var(--color-text-faint); font-size: var(--text-sm); }
 
   /* Featured stores rail — surfaces a store whose merchant has actually
@@ -546,11 +551,18 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
     }
     clearBtn.classList.add('visible');
     const lower = q.toLowerCase();
+    // security-295 — a product also matches when a collection it's in
+    // matches (e.g. a merchant's "عروض الشتاء" collection surfaces its
+    // products even when their own names don't mention "شتاء"), and a
+    // featured product is sorted first within the results it's part of —
+    // "surface featured products/collections" from the search, not just
+    // store name/category which was all this matched before.
     const hits = ALL_PRODUCTS.filter(p =>
       p.name.includes(q) || p.name.toLowerCase().includes(lower) ||
       (p.desc && (p.desc.includes(q) || p.desc.toLowerCase().includes(lower))) ||
-      p.storeName.includes(q)
-    ).slice(0, 12);
+      p.storeName.includes(q) ||
+      p.collectionNames.some(c => c.includes(q) || c.toLowerCase().includes(lower))
+    ).sort((a, b) => (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0)).slice(0, 12);
 
     if (!hits.length) {
       searchRes.innerHTML = '<div class="search-loading">لا توجد نتائج — جرّب كلمة أخرى</div>';
@@ -559,7 +571,7 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
         <a href="/store/${encodeURIComponent(p.storeId)}" class="search-result-item">
           <span class="sri-emoji">${escapeHtml(p.emoji)}</span>
           <div>
-            <div class="sri-name">${escapeHtml(p.name)}</div>
+            <div class="sri-name">${escapeHtml(p.name)}${p.isFeatured ? ' <span class="sri-featured">⭐ مميز</span>' : ''}</div>
             <div class="sri-meta">${escapeHtml(p.storeEmoji)} ${escapeHtml(p.storeName)}${p.desc ? ' · ' + escapeHtml(p.desc.slice(0, 40)) : ''}</div>
           </div>
           <span class="sri-price">${p.price} ج.م</span>

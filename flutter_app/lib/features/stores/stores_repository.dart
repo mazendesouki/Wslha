@@ -71,33 +71,83 @@ class StoresRepository {
     }
   }
 
-  /// Which stores have a merchant who's actually used either merchandising
-  /// tool from security-292 (a featured product or a non-empty collection)
-  /// — used by stores_list_screen.dart's "⭐ متاجر مميزة" rail. Same two-
-  /// query approach as the website's stores.astro (a plain featured-flag
-  /// read plus a collection-items-to-store embed), since there's no single
-  /// RPC that answers "which stores" the way get_store_merchandising
-  /// answers "what's featured for store X". Returns {} on any failure,
-  /// same fail-open behavior as fetchMerchandising above.
-  Future<Set<String>> fetchFeaturedStoreIds() async {
+  /// Cross-store product search index (security-295) — mirrors the
+  /// website's ALL_PRODUCTS build-time array in stores.astro, but fetched
+  /// live and cached for 10 minutes like fetchStores() above, since
+  /// there's no build step on the Flutter side to bake it in. Used by
+  /// stores_list_screen.dart both to power its own product-level search
+  /// results (previously this screen could only match a store's own
+  /// name/category — a product name/description/collection never
+  /// surfaced a store) and to compute which stores count as "featured"
+  /// for the "⭐ متاجر مميزة" rail, replacing the old fetchFeaturedStoreIds.
+  /// Returns ProductCatalogIndex.empty on any failure, same fail-open
+  /// behavior as fetchMerchandising above.
+  Future<ProductCatalogIndex> fetchProductCatalogIndex() async {
+    final cached = await DataCache.read(
+      'product_catalog_index',
+      ProductCatalogIndex.fromJson,
+      maxAge: const Duration(minutes: 10),
+    );
+    return cached ?? await _fetchProductCatalogIndexFresh();
+  }
+
+  Future<ProductCatalogIndex> _fetchProductCatalogIndexFresh() async {
     try {
+      final stores = await fetchStores();
+      final storeById = {for (final s in stores) s.id: s};
+
       final results = await Future.wait([
-        sb.from('products').select('store_id').eq('is_featured', true).eq('is_available', true),
-        sb.from('store_collection_items').select('collection_id,store_collections(store_id)'),
+        sb.from('products').select('id,name,description,price,emoji,store_id,is_featured').eq('is_available', true),
+        sb.from('store_collection_items').select('product_id,store_collections(name,store_id)'),
       ]);
-      final ids = <String>{};
-      for (final r in (results[0] as List)) {
-        final sid = (r as Map)['store_id'] as String?;
-        if (sid != null) ids.add(sid);
-      }
+
+      // "Does this store have a non-empty collection" has to come from
+      // every collection-item row regardless of the underlying product's
+      // availability — same as the website's stores.astro, which queries
+      // store_collection_items directly with no join through products at
+      // all. collectionNamesByProduct, by contrast, is only ever attached
+      // to a ProductSearchHit below, and a hit only ever exists for an
+      // available product (search shouldn't surface something a customer
+      // can't actually order) -- so the two are deliberately built from
+      // different filters over the same query's rows.
+      final collectionNamesByProduct = <String, List<String>>{};
+      final storesWithCollection = <String>{};
       for (final r in (results[1] as List)) {
-        final nested = (r as Map)['store_collections'];
+        final m = r as Map;
+        final pid = m['product_id'] as String?;
+        final nested = m['store_collections'];
+        final name = nested is Map ? nested['name'] as String? : null;
         final sid = nested is Map ? nested['store_id'] as String? : null;
-        if (sid != null) ids.add(sid);
+        if (sid != null && storeById.containsKey(sid)) storesWithCollection.add(sid);
+        if (pid != null && name != null) {
+          collectionNamesByProduct.putIfAbsent(pid, () => []).add(name);
+        }
       }
-      return ids;
+
+      final hits = (results[0] as List)
+          .cast<Map<String, dynamic>>()
+          .where((p) => storeById.containsKey(p['store_id']))
+          .map((p) {
+        final store = storeById[p['store_id']]!;
+        return ProductSearchHit(
+          id: p['id'] as String,
+          name: p['name'] as String? ?? '',
+          description: p['description'] as String?,
+          price: (p['price'] as num?) ?? 0,
+          emoji: p['emoji'] as String? ?? '🛒',
+          isFeatured: p['is_featured'] as bool? ?? false,
+          storeId: store.id,
+          storeName: store.name,
+          storeEmoji: store.emoji,
+          collectionNames: collectionNamesByProduct[p['id']] ?? const [],
+        );
+      }).toList();
+
+      final index = ProductCatalogIndex(hits: hits, storesWithCollection: storesWithCollection);
+      await DataCache.write('product_catalog_index', index.toJson());
+      return index;
     } catch (_) {
-      return const {};
+      return ProductCatalogIndex.empty;
     }
   }
 }

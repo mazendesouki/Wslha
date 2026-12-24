@@ -22,6 +22,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
   final _repo = StoresRepository();
   final _ordersRepo = OrdersRepository();
   List<StoreRow>? _stores;
+  List<ProductSearchHit> _productIndex = [];
   Set<String> _featuredStoreIds = {};
   bool _loading = true;
   String? _error;
@@ -50,12 +51,26 @@ class _StoresListScreenState extends State<StoresListScreen> {
       final stores = await _repo.fetchStores();
       final results = await Future.wait([
         _fetchOrderCounts(),
-        _repo.fetchFeaturedStoreIds(),
+        _repo.fetchProductCatalogIndex(),
       ]);
+      final catalog = results[1] as ProductCatalogIndex;
+      // A store counts as "مميزة" if any of its products is featured, or
+      // the store has a non-empty collection — same definition the
+      // website's stores.astro uses. The collection half comes from
+      // catalog.storesWithCollection, NOT from scanning catalog.hits'
+      // collectionNames: a hit only exists for an available product, so a
+      // collection whose one product is out of stock would otherwise
+      // silently stop counting (see ProductCatalogIndex's own doc comment).
+      final featuredIds = <String>{
+        for (final p in catalog.hits)
+          if (p.isFeatured) p.storeId,
+        ...catalog.storesWithCollection,
+      };
       if (!mounted) return;
       setState(() {
         _stores = _rankedByOrderHistory(stores, results[0] as Map<String, int>);
-        _featuredStoreIds = results[1] as Set<String>;
+        _productIndex = catalog.hits;
+        _featuredStoreIds = featuredIds;
         _loading = false;
       });
     } catch (e) {
@@ -107,18 +122,32 @@ class _StoresListScreenState extends State<StoresListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final trimmedQuery = _query.trim();
     final filtered = _stores?.where((s) {
-      if (_query.trim().isEmpty) return true;
-      final q = _query.trim();
-      return s.name.contains(q) || s.category.contains(q);
+      if (trimmedQuery.isEmpty) return true;
+      return s.name.contains(trimmedQuery) || s.category.contains(trimmedQuery);
     }).toList();
+
+    // security-295 — the store list above only ever matched a store's own
+    // name/category, so searching a product (or the collection it's in)
+    // surfaced nothing, same gap the website's stores.astro search box
+    // already covers for the website. This doesn't change the store-list
+    // filter above; it's an additive results section, same split as the
+    // website (a plain grid of stores, plus a separate product-search
+    // dropdown) rather than trying to fold product matches into the list
+    // of StoreRow cards above, which have no per-product UI to show a hit
+    // against.
+    final matchingProducts = (trimmedQuery.length >= 2)
+        ? (_productIndex.where((p) => p.matches(trimmedQuery)).toList()
+          ..sort((a, b) => (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0)))
+        : const <ProductSearchHit>[];
 
     // Hidden during an active search — same reasoning as the website's
     // stores.astro: this rail deliberately mixes every category/search
     // result together as a cross-cutting "highlights" row, so showing it
     // while the customer is searching for something specific would read
     // as broken filtering rather than a deliberate section.
-    final featuredStores = (_query.trim().isEmpty)
+    final featuredStores = trimmedQuery.isEmpty
         ? (_stores?.where((s) => _featuredStoreIds.contains(s.id)).toList() ?? const [])
         : const <StoreRow>[];
 
@@ -138,6 +167,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
                 ),
               ),
             ),
+            if (matchingProducts.isNotEmpty) ..._productSearchResults(context, matchingProducts),
             if (featuredStores.isNotEmpty) ..._featuredRail(context, featuredStores),
             Expanded(
             child: _loading
@@ -186,6 +216,39 @@ class _StoresListScreenState extends State<StoresListScreen> {
         ),
       ),
     );
+  }
+
+  /// A vertical list of matching products, each tappable straight to its
+  /// store — the same role as the website's #search-results dropdown in
+  /// stores.astro, just rendered inline instead of as an overlay (an
+  /// overlay would sit awkwardly above the still-visible, separately-
+  /// filtered store list below it on a phone-width screen).
+  List<Widget> _productSearchResults(BuildContext context, List<ProductSearchHit> hits) => [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text(context.tr('stores_list_product_results_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 220),
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            shrinkWrap: true,
+            itemCount: hits.length > 8 ? 8 : hits.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, i) => _ProductSearchResultTile(hit: hits[i], onTap: () => _openProductStore(hits[i].storeId)),
+          ),
+        ),
+        const SizedBox(height: 4),
+      ];
+
+  /// ProductSearchHit only carries a store id/name/emoji (enough to
+  /// render and to search), not the full StoreRow StoreDetailScreen
+  /// needs (rating, delivery fee, open state, ...) -- that's already
+  /// loaded in _stores, so resolve it from there instead of re-fetching.
+  void _openProductStore(String storeId) {
+    final matches = _stores?.where((s) => s.id == storeId) ?? const Iterable<StoreRow>.empty();
+    if (matches.isEmpty) return;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreDetailScreen(store: matches.first)));
   }
 
   List<Widget> _featuredRail(BuildContext context, List<StoreRow> stores) => [
@@ -329,6 +392,56 @@ class _StoreCard extends StatelessWidget {
                 ),
               ),
               const Icon(Icons.chevron_left, color: AppColors.textFaint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One row in the "🔍 نتائج من القائمة" product-search section above —
+/// same info the website's .search-result-item shows (emoji, name +
+/// optional featured badge, store name/emoji, price).
+class _ProductSearchResultTile extends StatelessWidget {
+  final ProductSearchHit hit;
+  final VoidCallback onTap;
+  const _ProductSearchResultTile({required this.hit, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.surfaceColor,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              Text(hit.emoji, style: const TextStyle(fontSize: 22)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(child: Text(hit.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        if (hit.isFeatured) ...[
+                          const SizedBox(width: 6),
+                          Text(context.tr('stores_list_product_result_featured_badge'), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.accent)),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text('${hit.storeEmoji} ${hit.storeName}', style: const TextStyle(fontSize: 10.5, color: AppColors.textFaint), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('${hit.price} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: AppColors.primary)),
             ],
           ),
         ),

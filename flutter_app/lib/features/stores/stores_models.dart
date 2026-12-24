@@ -134,6 +134,105 @@ class StoreCollectionRow {
       );
 }
 
+/// One entry in the cross-store product search index (security-295) —
+/// mirrors the website's ALL_PRODUCTS in stores.astro: a flat list of
+/// every available product across every store, with enough store/
+/// collection context to search and render a result without a second
+/// round-trip. Deliberately a separate, smaller shape from ProductRow
+/// (store name/emoji instead of just an id, no section/stock fields this
+/// never needs) rather than reusing it.
+class ProductSearchHit {
+  final String id;
+  final String name;
+  final String? description;
+  final num price;
+  final String emoji;
+  final bool isFeatured;
+  final String storeId;
+  final String storeName;
+  final String storeEmoji;
+  final List<String> collectionNames;
+
+  ProductSearchHit({
+    required this.id,
+    required this.name,
+    this.description,
+    required this.price,
+    required this.emoji,
+    required this.isFeatured,
+    required this.storeId,
+    required this.storeName,
+    required this.storeEmoji,
+    required this.collectionNames,
+  });
+
+  /// True when [query] (already trimmed) matches this product's name,
+  /// description, or any collection it's in — the same three signals the
+  /// website's doSearch() checks, so "search for a collection name"
+  /// surfaces its products here too, not just a literal product-name hit.
+  bool matches(String query) {
+    final q = query.toLowerCase();
+    if (name.toLowerCase().contains(q)) return true;
+    if ((description ?? '').toLowerCase().contains(q)) return true;
+    return collectionNames.any((c) => c.toLowerCase().contains(q));
+  }
+
+  factory ProductSearchHit.fromJson(Map<String, dynamic> j) => ProductSearchHit(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        description: j['description'] as String?,
+        price: (j['price'] as num?) ?? 0,
+        emoji: j['emoji'] as String? ?? '🛒',
+        isFeatured: j['is_featured'] as bool? ?? false,
+        storeId: j['store_id'] as String,
+        storeName: j['store_name'] as String? ?? '',
+        storeEmoji: j['store_emoji'] as String? ?? '🏪',
+        collectionNames: ((j['collection_names'] as List?) ?? []).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'price': price,
+        'emoji': emoji,
+        'is_featured': isFeatured,
+        'store_id': storeId,
+        'store_name': storeName,
+        'store_emoji': storeEmoji,
+        'collection_names': collectionNames,
+      };
+}
+
+/// Cached result of StoresRepository.fetchProductCatalogIndex() — the
+/// cross-store search index, plus which stores have a non-empty
+/// collection. That second set is intentionally NOT derived from
+/// [hits]' own collectionNames (hits only ever covers available
+/// products, since search shouldn't surface something a customer can't
+/// actually order): a collection whose one product is temporarily out
+/// of stock must still count the store as having used the collections
+/// tool, same as the website's stores.astro, which checks
+/// store_collection_items row existence directly with no availability
+/// filter at all.
+class ProductCatalogIndex {
+  final List<ProductSearchHit> hits;
+  final Set<String> storesWithCollection;
+
+  ProductCatalogIndex({required this.hits, required this.storesWithCollection});
+
+  static final empty = ProductCatalogIndex(hits: const [], storesWithCollection: const {});
+
+  factory ProductCatalogIndex.fromJson(Map<String, dynamic> j) => ProductCatalogIndex(
+        hits: ((j['hits'] as List?) ?? []).map((h) => ProductSearchHit.fromJson(h as Map<String, dynamic>)).toList(),
+        storesWithCollection: ((j['stores_with_collection'] as List?) ?? []).map((e) => e as String).toSet(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'hits': hits.map((h) => h.toJson()).toList(),
+        'stores_with_collection': storesWithCollection.toList(),
+      };
+}
+
 /// get_store_merchandising(store_id)'s full result — featured products
 /// plus every collection, each with its own product list.
 class StoreMerchandising {

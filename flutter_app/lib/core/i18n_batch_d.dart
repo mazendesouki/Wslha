@@ -50,8 +50,10 @@ const Map<String, Map<String, String>> batchDStrings = {
 
   // stores_list_screen.dart
   'stores_list_appbar_title': {'ar': '🛍️ خدمة دليفري', 'en': '🛍️ Delivery service'},
-  'stores_list_search_hint': {'ar': 'دوّر على متجر أو قسم...', 'en': 'Search for a store or category...'},
+  'stores_list_search_hint': {'ar': 'دوّر على منتج أو متجر أو قسم...', 'en': 'Search for a product, store or category...'},
   'stores_list_featured_rail_title': {'ar': '⭐ متاجر مميزة', 'en': '⭐ Featured stores'},
+  'stores_list_product_results_title': {'ar': '🔍 نتائج من المنتجات', 'en': '🔍 Results from products'},
+  'stores_list_product_result_featured_badge': {'ar': '⭐ مميز', 'en': '⭐ Featured'},
   'stores_list_retry': {'ar': 'إعادة المحاولة', 'en': 'Retry'},
   'stores_list_empty_no_stores': {'ar': 'لا يوجد متاجر متاحة الآن', 'en': 'No stores available right now'},
   'stores_list_empty_no_results': {'ar': 'لا يوجد نتائج بحث', 'en': 'No search results'},
