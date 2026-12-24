@@ -190,6 +190,9 @@ const staticMenuJson = JSON.stringify(
     transition: border-color var(--ease), box-shadow var(--ease), transform var(--ease);
   }
   .rail-card:hover { border-color: var(--color-primary); box-shadow: 0 6px 18px rgba(0,0,0,.06); transform: translateY(-1px); }
+  /* See .product__open above -- same reason: role="button" can't wrap the
+     real nested add/stepper <button>. */
+  .rail-card__open { display: flex; flex-direction: column; gap: var(--sp-2); }
   .rail-card__thumb { width: 100%; height: 100px; border-radius: var(--radius); object-fit: cover; background: var(--color-bg-soft); }
   .rail-card__emoji {
     width: 100%; height: 100px; border-radius: var(--radius); background: var(--color-bg-soft);
@@ -206,6 +209,12 @@ const staticMenuJson = JSON.stringify(
   }
   .product:hover { border-color: var(--color-primary); box-shadow: 0 6px 18px rgba(0,0,0,.06); transform: translateY(-1px); }
   .product--unavailable { opacity: .55; }
+  /* Wraps everything except the add/stepper control -- role="button" has
+     to live on this inner element, not .product itself, since .product
+     also contains a real nested <button> and a focusable ARIA widget
+     role may not contain other focusable descendants (axe's
+     nested-interactive rule, WCAG 4.1.2). */
+  .product__open { display: flex; align-items: center; gap: var(--sp-4); flex: 1; min-width: 0; }
   .product__emoji {
     width: 52px; height: 52px; border-radius: var(--radius);
     background: var(--color-bg-soft);
@@ -245,6 +254,13 @@ const staticMenuJson = JSON.stringify(
   #menu-root.layout-grid .menu-section__title { grid-column: 1 / -1; }
   #menu-root.layout-grid .product {
     flex-direction: column; align-items: stretch; margin-bottom: 0;
+  }
+  /* .product's direct children are now .product__open (thumb+info+price)
+     and the add control -- the column stacking above only affects that
+     top level, so .product__open needs the same override to keep
+     stacking its own thumb/info/price vertically like it used to. */
+  #menu-root.layout-grid .product__open {
+    flex-direction: column; align-items: stretch;
   }
   #menu-root.layout-grid .product__thumb,
   #menu-root.layout-grid .product__emoji {
@@ -517,7 +533,7 @@ const staticMenuJson = JSON.stringify(
     </div>
 
     <aside class="cart" aria-label="سلة المشتريات">
-      <div class="cart__head"><span>🛒 سلتك</span><span data-cart-count>0</span></div>
+      <div class="cart__head"><span>🛒 سلتك</span><span data-cart-count aria-live="polite">0</span></div>
       <div class="cart__body">
         <p class="cart__empty" data-cart-empty>سلتك فارغة — أضف منتجات للبدء</p>
         <div data-cart-lines></div>
@@ -538,12 +554,12 @@ const staticMenuJson = JSON.stringify(
   </section>
 
   <button class="cart-fab" data-fab data-count="0" data-checkout>
-    <span>🛒 <span data-cart-count>0</span> عناصر</span>
+    <span>🛒 <span data-cart-count aria-live="polite">0</span> عناصر</span>
     <span data-total>{store.deliveryFee} ج.م</span>
   </button>
 
   <div class="sheet-overlay" data-sheet>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="checkout-title" tabindex="-1">
       <div data-step="checkout">
         <h2 class="sheet__title" id="checkout-title">إتمام الطلب</h2>
         <div class="sheet__summary">
@@ -642,7 +658,7 @@ const staticMenuJson = JSON.stringify(
       <div data-step="success" hidden>
         <div class="success-center">
           <div class="success-icon" aria-hidden="true">✅</div>
-          <h2 class="sheet__title" style="text-align:center;">تم استلام طلبك!</h2>
+          <h2 class="sheet__title" tabindex="-1" style="text-align:center;">تم استلام طلبك!</h2>
           <p style="color:var(--color-text-muted);">جارٍ تحضير طلبك من <strong data-success-store></strong>. رقم طلبك:</p>
           <p class="order-id" data-success-id>—</p>
           <div class="sheet__actions">
@@ -659,7 +675,7 @@ const staticMenuJson = JSON.stringify(
        for click-to-close (same convention as data-sheet on the checkout
        overlay), so clicking inside the dialog itself never closes it. -->
   <div class="pm-overlay" data-pm-overlay>
-    <div class="pm" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+    <div class="pm" role="dialog" aria-modal="true" aria-labelledby="pm-title" tabindex="-1">
       <button class="pm__close" data-pm-close aria-label="إغلاق">✕</button>
       <div class="pm__media" data-pm-media></div>
       <div class="pm__body">
@@ -915,7 +931,7 @@ const staticMenuJson = JSON.stringify(
           data-price="${p.price}" data-emoji="${p.emoji || '🍽️'}">+ أضف</button>
         <div class="stepper" data-stepper="${p.id}" hidden>
           <button class="stepper__btn" data-dec="${p.id}" aria-label="إنقاص">−</button>
-          <span class="stepper__qty" data-qty="${p.id}">0</span>
+          <span class="stepper__qty" data-qty="${p.id}" aria-live="polite">0</span>
           <button class="stepper__btn" data-inc="${p.id}" aria-label="زيادة">+</button>
         </div>`;
     }
@@ -945,14 +961,17 @@ const staticMenuJson = JSON.stringify(
             ? `<div class="product__attrs">${attrs.map(([k, v]) => `<span class="product__attr">${escapeHtml(ATTR_LABELS[k] || k)}: ${escapeHtml(String(v))}</span>`).join('')}</div>`
             : '';
           return `
-          <div class="product${outOfStock ? ' product--unavailable' : ''}" data-product-row data-product-id="${p.id}">
-            ${thumb}
-            <div class="product__info">
-              <p class="product__name">${escapeHtml(p.name)}</p>
-              ${p.description ? `<p class="product__desc">${escapeHtml(p.description)}</p>` : ''}
-              ${attrsHtml}
+          <div class="product${outOfStock ? ' product--unavailable' : ''}">
+            <div class="product__open" data-product-row data-product-id="${p.id}"
+              tabindex="0" role="button" aria-haspopup="dialog">
+              ${thumb}
+              <div class="product__info">
+                <p class="product__name">${escapeHtml(p.name)}</p>
+                ${p.description ? `<p class="product__desc">${escapeHtml(p.description)}</p>` : ''}
+                ${attrsHtml}
+              </div>
+              ${priceHtml}
             </div>
-            ${priceHtml}
             ${buildAddControlHTML(p)}
           </div>`;
         }).join('');
@@ -965,10 +984,13 @@ const staticMenuJson = JSON.stringify(
         ? `<img class="rail-card__thumb" src="${escapeHtml(transformedImageUrl(p.image_url, 300, 200))}" alt="${escapeHtml(p.name)}" loading="lazy" />`
         : `<div class="rail-card__emoji" aria-hidden="true">${p.emoji || '🍽️'}</div>`;
       return `
-        <div class="rail-card" data-product-row data-product-id="${p.id}">
-          ${thumb}
-          <p class="rail-card__name">${escapeHtml(p.name)}</p>
-          <span class="rail-card__price">${p.price} ج.م</span>
+        <div class="rail-card">
+          <div class="rail-card__open" data-product-row data-product-id="${p.id}"
+            tabindex="0" role="button" aria-haspopup="dialog">
+            ${thumb}
+            <p class="rail-card__name">${escapeHtml(p.name)}</p>
+            <span class="rail-card__price">${p.price} ج.م</span>
+          </div>
           ${buildAddControlHTML(p)}
         </div>`;
     }
@@ -980,6 +1002,66 @@ const staticMenuJson = JSON.stringify(
           <h2 class="rail__title">${escapeHtml(title)}</h2>
           <div class="rail__scroller">${items.map(buildRailCardHTML).join('')}</div>
         </section>`;
+    }
+
+    // ── Dialog focus management (WSLHA 2027 spec §11 accessibility) ──
+    // Both the product modal and the checkout sheet toggle a CSS class to
+    // show/hide, with no focus handling at all -- a keyboard/screen-reader
+    // user's focus just stayed wherever it was on the page behind the
+    // overlay, Esc did nothing, and closing never returned focus to
+    // whatever was clicked to open it. `bindDialogA11y` fixes all three
+    // for a given dialog element: call it once per dialog with its own
+    // open/close state; it returns { onOpen, onClose } to call from the
+    // existing open*/close* functions below.
+    function bindDialogA11y(dialogEl: HTMLElement, close: () => void) {
+      let lastFocused: HTMLElement | null = null;
+      let isOpen = false;
+      function focusables(): HTMLElement[] {
+        return Array.from(
+          dialogEl.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter(el => el.offsetParent !== null);
+      }
+      function onKeydown(e: KeyboardEvent) {
+        if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+        if (e.key !== 'Tab') return;
+        const list = focusables();
+        if (!list.length) return;
+        const first = list[0];
+        const last = list[list.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+      return {
+        onOpen() {
+          // openProductModal can run again while the dialog is already
+          // open -- e.g. clicking a "related product" rail card inside
+          // the modal re-fills it in place rather than closing/reopening.
+          // Only the genuine first open should capture lastFocused: by
+          // the time a nested re-fill gets here, the element that was
+          // focused is the just-removed rail card (its container's
+          // innerHTML was just replaced), so re-capturing here would
+          // overwrite the real trigger with nothing meaningful and break
+          // focus restoration on close.
+          if (!isOpen) {
+            lastFocused = document.activeElement as HTMLElement | null;
+            isOpen = true;
+          }
+          dialogEl.addEventListener('keydown', onKeydown);
+          // Deferred a frame so it runs after the caller's own open logic
+          // (class toggle, content fill) has made the dialog visible --
+          // focusing a still-display:none element is a silent no-op.
+          requestAnimationFrame(() => {
+            (dialogEl.querySelector<HTMLElement>('[autofocus]') || focusables()[0] || dialogEl).focus();
+          });
+        },
+        onClose() {
+          isOpen = false;
+          dialogEl.removeEventListener('keydown', onKeydown);
+          lastFocused?.focus();
+        },
+      };
     }
 
     // ── Product detail modal (security-295 phase 4) ──────────────
@@ -1030,11 +1112,15 @@ const staticMenuJson = JSON.stringify(
 
       overlay.classList.add('is-open');
       render();
+      pmA11y.onOpen();
     }
 
     function closeProductModal(): void {
       document.querySelector('.pm-overlay')?.classList.remove('is-open');
+      pmA11y.onClose();
     }
+
+    const pmA11y = bindDialogA11y(document.querySelector('.pm')!, closeProductModal);
 
     async function loadMenu(): Promise<void> {
       const root = document.getElementById('menu-root')!;
@@ -1234,6 +1320,28 @@ const staticMenuJson = JSON.stringify(
       if (t.matches('[data-pm-overlay]')) { closeProductModal(); return; }
     });
 
+    // .product/.rail-card rows are plain <div>s given role="button" and
+    // tabindex="0" above so keyboard users can reach them at all --
+    // unlike a real <button>, a div doesn't get Enter/Space-to-click for
+    // free, so that has to be wired up by hand here. The add/stepper
+    // controls nested inside them are real <button>s and already get
+    // this natively (their own Enter/Space triggers a real click event,
+    // which the listener above already handles), so this only needs to
+    // care about the row itself.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const t = e.target as HTMLElement;
+      const prodRow = t.closest<HTMLElement>('[data-product-row]');
+      if (prodRow && t === prodRow) {
+        // Always suppress Space's native page-scroll while this row has
+        // focus, but only actually open the modal once per press --
+        // holding the key down fires repeated keydown events that would
+        // otherwise re-open/re-render it on every one.
+        e.preventDefault();
+        if (!e.repeat) openProductModal(prodRow.dataset.productId!);
+      }
+    });
+
     function locateCustomer() {
       const btn = document.querySelector('[data-locate]') as HTMLButtonElement;
       const note = document.getElementById('loc-note')!;
@@ -1302,8 +1410,13 @@ const staticMenuJson = JSON.stringify(
       (sheet.querySelector('[data-step="checkout"]') as HTMLElement).hidden = false;
       (sheet.querySelector('[data-step="success"]') as HTMLElement).hidden = true;
       sheet.classList.add('is-open');
+      sheetA11y.onOpen();
     }
-    function closeSheet(): void { sheet.classList.remove('is-open'); }
+    function closeSheet(): void {
+      sheet.classList.remove('is-open');
+      sheetA11y.onClose();
+    }
+    const sheetA11y = bindDialogA11y(sheet.querySelector('.sheet')!, closeSheet);
 
     async function confirmOrder(): Promise<void> {
       const errBox  = sheet.querySelector('[data-error]') as HTMLElement;
@@ -1432,6 +1545,12 @@ const staticMenuJson = JSON.stringify(
       (succ.querySelector('[data-success-store]') as HTMLElement).textContent = STORE.name;
       (succ.querySelector('[data-success-track]') as HTMLAnchorElement).href = `/track?q=${encodeURIComponent(code)}`;
       succ.hidden = false;
+      // The just-hidden checkout step held focus (on the confirm button);
+      // browsers drop focus to <body> once its container is hidden,
+      // which would silently escape the sheet's focus trap set up by
+      // bindDialogA11y -- so explicitly move it onto the success step's
+      // own heading instead.
+      succ.querySelector<HTMLElement>('.sheet__title')?.focus();
     }
 
     // ── Boot ──────────────────────────────────────────────────

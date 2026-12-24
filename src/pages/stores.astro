@@ -354,11 +354,11 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
 
     <!-- Search -->
     <div class="search-bar" id="search-bar">
-      <span class="search-bar__icon">🔍</span>
+      <span class="search-bar__icon" aria-hidden="true">🔍</span>
       <input class="search-bar__input" type="search" id="product-search"
         placeholder="ابحث عن منتج أو متجر... مثل: بيتزا، أرز، كنافة"
-        autocomplete="off" dir="rtl">
-      <button class="search-bar__clear" id="search-clear" title="مسح البحث">✕</button>
+        autocomplete="off" dir="rtl" aria-label="ابحث عن منتج أو متجر">
+      <button class="search-bar__clear" id="search-clear" title="مسح البحث" aria-label="مسح البحث">✕</button>
     </div>
     <div id="search-results" class="search-results"></div>
 
@@ -412,7 +412,7 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
 
     <!-- Results count -->
     <div class="results-bar">
-      <span id="count-label"><strong>{STORES.length}</strong> متجر متاح في دمياط الجديدة</span>
+      <span id="count-label" aria-live="polite"><strong>{STORES.length}</strong> متجر متاح في دمياط الجديدة</span>
       <span style="font-size:11px;">أسعار محدّثة 2026</span>
     </div>
 
