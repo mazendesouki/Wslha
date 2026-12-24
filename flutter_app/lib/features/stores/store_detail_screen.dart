@@ -21,6 +21,7 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
   final _repo = StoresRepository();
   List<SectionRow>? _sections;
   List<ProductRow>? _products;
+  StoreMerchandising _merchandising = StoreMerchandising.empty;
   bool _loading = true;
   String? _error;
   final _cart = CartStore.instance;
@@ -54,11 +55,13 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
       final results = await Future.wait([
         _repo.fetchSections(widget.store.id),
         _repo.fetchProducts(widget.store.id),
+        _repo.fetchMerchandising(widget.store.id),
       ]);
       if (!mounted) return;
       setState(() {
         _sections = results[0] as List<SectionRow>;
         _products = (results[1] as List<ProductRow>).where((p) => p.isAvailable).toList();
+        _merchandising = results[2] as StoreMerchandising;
         _loading = false;
       });
     } catch (e) {
@@ -221,12 +224,48 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
               ],
             ),
           ),
+          if (_merchandising.featured.isNotEmpty)
+            ..._railBlock(context.tr('store_detail_featured_rail_title'), _merchandising.featured),
+          for (final c in _merchandising.collections)
+            if (c.products.isNotEmpty) ..._railBlock(c.name, c.products),
           for (final s in orderedSections) ..._sectionBlock(s.name, bySection[s.id]!),
           for (final k in orphanKeys) ..._sectionBlock(context.tr('store_detail_other_items_section'), bySection[k]!),
         ],
       ),
     );
   }
+
+  /// Horizontally-scrolling rail for featured products / one collection
+  /// (security-292) — same concept as the website's store/[id].astro
+  /// rails, shown above the regular per-section list. A product shown here
+  /// also still appears in its normal section below (collections are a
+  /// curation layer, not a replacement for the full menu); unlike the
+  /// website version, there's no risk of the two instances drifting out
+  /// of sync, since both read qty from the same _cart.qtyOf(p.id) and this
+  /// whole screen rebuilds via setState() on every cart change.
+  List<Widget> _railBlock(String title, List<ProductRow> items) => [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10, top: 4),
+          child: Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+        ),
+        SizedBox(
+          height: 168,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) {
+              final p = items[i];
+              return _RailProductCard(
+                product: p,
+                qty: _cart.qtyOf(p.id),
+                onQtyChanged: (q) => _setQty(p, q),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
+      ];
 
   List<Widget> _sectionBlock(String title, List<ProductRow> items) => [
         Padding(
@@ -357,5 +396,79 @@ class _ProductTile extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(10)),
         child: Text(product.emoji, style: const TextStyle(fontSize: 24)),
+      );
+}
+
+/// Compact vertical card for the horizontal rails above — _ProductTile's
+/// full-width row layout doesn't fit a horizontally-scrolling list.
+class _RailProductCard extends StatelessWidget {
+  final ProductRow product;
+  final int qty;
+  final ValueChanged<int> onQtyChanged;
+  const _RailProductCard({required this.product, required this.qty, required this.onQtyChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 124,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: context.surfaceColor, borderRadius: BorderRadius.circular(14)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (product.imageUrl != null && product.imageUrl!.isNotEmpty)
+            AppNetworkImage(
+              url: product.imageUrl!,
+              width: 104,
+              height: 80,
+              borderRadius: BorderRadius.circular(10),
+              heroTag: 'rail-product-${product.id}',
+              errorBuilder: (_) => _emojiBox(),
+            )
+          else
+            _emojiBox(),
+          const SizedBox(height: 6),
+          Text(product.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5), maxLines: 2, overflow: TextOverflow.ellipsis),
+          const Spacer(),
+          Text('${product.price} ج.م', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: AppColors.primary)),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: double.infinity,
+            child: qty == 0
+                ? OutlinedButton(
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 4), minimumSize: const Size(0, 0)),
+                    onPressed: () => onQtyChanged(1),
+                    child: Text(context.tr('store_detail_add_button'), style: const TextStyle(fontSize: 11)),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () => onQtyChanged(qty - 1),
+                        icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary, size: 20),
+                      ),
+                      Text('$qty', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () => onQtyChanged(qty + 1),
+                        icon: const Icon(Icons.add_circle_outline, color: AppColors.primary, size: 20),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emojiBox() => Container(
+        width: 104,
+        height: 80,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(10)),
+        child: Text(product.emoji, style: const TextStyle(fontSize: 22)),
       );
 }

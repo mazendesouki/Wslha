@@ -22,6 +22,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
   final _repo = StoresRepository();
   final _ordersRepo = OrdersRepository();
   List<StoreRow>? _stores;
+  Set<String> _featuredStoreIds = {};
   bool _loading = true;
   String? _error;
   String _query = '';
@@ -47,10 +48,14 @@ class _StoresListScreenState extends State<StoresListScreen> {
     }
     try {
       final stores = await _repo.fetchStores();
-      final orderCounts = await _fetchOrderCounts();
+      final results = await Future.wait([
+        _fetchOrderCounts(),
+        _repo.fetchFeaturedStoreIds(),
+      ]);
       if (!mounted) return;
       setState(() {
-        _stores = _rankedByOrderHistory(stores, orderCounts);
+        _stores = _rankedByOrderHistory(stores, results[0] as Map<String, int>);
+        _featuredStoreIds = results[1] as Set<String>;
         _loading = false;
       });
     } catch (e) {
@@ -108,6 +113,15 @@ class _StoresListScreenState extends State<StoresListScreen> {
       return s.name.contains(q) || s.category.contains(q);
     }).toList();
 
+    // Hidden during an active search — same reasoning as the website's
+    // stores.astro: this rail deliberately mixes every category/search
+    // result together as a cross-cutting "highlights" row, so showing it
+    // while the customer is searching for something specific would read
+    // as broken filtering rather than a deliberate section.
+    final featuredStores = (_query.trim().isEmpty)
+        ? (_stores?.where((s) => _featuredStoreIds.contains(s.id)).toList() ?? const [])
+        : const <StoreRow>[];
+
     return Scaffold(
       backgroundColor: context.mutedSurface,
       body: SafeArea(
@@ -124,6 +138,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
                 ),
               ),
             ),
+            if (featuredStores.isNotEmpty) ..._featuredRail(context, featuredStores),
             Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -168,6 +183,80 @@ class _StoresListScreenState extends State<StoresListScreen> {
                           ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _featuredRail(BuildContext context, List<StoreRow> stores) => [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text(context.tr('stores_list_featured_rail_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+        ),
+        SizedBox(
+          height: 150,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: stores.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) => _FeaturedStoreCard(store: stores[i]),
+          ),
+        ),
+        const SizedBox(height: 4),
+      ];
+}
+
+/// Compact vertical card for the horizontal "⭐ متاجر مميزة" rail above —
+/// _StoreCard's full-width row layout doesn't fit a horizontal scroller.
+class _FeaturedStoreCard extends StatelessWidget {
+  final StoreRow store;
+  const _FeaturedStoreCard({required this.store});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.surfaceColor,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => StoreDetailScreen(store: store)),
+        ),
+        child: Container(
+          width: 136,
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(12)),
+                    child: Text(store.emoji, style: const TextStyle(fontSize: 20)),
+                  ),
+                  const Spacer(),
+                  const Text('⭐', style: TextStyle(fontSize: 14)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(store.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 2),
+              Text(store.tagline.isNotEmpty ? store.tagline : store.category,
+                  style: const TextStyle(fontSize: 10, color: AppColors.textFaint), maxLines: 2, overflow: TextOverflow.ellipsis),
+              const Spacer(),
+              Row(
+                children: [
+                  const Icon(Icons.star, color: AppColors.accent, size: 11),
+                  const SizedBox(width: 2),
+                  Text('${store.rating}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

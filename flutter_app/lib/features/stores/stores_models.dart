@@ -80,6 +80,7 @@ class ProductRow {
   final String? imageUrl;
   final bool isAvailable;
   final int? stockQuantity;
+  final bool isFeatured;
 
   ProductRow({
     required this.id,
@@ -93,6 +94,7 @@ class ProductRow {
     this.imageUrl,
     required this.isAvailable,
     this.stockQuantity,
+    this.isFeatured = false,
   });
 
   factory ProductRow.fromJson(Map<String, dynamic> j) => ProductRow(
@@ -107,5 +109,46 @@ class ProductRow {
         imageUrl: j['image_url'] as String?,
         isAvailable: j['is_available'] as bool? ?? true,
         stockQuantity: (j['stock_quantity'] as num?)?.toInt(),
+        isFeatured: j['is_featured'] as bool? ?? false,
+      );
+}
+
+/// A named, merchant-curated product group (security-292) — rendered as a
+/// horizontal rail on the store detail screen, same concept as the
+/// website's store/[id].astro rails.
+class StoreCollectionRow {
+  final String id;
+  final String name;
+  final int sortOrder;
+  final List<ProductRow> products;
+
+  StoreCollectionRow({required this.id, required this.name, required this.sortOrder, required this.products});
+
+  factory StoreCollectionRow.fromJson(Map<String, dynamic> j) => StoreCollectionRow(
+        id: j['id'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
+        products: ((j['products'] as List?) ?? [])
+            .map((p) => ProductRow.fromJson(p as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+/// get_store_merchandising(store_id)'s full result — featured products
+/// plus every collection, each with its own product list.
+class StoreMerchandising {
+  final List<ProductRow> featured;
+  final List<StoreCollectionRow> collections;
+  StoreMerchandising({required this.featured, required this.collections});
+
+  static final empty = StoreMerchandising(featured: const [], collections: const []);
+
+  factory StoreMerchandising.fromJson(Map<String, dynamic> j) => StoreMerchandising(
+        featured: ((j['featured'] as List?) ?? [])
+            .map((p) => ProductRow.fromJson(p as Map<String, dynamic>))
+            .toList(),
+        collections: ((j['collections'] as List?) ?? [])
+            .map((c) => StoreCollectionRow.fromJson(c as Map<String, dynamic>))
+            .toList(),
       );
 }

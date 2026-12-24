@@ -41,6 +41,7 @@ const Map<String, Map<String, String>> batchDStrings = {
   'store_detail_closed_body': {'ar': 'المتجر ده مغلق دلوقتي ومش بيستقبل طلبات جديدة.', 'en': "This store is closed right now and isn't taking new orders."},
   'store_detail_closed_banner': {'ar': 'المتجر ده مغلق دلوقتي — مش هتقدر تكمل طلب.', 'en': "This store is closed right now — you won't be able to complete an order."},
   'store_detail_other_items_section': {'ar': 'أصناف أخرى', 'en': 'Other items'},
+  'store_detail_featured_rail_title': {'ar': '⭐ منتجات مميزة', 'en': '⭐ Featured products'},
   'store_detail_delivery_fee_label': {'ar': 'رسوم التوصيل', 'en': 'Delivery fee'},
   'store_detail_top_rated_badge': {'ar': '🏆 الأكثر تفضيلاً', 'en': '🏆 Most preferred'},
   'store_detail_add_button': {'ar': '+ أضف', 'en': '+ Add'},
@@ -50,6 +51,7 @@ const Map<String, Map<String, String>> batchDStrings = {
   // stores_list_screen.dart
   'stores_list_appbar_title': {'ar': '🛍️ خدمة دليفري', 'en': '🛍️ Delivery service'},
   'stores_list_search_hint': {'ar': 'دوّر على متجر أو قسم...', 'en': 'Search for a store or category...'},
+  'stores_list_featured_rail_title': {'ar': '⭐ متاجر مميزة', 'en': '⭐ Featured stores'},
   'stores_list_retry': {'ar': 'إعادة المحاولة', 'en': 'Retry'},
   'stores_list_empty_no_stores': {'ar': 'لا يوجد متاجر متاحة الآن', 'en': 'No stores available right now'},
   'stores_list_empty_no_results': {'ar': 'لا يوجد نتائج بحث', 'en': 'No search results'},
