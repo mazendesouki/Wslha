@@ -2458,6 +2458,21 @@
   </div>
 </div>
 
+<!-- Store image moderation (security-299) -- lets an admin remove a
+     store's cover photo or a product's photo without deactivating or
+     deleting anything else about the store/product. -->
+<div class="modal-bg hidden" id="store-images-modal">
+  <div class="modal">
+    <div class="modal__head">
+      <span class="modal__title">🖼️ صور المتجر</span>
+      <button class="modal__close" onclick="closeModal('store-images-modal')">✕</button>
+    </div>
+    <div class="modal__body" id="store-images-modal-body">
+      <p style="color:#94A3B8">جاري التحميل…</p>
+    </div>
+  </div>
+</div>
+
 <!-- Merchant review modal -->
 <div class="modal-bg hidden" id="merchant-modal">
   <div class="modal">
@@ -6183,6 +6198,7 @@ function renderStores() {
       </td>
       <td><span class="badge ${s.is_open?'badge--green':'badge--gray'}">${s.is_open?'مفتوح':'مغلق'}</span></td>
       <td>
+        <button class="btn btn--ghost btn--sm" onclick="showStoreImages('${s.id}')" title="مراجعة صور المتجر">🖼️</button>
         <button class="btn btn--red btn--sm" onclick="deleteStore('${s.id}')">حذف</button>
       </td>
     </tr>`).join('') || '<tr><td colspan="10" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد متاجر</td></tr>';
@@ -6205,6 +6221,72 @@ async function deleteStore(id) {
   if (!pass) return;
   const ok = await sbRpc('admin_delete_store', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_store_id: id });
   if (ok) { showToast('✅ تم الحذف', '#16A34A'); loadStores(); }
+  else { clearAdminPass(); showToast('❌ حدث خطأ — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+/* ── Store image moderation (security-299) ── */
+async function showStoreImages(storeId) {
+  const modal = document.getElementById('store-images-modal');
+  const body = document.getElementById('store-images-modal-body');
+  modal.classList.remove('hidden');
+  body.innerHTML = '<p style="color:#94A3B8">جاري التحميل…</p>';
+
+  const pass = await getAdminPass();
+  if (!pass) { modal.classList.add('hidden'); return; }
+
+  const store = allStores.find(s => s.id === storeId);
+  const products = await sbRpcRows('admin_list_store_products', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_store_id: storeId });
+  if (!products) {
+    clearAdminPass();
+    body.innerHTML = '<p style="color:#991B1B">فشل التحميل — تحقق من كلمة مرور المشرف</p>';
+    return;
+  }
+
+  const coverHtml = store?.cover_image_url
+    ? `<div style="margin-bottom:1rem">
+        <div style="font-size:.8rem;font-weight:700;margin-bottom:.4rem">صورة الغلاف</div>
+        <div style="display:flex;align-items:center;gap:.75rem">
+          <img src="${escapeHtml(store.cover_image_url)}" style="width:120px;height:68px;object-fit:cover;border-radius:8px" />
+          <button class="btn btn--red btn--sm" onclick="clearStoreCoverImage('${storeId}')">🗑️ إزالة صورة الغلاف</button>
+        </div>
+      </div>`
+    : '<p style="font-size:.8rem;color:#94A3B8;margin-bottom:1rem">لا توجد صورة غلاف لهذا المتجر</p>';
+
+  const withImages = products.filter(p => p.image_url);
+  const productsHtml = withImages.length
+    ? `<div style="font-size:.8rem;font-weight:700;margin-bottom:.4rem">صور المنتجات (${withImages.length})</div>
+       <div style="display:flex;flex-direction:column;gap:.6rem">
+        ${withImages.map(p => `
+          <div style="display:flex;align-items:center;gap:.75rem">
+            <img src="${escapeHtml(p.image_url)}" style="width:52px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0" />
+            <span style="flex:1;font-size:.85rem">${escapeHtml(p.emoji)||''} ${escapeHtml(p.name)||'—'}</span>
+            <button class="btn btn--red btn--sm" onclick="clearProductImage('${p.id}','${storeId}')">🗑️ إزالة</button>
+          </div>`).join('')}
+       </div>`
+    : '<p style="font-size:.8rem;color:#94A3B8">لا توجد منتجات بصور في هذا المتجر</p>';
+
+  body.innerHTML = coverHtml + productsHtml;
+}
+
+async function clearStoreCoverImage(storeId) {
+  if (!(await showConfirmGate('إزالة صورة الغلاف؟', { danger: true }))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_clear_store_cover_image', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_store_id: storeId });
+  if (ok) {
+    showToast('✅ تمت الإزالة', '#16A34A');
+    const store = allStores.find(s => s.id === storeId);
+    if (store) store.cover_image_url = null;
+    showStoreImages(storeId);
+  } else { clearAdminPass(); showToast('❌ حدث خطأ — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+async function clearProductImage(productId, storeId) {
+  if (!(await showConfirmGate('إزالة صورة هذا المنتج؟', { danger: true }))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_clear_product_image', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_product_id: productId });
+  if (ok) { showToast('✅ تمت الإزالة', '#16A34A'); showStoreImages(storeId); }
   else { clearAdminPass(); showToast('❌ حدث خطأ — تحقق من كلمة مرور المشرف', '#DC2626'); }
 }
 
