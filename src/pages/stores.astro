@@ -2,6 +2,7 @@
 import Layout from '../components/layout.astro';
 import PageHero from '../components/PageHero.astro';
 import { CATEGORIES } from '../data/stores';
+import { transformedImageUrl } from '../utils/imageTransform';
 
 // Demo/fake stores previously came from src/data/stores.ts. Replaced with a
 // build-time fetch of the real `stores` table so this page — and the
@@ -13,6 +14,15 @@ import { CATEGORIES } from '../data/stores';
 const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
 const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
 const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
+
+// The same cover image renders in two very differently-shaped boxes: a
+// landscape ~280x110 box on desktop/tablet, and a near-square box once the
+// <=560px breakpoint switches .store-card__cover to aspect-ratio:1. A
+// landscape transform would come back short on height for the square
+// layout and get visibly upscaled there, so request a square source big
+// enough to cover BOTH shapes without upscaling in either — object-fit:
+// cover crops it to whichever box it actually lands in either way.
+const cardCoverUrl = (url: string) => transformedImageUrl(url, 480, 480);
 
 let STORES: any[] = [];
 try {
@@ -38,7 +48,7 @@ try {
       minOrder: Number(r.min_order) || 0,
       tagline: r.tagline || '',
       isOpen: r.is_open !== false,
-      coverImageUrl: r.cover_image_url || '',
+      coverImageUrl: cardCoverUrl(r.cover_image_url || ''),
     }));
 } catch { /* build proceeds with an empty store list if Supabase is unreachable at build time */ }
 

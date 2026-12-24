@@ -1,6 +1,7 @@
 ---
 import Layout from '../../components/layout.astro';
 import { STORES } from '../../data/stores';
+import { transformedImageUrl } from '../../utils/imageTransform';
 
 // Demo stores ship pre-written data in src/data/stores.ts. Real stores a
 // merchant registered via merchant-dashboard.astro's `stores` table insert
@@ -19,6 +20,12 @@ export async function getStaticPaths() {
   try {
     const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
     const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
+    // The store-head icon box is only ever shown at 88x88 — see
+    // utils/imageTransform.ts. Defined inside this function (like SB_URL
+    // above) rather than at module scope, since Astro's getStaticPaths
+    // extraction drops top-level frontmatter consts that aren't ones it
+    // recognizes as used here.
+    const headCoverUrl = (url: string) => transformedImageUrl(url, 176, 176);
     // db/security-243 — owner_phone/wallet_numbers lost their anon SELECT
     // grant (column-level lockdown); select=* would error now.
     const res = await fetch(`${SB_URL}/rest/v1/stores?select=id,name,category,category_id,emoji,area,address,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,is_active,created_at,lat,lng,cover_image_url`, {
@@ -47,7 +54,7 @@ export async function getStaticPaths() {
             emoji: row.emoji || '🏪',
             category: row.category || '',
             categoryId: row.category_id || '',
-            coverImageUrl: row.cover_image_url || '',
+            coverImageUrl: headCoverUrl(row.cover_image_url || ''),
             area: row.area || '',
             tagline: row.tagline || '',
             rating: Number(row.rating) || 0,
@@ -672,6 +679,7 @@ const staticMenuJson = JSON.stringify(
     import { getCart, saveCart, cartCount, cartSubtotal, type Cart } from '../../utils/cart';
     import { isEgyptianMobile, normalizeEgyptianPhone, EG_PHONE_ERROR } from '../../utils/phone';
     import { checkServiceActive } from '../../utils/serviceControls';
+    import { transformedImageUrl } from '../../utils/imageTransform';
 
     const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
     const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
@@ -919,8 +927,14 @@ const staticMenuJson = JSON.stringify(
         if (!items.length) return '';
         const rows = items.map(p => {
           const outOfStock = p.stock_quantity === 0;
+          // .product__thumb is a 64x64 square by default, but the
+          // category-grid layout (#menu-root.layout-grid, see CSS above)
+          // re-shows it as a ~150-300px-wide, 110px-tall landscape box
+          // instead. A square request big enough for that landscape box's
+          // width covers both without upscaling either way — object-fit:
+          // cover crops it to whichever shape actually applies.
           const thumb = p.image_url
-            ? `<img class="product__thumb" src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" loading="lazy" />`
+            ? `<img class="product__thumb" src="${escapeHtml(transformedImageUrl(p.image_url, 400, 400))}" alt="${escapeHtml(p.name)}" loading="lazy" />`
             : `<div class="product__emoji" aria-hidden="true">${p.emoji || '🍽️'}</div>`;
           const hasDiscount = p.compare_at_price && p.compare_at_price > p.price;
           const priceHtml = hasDiscount
@@ -948,7 +962,7 @@ const staticMenuJson = JSON.stringify(
 
     function buildRailCardHTML(p: any): string {
       const thumb = p.image_url
-        ? `<img class="rail-card__thumb" src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" loading="lazy" />`
+        ? `<img class="rail-card__thumb" src="${escapeHtml(transformedImageUrl(p.image_url, 300, 200))}" alt="${escapeHtml(p.name)}" loading="lazy" />`
         : `<div class="rail-card__emoji" aria-hidden="true">${p.emoji || '🍽️'}</div>`;
       return `
         <div class="rail-card" data-product-row data-product-id="${p.id}">
@@ -982,7 +996,7 @@ const staticMenuJson = JSON.stringify(
 
       const media = overlay.querySelector('[data-pm-media]')!;
       media.innerHTML = p.image_url
-        ? `<img class="pm__img" src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" />`
+        ? `<img class="pm__img" src="${escapeHtml(transformedImageUrl(p.image_url, 640, 440))}" alt="${escapeHtml(p.name)}" />`
         : `<div class="pm__img-emoji" aria-hidden="true">${p.emoji || '🍽️'}</div>`;
 
       (overlay.querySelector('[data-pm-name]') as HTMLElement).textContent = p.name;

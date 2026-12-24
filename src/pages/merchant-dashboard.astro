@@ -721,6 +721,7 @@ import Layout from '../components/layout.astro';
 
 <script>
   import { getValidAccessToken } from '../utils/clientSession';
+  import { transformedImageUrl } from '../utils/imageTransform';
   function escapeHtml(s: string | null | undefined): string {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' } as Record<string,string>)[c]);
   }
@@ -1314,7 +1315,7 @@ import Layout from '../components/layout.astro';
       const secProducts = products.filter(p => p.section_id === sec.id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
       const productRows = secProducts.map((p, idx) => {
         const thumb = p.image_url
-          ? `<img src="${p.image_url}" alt="" class="product-thumb" />`
+          ? `<img src="${escapeHtml(transformedImageUrl(p.image_url, 88, 88))}" alt="" class="product-thumb" />`
           : `<span class="product-emoji">${p.emoji || '📦'}</span>`;
         const hasDiscount = p.compare_at_price && p.compare_at_price > p.price;
         const priceHtml = hasDiscount
@@ -2104,7 +2105,7 @@ import Layout from '../components/layout.astro';
     (document.getElementById('set-tagline') as HTMLInputElement).value = s.tagline || '';
     const coverBox = document.getElementById('set-cover-current')!;
     coverBox.innerHTML = s.cover_image_url
-      ? `<img src="${escapeHtml(s.cover_image_url)}" alt="" style="width:160px;height:90px;object-fit:cover;border-radius:10px" />`
+      ? `<img src="${escapeHtml(transformedImageUrl(s.cover_image_url, 320, 180))}" alt="" style="width:160px;height:90px;object-fit:cover;border-radius:10px" />`
       : `<p style="font-size:.8rem;color:var(--color-text-faint)">لا توجد صورة غلاف حاليًا</p>`;
   }
 

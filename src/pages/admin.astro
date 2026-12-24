@@ -2740,6 +2740,16 @@ function fmt(n) { return Number(n||0).toLocaleString('ar-EG'); }
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
+// Resized Supabase Storage render (see src/utils/imageTransform.ts) — this
+// page's <script is:inline> can't import that module, so the same tiny
+// rewrite is duplicated here, same as escapeHtml above.
+function transformImgUrl(url, w, h) {
+  const prefix = '/storage/v1/object/public/';
+  if (!url || !url.includes(prefix)) return url || '';
+  const rewritten = url.replace(prefix, '/storage/v1/render/image/public/');
+  const sep = rewritten.includes('?') ? '&' : '?';
+  return `${rewritten}${sep}width=${w}&height=${h}&resize=cover&quality=70`;
+}
 // For interpolating untrusted text into a single-quoted JS string literal
 // that itself sits inside a double-quoted HTML attribute (e.g.
 // onclick="fn('${jsAttrSafe(name)}')") — a single `.replace(/'/g,"\\'")`
@@ -6246,7 +6256,7 @@ async function showStoreImages(storeId) {
     ? `<div style="margin-bottom:1rem">
         <div style="font-size:.8rem;font-weight:700;margin-bottom:.4rem">صورة الغلاف</div>
         <div style="display:flex;align-items:center;gap:.75rem">
-          <img src="${escapeHtml(store.cover_image_url)}" style="width:120px;height:68px;object-fit:cover;border-radius:8px" />
+          <img src="${escapeHtml(transformImgUrl(store.cover_image_url, 240, 136))}" style="width:120px;height:68px;object-fit:cover;border-radius:8px" />
           <button class="btn btn--red btn--sm" onclick="clearStoreCoverImage('${storeId}')">🗑️ إزالة صورة الغلاف</button>
         </div>
       </div>`
@@ -6258,7 +6268,7 @@ async function showStoreImages(storeId) {
        <div style="display:flex;flex-direction:column;gap:.6rem">
         ${withImages.map(p => `
           <div style="display:flex;align-items:center;gap:.75rem">
-            <img src="${escapeHtml(p.image_url)}" style="width:52px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0" />
+            <img src="${escapeHtml(transformImgUrl(p.image_url, 104, 104))}" style="width:52px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0" />
             <span style="flex:1;font-size:.85rem">${escapeHtml(p.emoji)||''} ${escapeHtml(p.name)||'—'}</span>
             <button class="btn btn--red btn--sm" onclick="clearProductImage('${p.id}','${storeId}')">🗑️ إزالة</button>
           </div>`).join('')}
