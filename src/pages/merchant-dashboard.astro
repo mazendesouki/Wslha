@@ -702,6 +702,12 @@ import Layout from '../components/layout.astro';
             <div class="field"><label class="field__label">وقت التوصيل</label><input class="field__input" id="set-time" /></div>
             <div class="field"><label class="field__label">وصف مختصر</label><input class="field__input" id="set-tagline" /></div>
           </div>
+          <div class="field">
+            <label class="field__label">صورة الغلاف</label>
+            <div id="set-cover-current" style="margin-bottom:var(--sp-2)"></div>
+            <input class="field__input" id="set-cover-input" type="file" accept="image/*" />
+            <p style="font-size:.75rem;color:var(--color-text-faint);margin-top:4px">تظهر في بطاقة متجرك وأعلى صفحته — اختياري</p>
+          </div>
           <button class="btn-primary" id="save-settings-btn" style="width:100%;padding:var(--sp-4);margin-top:var(--sp-2);">💾 حفظ الإعدادات</button>
         </div>
       </div>
@@ -810,18 +816,25 @@ import Layout from '../components/layout.astro';
     } catch { return null; }
   }
 
-  async function uploadProductImage(file: File): Promise<string | null> {
+  // security-297 — product-images lost its open "anyone can upload"
+  // storage policy (it had no auth check at all, same bug shape the
+  // promotions bucket was fixed for in security-175). Uploads now go
+  // through this ownership-gated API route instead of posting straight
+  // to Supabase Storage.
+  async function uploadToMerchantBucket(route: string, file: File): Promise<string | null> {
     try {
-      const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-      const res = await fetch(`${SB_URL}/storage/v1/object/product-images/${path}`, {
-        method: 'POST',
-        headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': file.type },
-        body: file,
-      });
+      const form = new FormData();
+      form.set('merchantPhone', currentStore.owner_phone);
+      form.set('storeId', currentStore.id);
+      form.set('file', file);
+      const res = await fetch(`/api/merchant/${route}`, { method: 'POST', body: form });
       if (!res.ok) return null;
-      return `${SB_URL}/storage/v1/object/public/product-images/${path}`;
+      const body = await res.json();
+      return body?.url || null;
     } catch { return null; }
   }
+  const uploadProductImage = (file: File) => uploadToMerchantBucket('upload-product-image', file);
+  const uploadStoreCoverImage = (file: File) => uploadToMerchantBucket('upload-store-cover', file);
 
   // ── Realtime ──
   let _sb: any = null;
@@ -2089,6 +2102,10 @@ import Layout from '../components/layout.astro';
     (document.getElementById('set-min') as HTMLInputElement).value     = String(s.min_order || 50);
     (document.getElementById('set-time') as HTMLInputElement).value    = s.delivery_time || '30–45 دقيقة';
     (document.getElementById('set-tagline') as HTMLInputElement).value = s.tagline || '';
+    const coverBox = document.getElementById('set-cover-current')!;
+    coverBox.innerHTML = s.cover_image_url
+      ? `<img src="${escapeHtml(s.cover_image_url)}" alt="" style="width:160px;height:90px;object-fit:cover;border-radius:10px" />`
+      : `<p style="font-size:.8rem;color:var(--color-text-faint)">لا توجد صورة غلاف حاليًا</p>`;
   }
 
   async function saveSettings() {
@@ -2102,6 +2119,19 @@ import Layout from '../components/layout.astro';
       delivery_time: (document.getElementById('set-time') as HTMLInputElement).value.trim(),
       tagline:       (document.getElementById('set-tagline') as HTMLInputElement).value.trim(),
     };
+
+    // Only uploaded (and only on success) if a new file was actually
+    // picked — omitting p_cover_image_url below keeps the existing
+    // cover untouched, same "only touch it if changed" behavior the
+    // product image fields already have on merchant_update_product.
+    let coverImageUrl: string | undefined;
+    const coverFile = (document.getElementById('set-cover-input') as HTMLInputElement).files?.[0];
+    if (coverFile) {
+      const uploaded = await uploadStoreCoverImage(coverFile);
+      if (uploaded) coverImageUrl = uploaded;
+      else toast('⚠️ فشل رفع صورة الغلاف — لم يتم تغييرها');
+    }
+
     // security-171: stores فقدت UPDATE المباشر — بقى التعديل لازم يعدي
     // من merchant_update_store_settings اللي بتتحقق إن owner_phone فعلاً
     // بتاع صاحب الطلب.
@@ -2110,11 +2140,15 @@ import Layout from '../components/layout.astro';
       p_name: patch.name, p_emoji: patch.emoji, p_display_phone: patch.phone,
       p_address: patch.address, p_delivery_fee: patch.delivery_fee, p_min_order: patch.min_order,
       p_delivery_time: patch.delivery_time, p_tagline: patch.tagline,
+      p_cover_image_url: coverImageUrl,
     });
     if (ok) {
+      if (coverImageUrl) (patch as any).cover_image_url = coverImageUrl;
       Object.assign(currentStore, patch);
       document.getElementById('dh-emoji')!.textContent = patch.emoji;
       document.getElementById('dh-name')!.textContent  = patch.name;
+      (document.getElementById('set-cover-input') as HTMLInputElement).value = '';
+      prefillSettings();
       toast('✅ تم حفظ الإعدادات');
     } else toast('❌ فشل حفظ الإعدادات');
   }

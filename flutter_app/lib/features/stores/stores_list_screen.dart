@@ -3,11 +3,35 @@ import '../../core/i18n.dart';
 import '../../core/service_controls.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/branded_header.dart';
 import '../orders/orders_repository.dart';
 import 'store_detail_screen.dart';
 import 'stores_models.dart';
 import 'stores_repository.dart';
+
+/// A store's icon box — its merchant-set cover photo (security-297) when
+/// there is one, else the emoji placeholder every card already used.
+/// Shared by _FeaturedStoreCard and _StoreCard below, which only differ
+/// in size/radius.
+Widget _storeIconBox(StoreRow store, {required double size, required double emojiSize, required BorderRadius radius}) {
+  if (store.coverImageUrl != null && store.coverImageUrl!.isNotEmpty) {
+    return AppNetworkImage(
+      url: store.coverImageUrl!,
+      width: size,
+      height: size,
+      borderRadius: radius,
+      onTapOpenFullScreen: false,
+    );
+  }
+  return Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: radius),
+    child: Text(store.emoji, style: TextStyle(fontSize: emojiSize)),
+  );
+}
 
 /// Entry point for "🛍️ خدمة دليفري" on the home tab — browse active
 /// stores and open one to shop, same data source as store/[id].astro.
@@ -294,13 +318,7 @@ class _FeaturedStoreCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(12)),
-                    child: Text(store.emoji, style: const TextStyle(fontSize: 20)),
-                  ),
+                  _storeIconBox(store, size: 40, emojiSize: 20, radius: BorderRadius.circular(12)),
                   const Spacer(),
                   const Text('⭐', style: TextStyle(fontSize: 14)),
                 ],
@@ -348,13 +366,7 @@ class _StoreCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(14)),
-                child: Text(store.emoji, style: const TextStyle(fontSize: 26)),
-              ),
+              _storeIconBox(store, size: 52, emojiSize: 26, radius: BorderRadius.circular(14)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

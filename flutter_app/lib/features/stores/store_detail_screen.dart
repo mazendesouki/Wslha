@@ -228,6 +228,25 @@ class _StoreDetailScreenState extends State<StoreDetailScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         children: [
+          // Merchant-set cover photo (security-297, "visual control
+          // center") -- purely additive banner above the existing
+          // content; nothing here if the merchant never set one.
+          if (widget.store.coverImageUrl != null && widget.store.coverImageUrl!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              // AppNetworkImage needs a finite width to compute its
+              // decode-time cacheWidth (width * dpr).round() --
+              // double.infinity throws there, so the screen width minus
+              // this ListView's own 16+16 horizontal padding stands in
+              // for "fill the available width" (same fix already
+              // applied to the product detail sheet's hero image above).
+              child: AppNetworkImage(
+                url: widget.store.coverImageUrl!,
+                width: MediaQuery.of(context).size.width - 32,
+                height: 140,
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
           if (!widget.store.isOpen)
             Container(
               padding: const EdgeInsets.all(12),

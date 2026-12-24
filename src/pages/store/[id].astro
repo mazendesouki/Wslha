@@ -21,7 +21,7 @@ export async function getStaticPaths() {
     const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
     // db/security-243 — owner_phone/wallet_numbers lost their anon SELECT
     // grant (column-level lockdown); select=* would error now.
-    const res = await fetch(`${SB_URL}/rest/v1/stores?select=id,name,category,category_id,emoji,area,address,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,is_active,created_at,lat,lng`, {
+    const res = await fetch(`${SB_URL}/rest/v1/stores?select=id,name,category,category_id,emoji,area,address,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,is_active,created_at,lat,lng,cover_image_url`, {
       headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
     });
     if (!res.ok) {
@@ -47,6 +47,7 @@ export async function getStaticPaths() {
             emoji: row.emoji || '🏪',
             category: row.category || '',
             categoryId: row.category_id || '',
+            coverImageUrl: row.cover_image_url || '',
             area: row.area || '',
             tagline: row.tagline || '',
             rating: Number(row.rating) || 0,
@@ -113,7 +114,9 @@ const staticMenuJson = JSON.stringify(
     font-size: 3rem; flex-shrink: 0;
     text-decoration: none;
     transition: background var(--ease);
+    overflow: hidden;
   }
+  .store-head__cover-img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-xl); }
   a.store-head__emoji:hover { background: rgba(255,255,255,0.25); }
   .store-head__cat { font-size: var(--text-sm); opacity: 0.85; margin-bottom: 2px; }
   .store-head__name { font-size: var(--text-3xl); font-weight: var(--weight-black); line-height: 1.1; margin-bottom: var(--sp-2); }
@@ -472,7 +475,11 @@ const staticMenuJson = JSON.stringify(
     data-min-order={store.minOrder}
   >
     <div class="store-head__inner">
-      <a class="store-head__emoji" href="/merchant-dashboard" title="لوحة تحكم التاجر">{store.emoji}</a>
+      <a class="store-head__emoji" href="/merchant-dashboard" title="لوحة تحكم التاجر">
+        {store.coverImageUrl
+          ? <img src={store.coverImageUrl} alt="" class="store-head__cover-img" />
+          : store.emoji}
+      </a>
       <div>
         <p class="store-head__cat">{store.category} · {store.area}</p>
         <h1 class="store-head__name">{store.name}</h1>

@@ -19,7 +19,7 @@ try {
   // db/security-243 — owner_phone/wallet_numbers lost their anon SELECT
   // grant (column-level lockdown); this already never used them, but
   // select=* would now error since the client always sees a trimmed row.
-  const res = await fetch(`${SB_URL}/rest/v1/stores?select=id,name,category,category_id,emoji,area,address,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,is_active,created_at&order=created_at.desc`, { headers: SB_HEADERS });
+  const res = await fetch(`${SB_URL}/rest/v1/stores?select=id,name,category,category_id,emoji,area,address,rating,reviews,delivery_time,delivery_fee,min_order,tagline,is_open,is_active,created_at,cover_image_url&order=created_at.desc`, { headers: SB_HEADERS });
   const rows = res.ok ? await res.json() : [];
   STORES = (Array.isArray(rows) ? rows : [])
     .filter((r: any) => r.is_active !== false)
@@ -38,6 +38,7 @@ try {
       minOrder: Number(r.min_order) || 0,
       tagline: r.tagline || '',
       isOpen: r.is_open !== false,
+      coverImageUrl: r.cover_image_url || '',
     }));
 } catch { /* build proceeds with an empty store list if Supabase is unreachable at build time */ }
 
@@ -227,6 +228,7 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
     display: flex; align-items: center; justify-content: center;
     font-size: 3.2rem; position: relative;
   }
+  .store-card__cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .store-card__badge {
     position: absolute; top: var(--sp-2); left: var(--sp-2);
     background: var(--color-bg); border-radius: var(--radius-full);
@@ -335,7 +337,9 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
             <a href={`/store/${s.id}`} class="store-card" data-cat={s.categoryId}
                data-name={s.name} data-area={s.area} data-store-id={s.id}>
               <div class="store-card__cover">
-                <span aria-hidden="true">{s.emoji}</span>
+                {s.coverImageUrl
+                  ? <img src={s.coverImageUrl} alt="" class="store-card__cover-img" loading="lazy" />
+                  : <span aria-hidden="true">{s.emoji}</span>}
                 <span class="store-card__badge">🚚 {s.deliveryFee} ج.م</span>
                 {s.isOpen && <span class="store-card__open">مفتوح</span>}
                 <span class="store-card__featured-badge">⭐ مميز</span>
@@ -384,7 +388,9 @@ const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
         <a href={`/store/${s.id}`} class="store-card" data-cat={s.categoryId}
            data-name={s.name} data-area={s.area} data-store-id={s.id}>
           <div class="store-card__cover">
-            <span aria-hidden="true">{s.emoji}</span>
+            {s.coverImageUrl
+              ? <img src={s.coverImageUrl} alt="" class="store-card__cover-img" loading="lazy" />
+              : <span aria-hidden="true">{s.emoji}</span>}
             <span class="store-card__badge">🚚 {s.deliveryFee} ج.م</span>
             {s.isOpen && <span class="store-card__open">مفتوح</span>}
           </div>

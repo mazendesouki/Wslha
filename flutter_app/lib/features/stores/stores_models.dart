@@ -17,6 +17,7 @@ class StoreRow {
   final bool isOpen;
   final double? lat;
   final double? lng;
+  final String? coverImageUrl;
 
   StoreRow({
     required this.id,
@@ -34,6 +35,7 @@ class StoreRow {
     required this.isOpen,
     this.lat,
     this.lng,
+    this.coverImageUrl,
   });
 
   factory StoreRow.fromJson(Map<String, dynamic> j) => StoreRow(
@@ -52,6 +54,7 @@ class StoreRow {
         isOpen: j['is_open'] as bool? ?? true,
         lat: (j['lat'] as num?)?.toDouble(),
         lng: (j['lng'] as num?)?.toDouble(),
+        coverImageUrl: j['cover_image_url'] as String?,
       );
 }
 

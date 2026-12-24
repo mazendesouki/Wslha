@@ -34,6 +34,10 @@ export interface Store {
   minOrder: number;
   tagline: string;
   menu: MenuSection[];
+  /// Merchant-set storefront cover photo (security-297) — none of the
+  /// demo stores below have one, so every read site falls back to the
+  /// emoji the same way it always has.
+  coverImageUrl?: string;
 }
 
 export interface Category {
