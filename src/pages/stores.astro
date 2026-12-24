@@ -60,6 +60,34 @@ try {
       };
     });
 } catch { /* search index just stays empty if this fetch fails */ }
+
+// A store counts as "مميزة" (featured) for the rail below if its merchant
+// has actually used either merchandising tool added in security-292 —
+// marked at least one product as featured, or built at least one
+// non-empty collection — rather than something editorially curated here,
+// since there's no admin/merchant UI yet for picking which STORES (as
+// opposed to products) get highlighted.
+const FEATURED_STORE_IDS = new Set<string>();
+try {
+  const storeIds = new Set(STORES.map(s => s.id));
+  const [fpRes, ciRes] = await Promise.all([
+    fetch(`${SB_URL}/rest/v1/products?select=store_id&is_featured=eq.true&is_available=eq.true`, { headers: SB_HEADERS }),
+    fetch(`${SB_URL}/rest/v1/store_collection_items?select=collection_id,store_collections(store_id)&limit=1000`, { headers: SB_HEADERS }),
+  ]);
+  if (fpRes.ok) {
+    const rows = await fpRes.json();
+    (Array.isArray(rows) ? rows : []).forEach((r: any) => { if (storeIds.has(r.store_id)) FEATURED_STORE_IDS.add(r.store_id); });
+  }
+  if (ciRes.ok) {
+    const rows = await ciRes.json();
+    (Array.isArray(rows) ? rows : []).forEach((r: any) => {
+      const sid = r?.store_collections?.store_id;
+      if (sid && storeIds.has(sid)) FEATURED_STORE_IDS.add(sid);
+    });
+  }
+} catch { /* the featured rail just stays empty/hidden if this fails */ }
+
+const FEATURED_STORES = STORES.filter(s => FEATURED_STORE_IDS.has(s.id));
 ---
 
 <style>
@@ -114,6 +142,33 @@ try {
   .sri-meta  { font-size: 11px; color: var(--color-text-faint); }
   .sri-price { font-weight: var(--weight-black); color: #16a34a; margin-right: auto; font-size: var(--text-sm); white-space: nowrap; }
   .search-loading { padding: var(--sp-4); text-align: center; color: var(--color-text-faint); font-size: var(--text-sm); }
+
+  /* Featured stores rail — surfaces a store whose merchant has actually
+     used the merchandising tools from security-292 (a featured product or
+     a populated collection), as a horizontally-scrolling row of larger
+     cards above the flat grid below. With only a handful of real stores
+     today, a full asymmetric masonry grid would just look broken (empty
+     gaps from spanned cells with nothing to fill them) — this rail is the
+     honest, data-size-appropriate version of "editorial, non-flat
+     layout": real differentiation for a merchant who's actually curated
+     their storefront, without inventing visual complexity the content
+     can't support yet. */
+  .featured-rail { margin-bottom: var(--sp-7); }
+  .featured-rail__title {
+    font-family: var(--font-display); font-size: var(--text-xl); font-weight: 800;
+    margin-bottom: var(--sp-4); display: flex; align-items: center; gap: var(--sp-2);
+  }
+  .featured-rail__scroller {
+    display: flex; gap: var(--sp-5); overflow-x: auto;
+    padding-bottom: var(--sp-3); scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .featured-rail__scroller .store-card { flex: 0 0 280px; scroll-snap-align: start; }
+  .store-card__featured-badge {
+    position: absolute; bottom: var(--sp-2); right: var(--sp-2);
+    background: var(--color-accent); color: #241a0a; border-radius: var(--radius-full);
+    padding: 2px var(--sp-3); font-size: 10px; font-weight: var(--weight-black);
+  }
 
   /* Category filter */
   .cats {
@@ -266,6 +321,38 @@ try {
     </div>
     <div id="search-results" class="search-results"></div>
 
+    <!-- Featured stores rail -->
+    {FEATURED_STORES.length > 0 && (
+      <div class="featured-rail" id="featured-rail">
+        <h2 class="featured-rail__title"><span aria-hidden="true">⭐</span> متاجر مميزة</h2>
+        <div class="featured-rail__scroller">
+          {FEATURED_STORES.map(s => (
+            <a href={`/store/${s.id}`} class="store-card" data-cat={s.categoryId}
+               data-name={s.name} data-area={s.area} data-store-id={s.id}>
+              <div class="store-card__cover">
+                <span aria-hidden="true">{s.emoji}</span>
+                <span class="store-card__badge">🚚 {s.deliveryFee} ج.م</span>
+                {s.isOpen && <span class="store-card__open">مفتوح</span>}
+                <span class="store-card__featured-badge">⭐ مميز</span>
+              </div>
+              <div class="store-card__body">
+                <p class="store-card__cat">{s.category}</p>
+                <h2 class="store-card__name">{s.name}</h2>
+                {s.address && <p class="store-card__addr">📍 {s.address}</p>}
+                <p class="store-card__tagline">{s.tagline}</p>
+                <div class="store-card__meta">
+                  <span class="store-card__rating" data-rating-slot>★ {s.rating.toFixed(1)} ({s.reviews.toLocaleString('ar-EG')})</span>
+                  <span>⏱️ {s.deliveryTime}</span>
+                  <span>حد أدنى {s.minOrder > 0 ? s.minOrder + ' ج.م' : 'لا يوجد'}</span>
+                </div>
+                <span class="store-card__cta">تصفّح المنتجات والأسعار ←</span>
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+    )}
+
     <!-- Category filter -->
     <div class="cats" role="tablist" aria-label="تصنيفات المتاجر">
       {CATEGORIES.map((c, i) => (
@@ -359,9 +446,16 @@ try {
 
   // ── Category filtering ──
   const chips   = document.querySelectorAll('.cat-chip');
-  const cards   = document.querySelectorAll('.store-card');
+  // Scoped to #stores-grid, NOT a bare '.store-card' — the featured rail
+  // (security-292) renders a store's card a second time, sharing the same
+  // class, and an unscoped selector would double-count featured stores in
+  // the results count and apply this grid's per-category show/hide to the
+  // rail too (leaving its "⭐ متاجر مميزة" heading above a partially-
+  // emptied, effectively-redundant filtered copy of the grid below).
+  const cards   = document.querySelectorAll('#stores-grid .store-card');
   const noRes   = document.getElementById('no-results');
   const countLbl= document.getElementById('count-label');
+  const featuredRail = document.getElementById('featured-rail');
 
   function filterByCategory(cat) {
     let visible = 0;
@@ -391,15 +485,21 @@ try {
         (byStore[r.store_id] = byStore[r.store_id] || []).push(v);
       });
       Object.entries(byStore).forEach(([storeId, nums]) => {
-        const card = document.querySelector(`.store-card[data-store-id="${storeId}"]`);
-        if (!card) return;
+        // A featured store now has TWO cards sharing one data-store-id (the
+        // featured rail + the regular grid) — querySelectorAll+forEach
+        // instead of a singular querySelector so both get the live rating,
+        // not just whichever happens to be first in document order.
+        const cards = document.querySelectorAll(`.store-card[data-store-id="${storeId}"]`);
+        if (!cards.length) return;
         const avg = nums.reduce((s, n) => s + n, 0) / nums.length;
-        const ratingEl = card.querySelector('[data-rating-slot]');
-        if (ratingEl) ratingEl.textContent = `★ ${avg.toFixed(1)} (${nums.length})`;
-        if (nums.length >= 5 && avg >= 4.5) {
-          const badgeEl = card.querySelector('[data-badge-slot]');
-          if (badgeEl) badgeEl.style.display = '';
-        }
+        cards.forEach(card => {
+          const ratingEl = card.querySelector('[data-rating-slot]');
+          if (ratingEl) ratingEl.textContent = `★ ${avg.toFixed(1)} (${nums.length})`;
+          if (nums.length >= 5 && avg >= 4.5) {
+            const badgeEl = card.querySelector('[data-badge-slot]');
+            if (badgeEl) badgeEl.style.display = '';
+          }
+        });
       });
     } catch {}
   })();
@@ -416,6 +516,12 @@ try {
       document.getElementById('search-clear').classList.remove('visible');
       cards.forEach(c => c.style.display = '');
       filterByCategory(chip.dataset.cat);
+      // The featured rail mixes every category together on purpose (a
+      // cross-category "highlights" row) -- showing it while a single
+      // category is picked would mean a filtered-to-"صيدليات" view still
+      // surfacing a featured restaurant up top, which reads as broken
+      // filtering rather than a deliberate highlights section.
+      if (featuredRail) featuredRail.style.display = chip.dataset.cat === 'all' ? '' : 'none';
     });
   });
 
