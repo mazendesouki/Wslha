@@ -158,7 +158,7 @@ const { currentPage } = Astro.props;
   </nav>
 
   <!-- Mobile menu -->
-  <div class="nav__mobile" id="nav-mobile" aria-hidden="true">
+  <div class="nav__mobile" id="nav-mobile" aria-hidden="true" inert>
     <div class="nav__mobile-inner">
       <form class="nav__search nav__search--mobile" role="search" action="/stores">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -347,6 +347,12 @@ const { currentPage } = Astro.props;
     burger.setAttribute('aria-expanded', String(open));
     burger.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة');
     mobileMenu.setAttribute('aria-hidden', String(!open));
+    // The panel is hidden by sliding it off-screen (transform), which
+    // alone leaves its links/inputs focusable via Tab even while
+    // aria-hidden -- aria-hidden is screen-reader-only, it doesn't touch
+    // the tab order. `inert` closes that gap natively: it both drops
+    // focusability and disables pointer events while off-screen.
+    mobileMenu.toggleAttribute('inert', !open);
     mobileMenu.classList.toggle('is-open', open);
     document.body.style.overflow = open ? 'hidden' : '';
     // The WhatsApp float sits at z-index:999 (above everything, by design,
