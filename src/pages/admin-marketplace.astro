@@ -1,0 +1,604 @@
+---
+// وصّلها — لوحة تحكم الأدمن لسوق المستعمل (Phase 8). Hidden/unlinked
+// from admin.astro's own sidebar for now, same "build hidden, cut
+// over at the end" plan as every other marketplace phase — reachable
+// only by direct URL until the full cutover. Reuses the REAL admin
+// auth (wslha_admin localStorage set by admin-login.astro) and the
+// same server-verified admin-password gate pattern as admin.astro,
+// rather than inventing a parallel auth scheme.
+import Layout from '../components/layout.astro';
+---
+
+<style is:global>
+  .adm-page { max-width: 1100px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .adm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: var(--sp-5); border-bottom: 1.5px solid var(--color-border); padding-bottom: var(--sp-3); }
+  .adm-tab { padding: 8px 16px; border-radius: var(--radius-lg); border: 1.5px solid var(--color-border); background: var(--color-bg); cursor: pointer; font-family: var(--font-body); font-size: var(--text-sm); font-weight: var(--weight-semi); }
+  .adm-tab.active { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+  .adm-section { display: none; }
+  .adm-section.active { display: block; }
+  .adm-card { border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--sp-4); margin-bottom: var(--sp-3); }
+  .adm-row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); flex-wrap: wrap; }
+  .adm-meta { font-size: 12px; color: var(--color-text-faint); margin-top: 4px; }
+  .adm-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .adm-actions button, .adm-actions a { font-size: 12px; padding: 5px 12px; border-radius: var(--radius); border: 1.5px solid var(--color-border); background: var(--color-bg); cursor: pointer; font-family: var(--font-body); text-decoration: none; color: inherit; }
+  .adm-actions button.danger { color: #991b1b; border-color: #fca5a5; }
+  .adm-actions button.primary { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+  .adm-badge { font-size: 11px; font-weight: var(--weight-bold); padding: 2px 10px; border-radius: 999px; background: #e5e7eb; color: #374151; }
+  .adm-badge--active, .adm-badge--approved, .adm-badge--verified, .adm-badge--paid, .adm-badge--processed { background: #dcfce7; color: #166534; }
+  .adm-badge--suspended, .adm-badge--banned, .adm-badge--rejected { background: #fee2e2; color: #991b1b; }
+  .adm-badge--pending, .adm-badge--requested, .adm-badge--submitted, .adm-badge--under_review { background: #fef9c3; color: #854d0e; }
+  .adm-empty { text-align: center; padding: var(--sp-10); color: var(--color-text-muted); }
+  .adm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-5); border: 1.5px dashed var(--color-border); border-radius: var(--radius-lg); padding: var(--sp-4); }
+  .adm-form input, .adm-form select { padding: var(--sp-2); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); }
+  .adm-form label { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); }
+  .adm-form-full { grid-column: 1 / -1; display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; }
+  .adm-filter { margin-bottom: var(--sp-4); }
+  .adm-filter select { padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); border: 1.5px solid var(--color-border); font-family: var(--font-body); }
+
+  #adm-pass-gate { position: fixed; inset: 0; background: #000000cc; display: none; align-items: center; justify-content: center; z-index: 9999; }
+  #adm-pass-gate .box { background: var(--color-bg); border-radius: var(--radius-xl); padding: var(--sp-6); max-width: 360px; width: 90%; text-align: center; }
+  #adm-pass-gate input { width: 100%; box-sizing: border-box; padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius); margin: var(--sp-3) 0; font-family: var(--font-body); }
+  #adm-pass-gate .err { color: #dc2626; font-size: var(--text-sm); display: none; margin-bottom: var(--sp-2); }
+  #adm-pass-gate .btns { display: flex; gap: var(--sp-2); }
+  #adm-pass-gate .btns button { flex: 1; padding: var(--sp-3); border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); cursor: pointer; border: 1.5px solid var(--color-border); background: var(--color-bg); }
+  #adm-pass-gate .btns button.ok { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+</style>
+
+<Layout title="لوحة تحكم سوق المستعمل | وصّلها" description="admin">
+  <div class="adm-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">🛠️ إدارة سوق المستعمل</h1>
+
+    <div id="adm-auth" class="adm-empty" style="display:none">🔒 سجّل الدخول كأدمن أولاً</div>
+
+    <div id="adm-main" style="display:none">
+      <div class="adm-tabs">
+        <button class="adm-tab active" data-tab="categories">التصنيفات</button>
+        <button class="adm-tab" data-tab="sellers">البائعون</button>
+        <button class="adm-tab" data-tab="verifications">طلبات التوثيق</button>
+        <button class="adm-tab" data-tab="products">المنتجات</button>
+        <button class="adm-tab" data-tab="reports">البلاغات</button>
+        <button class="adm-tab" data-tab="orders">الطلبات</button>
+        <button class="adm-tab" data-tab="refunds">المرتجعات</button>
+        <button class="adm-tab" data-tab="payouts">طلبات السحب</button>
+      </div>
+
+      <div id="tab-categories" class="adm-section active">
+        <div class="adm-form" id="cat-form">
+          <input id="cat-id" placeholder="المعرّف (مثال: electronics)">
+          <input id="cat-name-ar" placeholder="الاسم بالعربي">
+          <input id="cat-name-en" placeholder="الاسم بالإنجليزي">
+          <input id="cat-icon" placeholder="إيموجي (اختياري)">
+          <input id="cat-sort" type="number" placeholder="الترتيب" value="0">
+          <div class="adm-form-full">
+            <label><input type="checkbox" id="cat-active" checked> نشط</label>
+            <button type="button" id="cat-save" class="adm-actions primary" style="padding:8px 20px;border-radius:var(--radius);border:1.5px solid var(--color-primary);background:var(--color-primary);color:#fff;cursor:pointer;font-family:var(--font-body)">حفظ</button>
+          </div>
+        </div>
+        <div id="cat-list"></div>
+      </div>
+
+      <div id="tab-sellers" class="adm-section">
+        <div id="sellers-list"></div>
+      </div>
+
+      <div id="tab-verifications" class="adm-section">
+        <div id="verifications-list"></div>
+      </div>
+
+      <div id="tab-products" class="adm-section">
+        <div class="adm-filter">
+          <select id="products-filter">
+            <option value="pending">قيد المراجعة</option>
+            <option value="">كل المنتجات</option>
+            <option value="approved">منشور</option>
+            <option value="rejected">مرفوض</option>
+            <option value="changes_requested">يحتاج تعديل</option>
+            <option value="suspended">موقوف</option>
+            <option value="archived">مؤرشف</option>
+            <option value="sold_out">نفدت الكمية</option>
+          </select>
+        </div>
+        <div id="products-list"></div>
+      </div>
+
+      <div id="tab-reports" class="adm-section">
+        <div id="reports-list"></div>
+      </div>
+
+      <div id="tab-orders" class="adm-section">
+        <div id="orders-list"></div>
+      </div>
+
+      <div id="tab-refunds" class="adm-section">
+        <div id="refunds-list"></div>
+      </div>
+
+      <div id="tab-payouts" class="adm-section">
+        <div id="payouts-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="adm-pass-gate">
+    <div class="box">
+      <div style="font-weight:var(--weight-bold);margin-bottom:6px">🔐 تأكيد كلمة مرور المشرف</div>
+      <div class="err" id="adm-pass-err"></div>
+      <input id="adm-pass-input" type="password" placeholder="كلمة المرور">
+      <div class="btns">
+        <button type="button" id="adm-pass-cancel">إلغاء</button>
+        <button type="button" id="adm-pass-ok" class="ok">تأكيد</button>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
+  const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
+  const SB_H = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' };
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+  function fmt(n: unknown): string { return Number(n || 0).toLocaleString('ar-EG'); }
+
+  type Admin = { phone: string; name?: string; role: string };
+  let ADMIN: Admin | null = null;
+  try { ADMIN = JSON.parse(localStorage.getItem('wslha_admin') || 'null'); } catch { ADMIN = null; }
+
+  if (!ADMIN || ADMIN.role !== 'admin') {
+    (document.getElementById('adm-auth') as HTMLElement).style.display = '';
+  } else {
+    (document.getElementById('adm-main') as HTMLElement).style.display = '';
+    initTabs();
+    loadCategories();
+  }
+
+  // ── Admin password gate — same security property as admin.astro's:
+  // a candidate is only ever trusted after admin_verify_password()
+  // confirms it server-side; nothing here is accepted on faith.
+  let _adminPass: string | null = null;
+  let _adminPassCandidate: string | null = null;
+  try { _adminPassCandidate = sessionStorage.getItem('wslha_admin_pass') || null; } catch { /* noop */ }
+  let _adminPassInFlight: Promise<string | null> | null = null;
+
+  async function verifyAndCachePass(candidate: string): Promise<boolean> {
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/admin_verify_password`, {
+        method: 'POST', headers: SB_H,
+        body: JSON.stringify({ p_admin_phone: ADMIN!.phone, p_admin_password: candidate }),
+      });
+      if (!res.ok || (await res.json()) !== true) return false;
+    } catch { return false; }
+    _adminPass = candidate;
+    try { sessionStorage.setItem('wslha_admin_pass', candidate); } catch { /* noop */ }
+    return true;
+  }
+
+  function showPassGate(): Promise<string | null> {
+    return new Promise((resolve) => {
+      const gate = document.getElementById('adm-pass-gate') as HTMLElement;
+      const input = document.getElementById('adm-pass-input') as HTMLInputElement;
+      const okBtn = document.getElementById('adm-pass-ok') as HTMLButtonElement;
+      const cancelBtn = document.getElementById('adm-pass-cancel') as HTMLButtonElement;
+      const errEl = document.getElementById('adm-pass-err') as HTMLElement;
+      errEl.style.display = 'none';
+      input.value = '';
+      gate.style.display = 'flex';
+      setTimeout(() => input.focus(), 50);
+
+      function cleanup(result: string | null) {
+        gate.style.display = 'none';
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        input.removeEventListener('keydown', onKey);
+        resolve(result);
+      }
+      async function onOk() {
+        const val = input.value.trim();
+        if (!val) return;
+        okBtn.disabled = true;
+        const ok = await verifyAndCachePass(val);
+        okBtn.disabled = false;
+        if (ok) { cleanup(val); return; }
+        errEl.textContent = '❌ كلمة المرور غير صحيحة';
+        errEl.style.display = 'block';
+        input.value = '';
+        input.focus();
+      }
+      function onCancel() { cleanup(null); }
+      function onKey(e: KeyboardEvent) { if (e.key === 'Enter') onOk(); else if (e.key === 'Escape') onCancel(); }
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      input.addEventListener('keydown', onKey);
+    });
+  }
+
+  async function getAdminPass(): Promise<string | null> {
+    if (_adminPass) return _adminPass;
+    if (_adminPassInFlight) return _adminPassInFlight;
+    _adminPassInFlight = (async () => {
+      if (_adminPassCandidate) {
+        const candidate = _adminPassCandidate;
+        _adminPassCandidate = null;
+        if (await verifyAndCachePass(candidate)) return _adminPass;
+        try { sessionStorage.removeItem('wslha_admin_pass'); } catch { /* noop */ }
+      }
+      const result = await showPassGate();
+      return result ? _adminPass : null;
+    })();
+    const r = await _adminPassInFlight;
+    _adminPassInFlight = null;
+    return r;
+  }
+
+  // ── Generic admin RPC caller ──────────────────────────────────
+  async function adminRpc(fn: string, params: Record<string, unknown> = {}): Promise<any> {
+    const pass = await getAdminPass();
+    if (!pass) return null;
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+        method: 'POST', headers: SB_H,
+        body: JSON.stringify({ p_admin_phone: ADMIN!.phone, p_admin_password: pass, ...params }),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
+  // Wraps a write-action adminRpc call and surfaces a failure (RPC
+  // returned null/false, or the admin cancelled the password prompt)
+  // instead of silently reloading the list as if it had succeeded.
+  async function runAction(fn: string, params: Record<string, unknown> = {}): Promise<boolean> {
+    const result = await adminRpc(fn, params);
+    if (!result) { alert('تعذر إتمام العملية — حاول مرة أخرى'); return false; }
+    return true;
+  }
+
+  // ── Tabs ───────────────────────────────────────────────────────
+  const LOADERS: Record<string, () => void> = {
+    categories: loadCategories, sellers: loadSellers, verifications: loadVerifications,
+    products: loadProducts, reports: loadReports, orders: loadOrders, refunds: loadRefunds, payouts: loadPayouts,
+  };
+  function initTabs() {
+    document.querySelectorAll<HTMLButtonElement>('.adm-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.adm-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.adm-section').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`)!.classList.add('active');
+        LOADERS[btn.dataset.tab!]?.();
+      });
+    });
+    (document.getElementById('products-filter') as HTMLSelectElement).addEventListener('change', loadProducts);
+  }
+
+  // ── Categories ─────────────────────────────────────────────────
+  let lastCategories: any[] = [];
+  async function loadCategories() {
+    const rows = await adminRpc('admin_marketplace_list_categories');
+    lastCategories = Array.isArray(rows) ? rows : [];
+    const list = document.getElementById('cat-list')!;
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا توجد تصنيفات</div>`; return; }
+    list.innerHTML = rows.map((c: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div><strong>${c.icon ? escapeHtml(c.icon) + ' ' : ''}${escapeHtml(c.name_ar)}</strong> <span class="adm-meta">(${escapeHtml(c.id)} · ${escapeHtml(c.name_en)})</span>
+            <div class="adm-meta">الترتيب: ${c.sort_order} · ${c.is_active ? 'نشط' : 'غير نشط'}</div>
+          </div>
+          <div class="adm-actions">
+            <button data-edit-cat="${escapeHtml(c.id)}">تعديل</button>
+            <button data-toggle-cat="${escapeHtml(c.id)}" data-active="${c.is_active}">${c.is_active ? 'تعطيل' : 'تفعيل'}</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    list.querySelectorAll<HTMLButtonElement>('[data-edit-cat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const row = rows.find((r: any) => r.id === btn.dataset.editCat);
+        if (!row) return;
+        (document.getElementById('cat-id') as HTMLInputElement).value = row.id;
+        (document.getElementById('cat-name-ar') as HTMLInputElement).value = row.name_ar;
+        (document.getElementById('cat-name-en') as HTMLInputElement).value = row.name_en;
+        (document.getElementById('cat-icon') as HTMLInputElement).value = row.icon || '';
+        (document.getElementById('cat-sort') as HTMLInputElement).value = String(row.sort_order);
+        (document.getElementById('cat-active') as HTMLInputElement).checked = row.is_active;
+      });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-toggle-cat]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const row = rows.find((r: any) => r.id === btn.dataset.toggleCat);
+        if (!row) return;
+        btn.setAttribute('disabled', 'true');
+        await runAction('admin_marketplace_upsert_category', {
+          p_id: row.id, p_name_ar: row.name_ar, p_name_en: row.name_en, p_icon: row.icon,
+          p_parent_id: row.parent_id, p_sort_order: row.sort_order, p_is_active: !row.is_active,
+        });
+        loadCategories();
+      });
+    });
+  }
+  document.getElementById('cat-save')!.addEventListener('click', async () => {
+    const id = (document.getElementById('cat-id') as HTMLInputElement).value.trim();
+    const nameAr = (document.getElementById('cat-name-ar') as HTMLInputElement).value.trim();
+    const nameEn = (document.getElementById('cat-name-en') as HTMLInputElement).value.trim();
+    const icon = (document.getElementById('cat-icon') as HTMLInputElement).value.trim();
+    const sort = Number((document.getElementById('cat-sort') as HTMLInputElement).value) || 0;
+    const active = (document.getElementById('cat-active') as HTMLInputElement).checked;
+    if (!id || !nameAr || !nameEn) { alert('أدخل المعرّف والاسمين'); return; }
+    // Preserve parent_id when editing — the form has no parent selector,
+    // and the RPC's ON CONFLICT overwrites every column it's given,
+    // including parent_id with null if we didn't pass the existing value.
+    const existing = lastCategories.find((c) => c.id === id);
+    const ok = await runAction('admin_marketplace_upsert_category', {
+      p_id: id, p_name_ar: nameAr, p_name_en: nameEn, p_icon: icon || null,
+      p_parent_id: existing ? existing.parent_id : null, p_sort_order: sort, p_is_active: active,
+    });
+    if (!ok) return;
+    (document.getElementById('cat-id') as HTMLInputElement).value = '';
+    (document.getElementById('cat-name-ar') as HTMLInputElement).value = '';
+    (document.getElementById('cat-name-en') as HTMLInputElement).value = '';
+    (document.getElementById('cat-icon') as HTMLInputElement).value = '';
+    (document.getElementById('cat-sort') as HTMLInputElement).value = '0';
+    loadCategories();
+  });
+
+  // ── Sellers ────────────────────────────────────────────────────
+  const SELLER_STATUS_LABELS: Record<string, string> = { active: 'نشط', suspended: 'موقوف', banned: 'محظور' };
+  async function loadSellers() {
+    const rows = await adminRpc('admin_marketplace_list_sellers');
+    const list = document.getElementById('sellers-list')!;
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا يوجد بائعون</div>`; return; }
+    list.innerHTML = rows.map((s: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div>
+            <strong>${escapeHtml(s.display_name)}</strong>
+            <span class="adm-badge adm-badge--${s.status}">${SELLER_STATUS_LABELS[s.status] || s.status}</span>
+            ${s.is_verified ? '<span class="adm-badge adm-badge--verified">موثّق</span>' : ''}
+            <div class="adm-meta">${escapeHtml(s.seller_phone)} · ${s.seller_type === 'commercial' ? 'تاجر' : 'فردي'} · ${escapeHtml(s.city || '')}</div>
+          </div>
+          <div class="adm-actions">
+            ${s.status !== 'active' ? `<button data-seller="${s.seller_phone}" data-status="active">تفعيل</button>` : ''}
+            ${s.status !== 'suspended' ? `<button data-seller="${s.seller_phone}" data-status="suspended">إيقاف</button>` : ''}
+            ${s.status !== 'banned' ? `<button class="danger" data-seller="${s.seller_phone}" data-status="banned">حظر</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `).join('');
+    list.querySelectorAll<HTMLButtonElement>('[data-seller]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.setAttribute('disabled', 'true');
+        await runAction('admin_marketplace_set_seller_status', { p_seller_phone: btn.dataset.seller, p_status: btn.dataset.status });
+        loadSellers();
+      });
+    });
+  }
+
+  // ── Pending verifications ─────────────────────────────────────
+  async function loadVerifications() {
+    const rows = await adminRpc('admin_marketplace_list_pending_verifications');
+    const list = document.getElementById('verifications-list')!;
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا توجد طلبات توثيق معلّقة</div>`; return; }
+    list.innerHTML = rows.map((v: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div>
+            <strong>${escapeHtml(v.seller_display_name || v.seller_phone)}</strong>
+            <div class="adm-meta">${escapeHtml(v.seller_phone)} · نوع المستند: ${escapeHtml(v.document_type)}</div>
+          </div>
+          <div class="adm-actions">
+            <button data-view-doc="${escapeHtml(v.document_url)}">عرض المستند</button>
+            <button class="primary" data-approve-verif="${v.id}">قبول</button>
+            <button class="danger" data-reject-verif="${v.id}">رفض</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    list.querySelectorAll<HTMLButtonElement>('[data-view-doc]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const path = btn.dataset.viewDoc!;
+        const pass = await getAdminPass();
+        if (!pass) return;
+        try {
+          const res = await fetch('/api/admin/sign-marketplace-document', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ adminPhone: ADMIN!.phone, adminPassword: pass, paths: [path] }),
+          });
+          const data = await res.json();
+          const url = data.urls?.[path];
+          if (url) window.open(url, '_blank', 'noopener');
+          else alert('تعذر فتح المستند');
+        } catch { alert('تعذر فتح المستند'); }
+      });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-approve-verif]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.setAttribute('disabled', 'true');
+        await runAction('admin_marketplace_review_verification', { p_verification_id: btn.dataset.approveVerif, p_approve: true });
+        loadVerifications();
+      });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-reject-verif]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const note = prompt('سبب الرفض (اختياري):') || null;
+        btn.setAttribute('disabled', 'true');
+        await runAction('admin_marketplace_review_verification', { p_verification_id: btn.dataset.rejectVerif, p_approve: false, p_note: note });
+        loadVerifications();
+      });
+    });
+  }
+
+  // ── Products moderation ───────────────────────────────────────
+  const PRODUCT_STATUS_LABELS: Record<string, string> = {
+    draft: 'مسودة', submitted: 'قيد المراجعة', under_review: 'قيد المراجعة', approved: 'منشور',
+    sold_out: 'نفدت الكمية', rejected: 'مرفوض', changes_requested: 'يحتاج تعديل', suspended: 'موقوف', archived: 'مؤرشف',
+  };
+  async function loadProducts() {
+    const filter = (document.getElementById('products-filter') as HTMLSelectElement).value;
+    const rows = filter === 'pending'
+      ? await adminRpc('admin_marketplace_list_pending_products')
+      : await adminRpc('admin_marketplace_list_products', { p_status: filter || null });
+    const list = document.getElementById('products-list')!;
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا توجد منتجات</div>`; return; }
+    const pending = filter === 'pending';
+    list.innerHTML = rows.map((p: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div>
+            <strong>${escapeHtml(p.title)}</strong>
+            <span class="adm-badge adm-badge--${p.status}">${PRODUCT_STATUS_LABELS[p.status] || p.status}</span>
+            <div class="adm-meta">البائع: ${escapeHtml(p.seller_phone)} · ${fmt(p.price)} ج.م · الكمية: ${p.quantity}</div>
+          </div>
+          <div class="adm-actions">
+            ${pending ? `
+              <button class="primary" data-approve-prod="${p.id}">قبول</button>
+              <button class="danger" data-reject-prod="${p.id}">رفض</button>
+              <button data-changes-prod="${p.id}">طلب تعديل</button>
+            ` : `
+              ${p.status !== 'suspended' && p.status !== 'archived' ? `<button class="danger" data-suspend-prod="${p.id}">إيقاف</button>` : ''}
+              ${p.status !== 'archived' ? `<button data-archive-prod="${p.id}">أرشفة</button>` : ''}
+            `}
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    list.querySelectorAll<HTMLButtonElement>('[data-approve-prod]').forEach(btn => {
+      btn.addEventListener('click', async () => { btn.setAttribute('disabled','true'); await runAction('admin_marketplace_approve_product', { p_product_id: btn.dataset.approveProd }); loadProducts(); });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-reject-prod]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const reason = prompt('سبب الرفض:');
+        if (!reason) return;
+        btn.setAttribute('disabled','true');
+        await runAction('admin_marketplace_reject_product', { p_product_id: btn.dataset.rejectProd, p_reason: reason });
+        loadProducts();
+      });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-changes-prod]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const note = prompt('ملاحظة التعديل المطلوب:');
+        if (!note) return;
+        btn.setAttribute('disabled','true');
+        await runAction('admin_marketplace_request_changes', { p_product_id: btn.dataset.changesProd, p_note: note });
+        loadProducts();
+      });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-suspend-prod]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const reason = prompt('سبب الإيقاف (اختياري):') || null;
+        btn.setAttribute('disabled','true');
+        await runAction('admin_marketplace_suspend_product', { p_product_id: btn.dataset.suspendProd, p_reason: reason });
+        loadProducts();
+      });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-archive-prod]').forEach(btn => {
+      btn.addEventListener('click', async () => { btn.setAttribute('disabled','true'); await runAction('admin_marketplace_archive_product', { p_product_id: btn.dataset.archiveProd }); loadProducts(); });
+    });
+  }
+
+  // ── Reports ────────────────────────────────────────────────────
+  async function loadReports() {
+    const rows = await adminRpc('admin_marketplace_list_reports');
+    const list = document.getElementById('reports-list')!;
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا توجد بلاغات مفتوحة</div>`; return; }
+    list.innerHTML = rows.map((r: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div>
+            <strong>${escapeHtml(r.product_title)}</strong>
+            <div class="adm-meta">البائع: ${escapeHtml(r.seller_phone)} · المُبلّغ: ${escapeHtml(r.reporter_phone)}</div>
+            <div class="adm-meta">السبب: ${escapeHtml(r.reason)}</div>
+          </div>
+          <div class="adm-actions">
+            <button data-dismiss-report="${r.id}">تجاهل</button>
+            <button class="danger" data-suspend-report="${r.id}">إيقاف المنتج</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+    list.querySelectorAll<HTMLButtonElement>('[data-dismiss-report]').forEach(btn => {
+      btn.addEventListener('click', async () => { btn.setAttribute('disabled','true'); await runAction('admin_marketplace_resolve_report', { p_report_id: btn.dataset.dismissReport, p_action: 'dismiss' }); loadReports(); });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-suspend-report]').forEach(btn => {
+      btn.addEventListener('click', async () => { btn.setAttribute('disabled','true'); await runAction('admin_marketplace_resolve_report', { p_report_id: btn.dataset.suspendReport, p_action: 'suspend_product' }); loadReports(); });
+    });
+  }
+
+  // ── Checkout orders (read-only) ──────────────────────────────
+  const ORDER_STATUS_LABELS: Record<string, string> = { placed: 'تم الطلب', processing: 'جاري التجهيز', completed: 'مكتمل', cancelled: 'ملغي' };
+  async function loadOrders() {
+    const rows = await adminRpc('admin_marketplace_list_checkout_orders');
+    const list = document.getElementById('orders-list')!;
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا توجد طلبات</div>`; return; }
+    list.innerHTML = rows.map((o: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div>
+            <strong>${escapeHtml(o.customer_name || o.customer_phone)}</strong>
+            <span class="adm-badge adm-badge--${o.status}">${ORDER_STATUS_LABELS[o.status] || o.status}</span>
+            <div class="adm-meta">${escapeHtml(o.delivery_address || '')} · ${o.payment_method === 'wallet' ? 'محفظة' : 'نقدًا'} · حالة الدفع: ${escapeHtml(o.payment_status)}</div>
+          </div>
+          <div><strong>${fmt(o.grand_total)} ج.م</strong></div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // ── Refunds ────────────────────────────────────────────────────
+  async function loadRefunds() {
+    const rows = await adminRpc('admin_marketplace_list_refunds');
+    const list = document.getElementById('refunds-list')!;
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا توجد طلبات استرداد معلّقة</div>`; return; }
+    list.innerHTML = rows.map((r: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div>
+            <strong>${escapeHtml(r.customer_phone)}</strong>
+            <div class="adm-meta">${fmt(r.amount)} ج.م · ${escapeHtml(r.reason || '')}</div>
+          </div>
+          <div class="adm-actions">
+            <button class="primary" data-approve-refund="${r.id}">قبول</button>
+            <button class="danger" data-reject-refund="${r.id}">رفض</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+    list.querySelectorAll<HTMLButtonElement>('[data-approve-refund]').forEach(btn => {
+      btn.addEventListener('click', async () => { btn.setAttribute('disabled','true'); await runAction('admin_marketplace_process_refund', { p_refund_id: btn.dataset.approveRefund, p_approve: true }); loadRefunds(); });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-reject-refund]').forEach(btn => {
+      btn.addEventListener('click', async () => { btn.setAttribute('disabled','true'); await runAction('admin_marketplace_process_refund', { p_refund_id: btn.dataset.rejectRefund, p_approve: false }); loadRefunds(); });
+    });
+  }
+
+  // ── Payouts ────────────────────────────────────────────────────
+  async function loadPayouts() {
+    const rows = await adminRpc('admin_marketplace_list_payouts');
+    const list = document.getElementById('payouts-list')!;
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا توجد طلبات سحب معلّقة</div>`; return; }
+    list.innerHTML = rows.map((p: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div>
+            <strong>${escapeHtml(p.seller_display_name || p.seller_phone)}</strong>
+            <div class="adm-meta">${fmt(p.amount)} ج.م · ${escapeHtml(p.payout_method || '')} · ${escapeHtml(p.payout_destination || '')}</div>
+          </div>
+          <div class="adm-actions">
+            <button class="primary" data-approve-payout="${p.id}">صرف</button>
+            <button class="danger" data-reject-payout="${p.id}">رفض</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+    list.querySelectorAll<HTMLButtonElement>('[data-approve-payout]').forEach(btn => {
+      btn.addEventListener('click', async () => { btn.setAttribute('disabled','true'); await runAction('admin_marketplace_process_payout', { p_payout_id: btn.dataset.approvePayout, p_approve: true }); loadPayouts(); });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-reject-payout]').forEach(btn => {
+      btn.addEventListener('click', async () => { btn.setAttribute('disabled','true'); await runAction('admin_marketplace_process_payout', { p_payout_id: btn.dataset.rejectPayout, p_approve: false }); loadPayouts(); });
+    });
+  }
+</script>
