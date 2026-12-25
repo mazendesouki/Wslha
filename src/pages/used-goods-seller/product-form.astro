@@ -1,0 +1,291 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .usf-page { max-width: 640px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .usf-card { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-5); margin-bottom: var(--sp-4); }
+  .usf-card h2 { font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: var(--sp-3); }
+  .usf-card label { display: block; font-size: var(--text-sm); font-weight: var(--weight-semi); margin-bottom: 6px; margin-top: var(--sp-3); }
+  .usf-card input, .usf-card select, .usf-card textarea {
+    width: 100%; padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius);
+    font-family: var(--font-body); font-size: var(--text-sm); box-sizing: border-box; background: var(--color-bg);
+  }
+  .usf-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+  .usf-chip-group { display: flex; gap: var(--sp-3); margin-top: 6px; flex-wrap: wrap; }
+  .usf-chip-group label { display: flex; align-items: center; gap: 6px; border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); padding: 6px 14px; cursor: pointer; font-weight: var(--weight-semi); margin: 0; }
+  .usf-chip-group input { width: auto; }
+
+  .usf-images { display: flex; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
+  .usf-image { position: relative; width: 84px; height: 84px; border-radius: var(--radius); overflow: hidden; }
+  .usf-image img { width: 100%; height: 100%; object-fit: cover; }
+  .usf-image button { position: absolute; top: 2px; left: 2px; background: #00000099; color: #fff; border: none; border-radius: 50%; width: 20px; height: 20px; cursor: pointer; font-size: 11px; line-height: 1; }
+  .usf-upload-btn { width: 84px; height: 84px; border: 1.5px dashed var(--color-border); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 1.4rem; color: var(--color-text-faint); }
+
+  .usf-attr-row { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+  .usf-attr-row input { flex: 1; }
+  .usf-attr-row button { flex-shrink: 0; width: 32px; border: 1.5px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg); cursor: pointer; }
+
+  .usf-actions { display: flex; gap: var(--sp-3); }
+  .usf-actions button { flex: 1; padding: var(--sp-3); border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; border: 1.5px solid var(--color-border); background: var(--color-bg); }
+  .usf-actions button.primary { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+  .usf-actions button:disabled { opacity: .6; cursor: not-allowed; }
+  .usf-error { color: #dc2626; font-size: var(--text-sm); margin-bottom: var(--sp-3); text-align: center; }
+</style>
+
+<Layout title="منتج جديد | وصّلها" description="سوق المستعمل">
+  <div class="usf-page">
+    <h1 id="usf-title" style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">📦 منتج جديد</h1>
+
+    <div class="usf-card">
+      <h2>الأساسيات</h2>
+      <label for="usf-category">الفئة</label>
+      <select id="usf-category"></select>
+
+      <label for="usf-title-input">العنوان</label>
+      <input id="usf-title-input" type="text" placeholder="مثال: لابتوب HP كور آي 5">
+
+      <label for="usf-desc">الوصف</label>
+      <textarea id="usf-desc" rows="4"></textarea>
+
+      <div class="usf-row2">
+        <div><label for="usf-brand">الماركة</label><input id="usf-brand" type="text"></div>
+        <div><label for="usf-model">الموديل</label><input id="usf-model" type="text"></div>
+      </div>
+
+      <label for="usf-condition">الحالة</label>
+      <select id="usf-condition">
+        <option value="new">جديد</option>
+        <option value="like_new">كالجديد</option>
+        <option value="used_good" selected>مستعمل بحالة جيدة</option>
+        <option value="used_fair">مستعمل - يحتاج صيانة</option>
+        <option value="for_parts">لقطع الغيار فقط</option>
+      </select>
+    </div>
+
+    <div class="usf-card">
+      <h2>السعر والكمية</h2>
+      <div class="usf-row2">
+        <div><label for="usf-price">السعر (ج.م)</label><input id="usf-price" type="number" min="0"></div>
+        <div><label for="usf-compare">السعر قبل الخصم (اختياري)</label><input id="usf-compare" type="number" min="0"></div>
+      </div>
+      <label for="usf-qty">الكمية المتاحة</label>
+      <input id="usf-qty" type="number" min="0" value="1">
+    </div>
+
+    <div class="usf-card">
+      <h2>الموقع وطريقة التوصيل</h2>
+      <div class="usf-row2">
+        <div><label for="usf-city">المدينة</label><input id="usf-city" type="text" value="دمياط"></div>
+        <div><label for="usf-area">المنطقة</label><input id="usf-area" type="text"></div>
+      </div>
+      <label>طرق التوصيل المتاحة</label>
+      <div class="usf-chip-group">
+        <label><input type="checkbox" id="usf-dm-wslha" checked> 🚚 توصيل وصّلها</label>
+        <label><input type="checkbox" id="usf-dm-seller"> 🤝 توصيل البائع مباشرة</label>
+      </div>
+    </div>
+
+    <div class="usf-card">
+      <h2>العيوب وتاريخ الإصلاح (اختياري)</h2>
+      <label for="usf-defects">عيوب/ملاحظات</label>
+      <textarea id="usf-defects" rows="2"></textarea>
+      <label for="usf-repair">تاريخ الإصلاح</label>
+      <textarea id="usf-repair" rows="2"></textarea>
+    </div>
+
+    <div class="usf-card">
+      <h2>الصور</h2>
+      <div class="usf-images" id="usf-images">
+        <label class="usf-upload-btn">
+          +
+          <input type="file" id="usf-image-input" accept="image/*" multiple style="display:none">
+        </label>
+      </div>
+    </div>
+
+    <div class="usf-card">
+      <h2>مواصفات إضافية (اختياري)</h2>
+      <div id="usf-attrs"></div>
+      <button type="button" id="usf-add-attr" style="padding:6px 14px;border:1.5px solid var(--color-border);border-radius:var(--radius);background:var(--color-bg);cursor:pointer;font-family:var(--font-body);font-size:12px">+ إضافة مواصفة</button>
+    </div>
+
+    <div id="usf-error" class="usf-error" style="display:none"></div>
+    <div class="usf-actions">
+      <button type="button" id="usf-save-draft">حفظ كمسودة</button>
+      <button type="button" id="usf-submit" class="primary">نشر للمراجعة</button>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { fetchCategories } from '../../utils/usedMarketApi';
+  import { productDetail, createProduct, updateProduct, setProductQuantity, setProductImages, submitProductForReview, uploadSellerFile } from '../../utils/usedMarketSellerApi';
+
+  const params = new URLSearchParams(window.location.search);
+  const editId = params.get('id');
+  let images: { url: string }[] = [];
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function renderImages() {
+    const container = document.getElementById('usf-images')!;
+    const uploadBtn = container.querySelector('.usf-upload-btn')!;
+    container.querySelectorAll('.usf-image').forEach(el => el.remove());
+    images.forEach((img, i) => {
+      const div = document.createElement('div');
+      div.className = 'usf-image';
+      div.innerHTML = `<img src="${escapeHtml(img.url)}" alt=""><button type="button" data-idx="${i}">×</button>`;
+      div.querySelector('button')!.addEventListener('click', () => { images.splice(i, 1); renderImages(); });
+      container.insertBefore(div, uploadBtn);
+    });
+  }
+
+  (document.getElementById('usf-image-input') as HTMLInputElement).addEventListener('change', async (e) => {
+    const files = Array.from((e.target as HTMLInputElement).files || []);
+    for (const file of files) {
+      const url = await uploadSellerFile('product', file);
+      if (url) images.push({ url });
+    }
+    renderImages();
+    (e.target as HTMLInputElement).value = '';
+  });
+
+  function addAttrRow(key = '', value = '') {
+    const container = document.getElementById('usf-attrs')!;
+    const row = document.createElement('div');
+    row.className = 'usf-attr-row';
+    row.innerHTML = `<input placeholder="الخاصية (مثال: السعة)" class="attr-key" value="${escapeHtml(key)}"><input placeholder="القيمة (مثال: 256 جيجا)" class="attr-value" value="${escapeHtml(value)}"><button type="button">×</button>`;
+    row.querySelector('button')!.addEventListener('click', () => row.remove());
+    container.appendChild(row);
+  }
+  document.getElementById('usf-add-attr')!.addEventListener('click', () => addAttrRow());
+
+  function collectAttrs(): { key: string; value: string }[] {
+    return Array.from(document.querySelectorAll('#usf-attrs .usf-attr-row')).map(row => ({
+      key: (row.querySelector('.attr-key') as HTMLInputElement).value.trim(),
+      value: (row.querySelector('.attr-value') as HTMLInputElement).value.trim(),
+    })).filter(a => a.key && a.value);
+  }
+
+  async function init() {
+    const categories = await fetchCategories();
+    const select = document.getElementById('usf-category') as HTMLSelectElement;
+    select.innerHTML = categories.map(c => `<option value="${c.id}">${c.icon || '📦'} ${escapeHtml(c.name_ar)}</option>`).join('');
+
+    if (editId) {
+      (document.getElementById('usf-title') as HTMLElement).textContent = '✏️ تعديل المنتج';
+      const p = await productDetail(editId);
+      if (!p) {
+        alert('هذا المنتج غير موجود');
+        window.location.href = '/used-goods-seller/products';
+        return;
+      }
+      (document.getElementById('usf-category') as HTMLSelectElement).value = p.category_id || '';
+      (document.getElementById('usf-title-input') as HTMLInputElement).value = p.title;
+      (document.getElementById('usf-desc') as HTMLTextAreaElement).value = p.description || '';
+      (document.getElementById('usf-brand') as HTMLInputElement).value = p.brand || '';
+      (document.getElementById('usf-model') as HTMLInputElement).value = p.model || '';
+      (document.getElementById('usf-condition') as HTMLSelectElement).value = p.condition;
+      (document.getElementById('usf-price') as HTMLInputElement).value = String(p.price);
+      (document.getElementById('usf-compare') as HTMLInputElement).value = p.compare_at_price != null ? String(p.compare_at_price) : '';
+      (document.getElementById('usf-qty') as HTMLInputElement).value = String(p.quantity);
+      (document.getElementById('usf-city') as HTMLInputElement).value = p.city || '';
+      (document.getElementById('usf-area') as HTMLInputElement).value = p.area || '';
+      (document.getElementById('usf-dm-wslha') as HTMLInputElement).checked = p.delivery_methods.includes('wslha');
+      (document.getElementById('usf-dm-seller') as HTMLInputElement).checked = p.delivery_methods.includes('seller');
+      (document.getElementById('usf-defects') as HTMLTextAreaElement).value = p.defects || '';
+      (document.getElementById('usf-repair') as HTMLTextAreaElement).value = p.repair_history || '';
+      images = [...p.images];
+      renderImages();
+      p.attributes.forEach(a => addAttrRow(a.key, a.value));
+      // Already-approved/sold-out listings go live immediately on save
+      // (no re-review needed unless a material field changes — enforced
+      // server-side by marketplace_update_product), so hide the
+      // draft/submit choice and show one plain "save" action instead.
+      if (['approved', 'sold_out'].includes(p.status)) {
+        (document.getElementById('usf-save-draft') as HTMLElement).style.display = 'none';
+        (document.getElementById('usf-submit') as HTMLButtonElement).textContent = 'حفظ التعديلات';
+      }
+    } else {
+      addAttrRow();
+    }
+  }
+
+  function readForm() {
+    const deliveryMethods: string[] = [];
+    if ((document.getElementById('usf-dm-wslha') as HTMLInputElement).checked) deliveryMethods.push('wslha');
+    if ((document.getElementById('usf-dm-seller') as HTMLInputElement).checked) deliveryMethods.push('seller');
+    return {
+      categoryId: (document.getElementById('usf-category') as HTMLSelectElement).value,
+      title: (document.getElementById('usf-title-input') as HTMLInputElement).value.trim(),
+      description: (document.getElementById('usf-desc') as HTMLTextAreaElement).value.trim() || undefined,
+      brand: (document.getElementById('usf-brand') as HTMLInputElement).value.trim() || undefined,
+      model: (document.getElementById('usf-model') as HTMLInputElement).value.trim() || undefined,
+      condition: (document.getElementById('usf-condition') as HTMLSelectElement).value,
+      price: Number((document.getElementById('usf-price') as HTMLInputElement).value),
+      compareAtPrice: (document.getElementById('usf-compare') as HTMLInputElement).value ? Number((document.getElementById('usf-compare') as HTMLInputElement).value) : undefined,
+      quantity: Number((document.getElementById('usf-qty') as HTMLInputElement).value) || 0,
+      city: (document.getElementById('usf-city') as HTMLInputElement).value.trim() || undefined,
+      area: (document.getElementById('usf-area') as HTMLInputElement).value.trim() || undefined,
+      defects: (document.getElementById('usf-defects') as HTMLTextAreaElement).value.trim() || undefined,
+      repairHistory: (document.getElementById('usf-repair') as HTMLTextAreaElement).value.trim() || undefined,
+      deliveryMethods,
+      images,
+      attributes: collectAttrs(),
+    };
+  }
+
+  function showError(msg: string) {
+    const box = document.getElementById('usf-error') as HTMLElement;
+    box.textContent = msg;
+    box.style.display = '';
+  }
+
+  async function handleSubmit(saveAsDraft: boolean) {
+    const data = readForm();
+    if (!data.categoryId || data.title.length < 3 || !(data.price >= 0)) {
+      showError('أكمل الحقول الأساسية: الفئة، العنوان، والسعر');
+      return;
+    }
+    const draftBtn = document.getElementById('usf-save-draft') as HTMLButtonElement;
+    const submitBtn = document.getElementById('usf-submit') as HTMLButtonElement;
+    draftBtn.disabled = true;
+    submitBtn.disabled = true;
+
+    if (editId) {
+      let ok = await updateProduct(editId, data);
+      if (ok) ok = await setProductQuantity(editId, data.quantity ?? 0);
+      if (ok) await setProductImages(editId, images);
+      let submitOk = true;
+      if (ok && !saveAsDraft) submitOk = await submitProductForReview(editId);
+      draftBtn.disabled = false;
+      submitBtn.disabled = false;
+      if (!ok) { showError('تعذر حفظ التعديلات، حاول مرة أخرى'); return; }
+      if (!submitOk) { showError('تم حفظ التعديلات، لكن تعذر إرسال المنتج للمراجعة'); return; }
+      window.location.href = '/used-goods-seller/products';
+      return;
+    }
+
+    const result = await createProduct({ ...data, saveAsDraft });
+    draftBtn.disabled = false;
+    submitBtn.disabled = false;
+    if (!result.ok) {
+      const messages: Record<string, string> = {
+        seller_not_registered: 'سجّل كبائع أولاً',
+        seller_not_active: 'حسابك كبائع غير نشط حاليًا',
+        service_unavailable: 'خدمة سوق المستعمل غير متاحة حاليًا',
+      };
+      showError(messages[result.error || ''] || 'تعذر حفظ المنتج، حاول مرة أخرى');
+      return;
+    }
+    window.location.href = '/used-goods-seller/products';
+  }
+
+  document.getElementById('usf-save-draft')!.addEventListener('click', () => handleSubmit(true));
+  document.getElementById('usf-submit')!.addEventListener('click', () => handleSubmit(false));
+
+  init();
+</script>

@@ -1,0 +1,113 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .usp-page { max-width: 900px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .usp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-5); flex-wrap: wrap; gap: var(--sp-3); }
+  .usp-add { padding: 10px 20px; background: var(--color-primary); color: #fff; border-radius: var(--radius-lg); text-decoration: none; font-weight: var(--weight-bold); font-size: var(--text-sm); }
+  .usp-row { display: flex; gap: var(--sp-4); align-items: center; padding: var(--sp-4); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); margin-bottom: var(--sp-3); flex-wrap: wrap; }
+  .usp-row__img { width: 64px; height: 64px; border-radius: var(--radius); object-fit: cover; background: var(--color-bg-soft); flex-shrink: 0; }
+  .usp-row__body { flex: 1; min-width: 160px; }
+  .usp-row__title { font-weight: var(--weight-bold); font-size: var(--text-sm); margin-bottom: 4px; }
+  .usp-row__price { font-weight: var(--weight-black); color: #059669; }
+  .usp-badge { display: inline-block; font-size: 11px; font-weight: var(--weight-bold); padding: 2px 10px; border-radius: 999px; margin-top: 4px; }
+  .usp-badge--draft { background: #e5e7eb; color: #374151; }
+  .usp-badge--submitted, .usp-badge--under_review { background: #fef9c3; color: #854d0e; }
+  .usp-badge--approved, .usp-badge--sold_out { background: #dcfce7; color: #166534; }
+  .usp-badge--rejected, .usp-badge--suspended { background: #fee2e2; color: #991b1b; }
+  .usp-badge--changes_requested { background: #ffedd5; color: #9a3412; }
+  .usp-badge--archived { background: #f3f4f6; color: #6b7280; }
+  .usp-row__note { font-size: 11px; color: #991b1b; margin-top: 4px; }
+  .usp-row__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .usp-row__actions button, .usp-row__actions a { font-size: 12px; padding: 5px 12px; border-radius: var(--radius); border: 1.5px solid var(--color-border); background: var(--color-bg); cursor: pointer; text-decoration: none; color: inherit; font-family: var(--font-body); }
+  .usp-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+</style>
+
+<Layout title="منتجاتي | وصّلها" description="سوق المستعمل">
+  <div class="usp-page">
+    <div class="usp-head">
+      <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black)">📦 منتجاتي</h1>
+      <a class="usp-add" href="/used-goods-seller/product-form">+ منتج جديد</a>
+    </div>
+    <div id="usp-list"></div>
+  </div>
+</Layout>
+
+<script>
+  import { myProducts, submitProductForReview, setProductQuantity, archiveProduct, type MyProduct } from '../../utils/usedMarketSellerApi';
+  import { CONDITIONS } from '../../utils/usedMarketApi';
+
+  const STATUS_LABELS: Record<string, string> = {
+    draft: 'مسودة', submitted: 'قيد المراجعة', under_review: 'قيد المراجعة', approved: 'منشور',
+    sold_out: 'نفدت الكمية', rejected: 'مرفوض', changes_requested: 'يحتاج تعديل', suspended: 'موقوف', archived: 'مؤرشف',
+  };
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function row(p: MyProduct): string {
+    const note = p.status === 'rejected' && p.rejection_reason ? `<div class="usp-row__note">سبب الرفض: ${escapeHtml(p.rejection_reason)}</div>`
+      : p.status === 'changes_requested' && p.admin_note ? `<div class="usp-row__note">ملاحظة الإدارة: ${escapeHtml(p.admin_note)}</div>` : '';
+    const actions: string[] = [`<a href="/used-goods-seller/product-form?id=${p.id}">تعديل</a>`];
+    if (['draft', 'changes_requested', 'rejected'].includes(p.status)) {
+      actions.push(`<button data-submit="${p.id}">إرسال للمراجعة</button>`);
+    }
+    if (['approved', 'sold_out'].includes(p.status)) {
+      actions.push(`<button data-qty="${p.id}" data-current="${p.quantity}">تعديل الكمية</button>`);
+    }
+    if (p.status !== 'archived') actions.push(`<button data-archive="${p.id}">أرشفة</button>`);
+
+    return `
+      <div class="usp-row">
+        ${p.cover_image ? `<img class="usp-row__img" src="${escapeHtml(p.cover_image)}" alt="">` : `<div class="usp-row__img" style="display:flex;align-items:center;justify-content:center;font-size:1.6rem">📦</div>`}
+        <div class="usp-row__body">
+          <div class="usp-row__title">${escapeHtml(p.title)}</div>
+          <div class="usp-row__price">${Number(p.price).toLocaleString('ar-EG')} ج.م</div>
+          <span class="usp-badge usp-badge--${p.status}">${STATUS_LABELS[p.status] || p.status}</span>
+          <span style="font-size:11px;color:var(--color-text-faint);margin-inline-start:8px">${CONDITIONS[p.condition] || p.condition} · الكمية: ${p.quantity}</span>
+          ${note}
+        </div>
+        <div class="usp-row__actions">${actions.join('')}</div>
+      </div>
+    `;
+  }
+
+  async function load() {
+    const products = await myProducts();
+    const list = document.getElementById('usp-list')!;
+    if (!products.length) {
+      list.innerHTML = `<div class="usp-empty">لا توجد منتجات بعد — أضف أول منتج لك.</div>`;
+      return;
+    }
+    list.innerHTML = products.map(row).join('');
+
+    list.querySelectorAll<HTMLButtonElement>('[data-submit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.setAttribute('disabled', 'true');
+        await submitProductForReview(btn.dataset.submit!);
+        load();
+      });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-qty]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const next = prompt('الكمية الجديدة:', btn.dataset.current || '0');
+        if (next == null) return;
+        const n = Number(next);
+        if (!Number.isFinite(n) || n < 0) return;
+        await setProductQuantity(btn.dataset.qty!, n);
+        load();
+      });
+    });
+    list.querySelectorAll<HTMLButtonElement>('[data-archive]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('هل تريد أرشفة هذا المنتج؟ لن يظهر بعد ذلك للعملاء.')) return;
+        await archiveProduct(btn.dataset.archive!);
+        load();
+      });
+    });
+  }
+
+  load();
+</script>

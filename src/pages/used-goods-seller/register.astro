@@ -1,0 +1,75 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .usr-page { max-width: 560px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .usr-card { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-5); }
+  .usr-card label { display: block; font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: 6px; margin-top: var(--sp-3); }
+  .usr-card input, .usr-card textarea { width: 100%; padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); box-sizing: border-box; background: var(--color-bg); }
+  .usr-type { display: flex; gap: var(--sp-3); margin-top: 6px; }
+  .usr-type label { display: flex; align-items: center; gap: 6px; border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--sp-2) var(--sp-4); cursor: pointer; font-weight: var(--weight-semi); margin: 0; flex: 1; justify-content: center; }
+  .usr-type input { width: auto; }
+  .usr-submit { width: 100%; margin-top: var(--sp-5); padding: var(--sp-3); background: var(--color-primary); color: #fff; border: none; border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; }
+  .usr-submit:disabled { opacity: .6; cursor: not-allowed; }
+  .usr-error { color: #dc2626; font-size: var(--text-sm); margin-top: var(--sp-3); text-align: center; }
+</style>
+
+<Layout title="التسجيل كبائع | وصّلها" description="سوق المستعمل">
+  <div class="usr-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">🏪 سجّل كبائع في سوق المستعمل</h1>
+    <div class="usr-card">
+      <label>نوع الحساب</label>
+      <div class="usr-type">
+        <label><input type="radio" name="seller-type" value="individual" checked> فردي</label>
+        <label><input type="radio" name="seller-type" value="commercial"> تاجر</label>
+      </div>
+
+      <label for="usr-name">اسم المتجر/البائع</label>
+      <input id="usr-name" type="text" placeholder="مثال: محل أحمد للإلكترونيات">
+
+      <label for="usr-bio">نبذة عنك (اختياري)</label>
+      <textarea id="usr-bio" rows="3"></textarea>
+
+      <label for="usr-city">المدينة</label>
+      <input id="usr-city" type="text" placeholder="دمياط">
+
+      <label for="usr-area">المنطقة (اختياري)</label>
+      <input id="usr-area" type="text">
+
+      <div id="usr-error" class="usr-error" style="display:none"></div>
+      <button id="usr-submit" class="usr-submit" type="button">تسجيل</button>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { registerSeller } from '../../utils/usedMarketSellerApi';
+
+  const submitBtn = document.getElementById('usr-submit') as HTMLButtonElement;
+  const errBox = document.getElementById('usr-error') as HTMLElement;
+
+  submitBtn.addEventListener('click', async () => {
+    const sellerType = (document.querySelector('input[name="seller-type"]:checked') as HTMLInputElement).value as 'individual' | 'commercial';
+    const displayName = (document.getElementById('usr-name') as HTMLInputElement).value.trim();
+    const bio = (document.getElementById('usr-bio') as HTMLTextAreaElement).value.trim();
+    const city = (document.getElementById('usr-city') as HTMLInputElement).value.trim();
+    const area = (document.getElementById('usr-area') as HTMLInputElement).value.trim();
+
+    if (displayName.length < 2) {
+      errBox.textContent = 'أدخل اسم المتجر/البائع';
+      errBox.style.display = '';
+      return;
+    }
+    submitBtn.disabled = true;
+    errBox.style.display = 'none';
+    const seller = await registerSeller({ sellerType, displayName, bio: bio || undefined, city: city || undefined, area: area || undefined });
+    submitBtn.disabled = false;
+    if (!seller) {
+      errBox.textContent = 'سجّل الدخول أولاً، أو حدث خطأ — حاول مرة أخرى';
+      errBox.style.display = '';
+      return;
+    }
+    window.location.href = '/used-goods-seller';
+  });
+</script>

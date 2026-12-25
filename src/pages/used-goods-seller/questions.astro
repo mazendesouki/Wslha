@@ -1,0 +1,66 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .usq-page { max-width: 680px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .usq-card { border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--sp-4); margin-bottom: var(--sp-3); }
+  .usq-product { font-size: 12px; color: var(--color-text-faint); margin-bottom: 4px; }
+  .usq-text { font-weight: var(--weight-semi); margin-bottom: 6px; }
+  .usq-answer { background: var(--color-bg-soft); border-radius: var(--radius); padding: var(--sp-3); font-size: var(--text-sm); margin-top: 6px; }
+  .usq-form { display: flex; gap: 6px; margin-top: 6px; }
+  .usq-form textarea { flex: 1; padding: var(--sp-2); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); }
+  .usq-form button { padding: 0 16px; border-radius: var(--radius); border: 1.5px solid var(--color-border); background: var(--color-primary); color: #fff; font-weight: var(--weight-bold); cursor: pointer; font-family: var(--font-body); }
+  .usq-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+</style>
+
+<Layout title="الأسئلة | وصّلها" description="سوق المستعمل">
+  <div class="usq-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">❓ أسئلة العملاء</h1>
+    <div id="usq-list"></div>
+  </div>
+</Layout>
+
+<script>
+  import { myQuestions, answerQuestion, type MyQuestion } from '../../utils/usedMarketSellerApi';
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function card(q: MyQuestion): string {
+    const body = q.answer
+      ? `<div class="usq-answer">✅ ردّك: ${escapeHtml(q.answer)}</div>`
+      : `<div class="usq-form"><textarea rows="2" placeholder="اكتب الرد هنا..." data-input="${q.id}"></textarea><button data-answer="${q.id}">إرسال</button></div>`;
+    return `
+      <div class="usq-card">
+        <div class="usq-product">${escapeHtml(q.product_title)}</div>
+        <div class="usq-text">${escapeHtml(q.question)}</div>
+        ${body}
+      </div>
+    `;
+  }
+
+  async function load() {
+    const questions = await myQuestions();
+    const list = document.getElementById('usq-list')!;
+    if (!questions.length) {
+      list.innerHTML = `<div class="usq-empty">لا توجد أسئلة بعد.</div>`;
+      return;
+    }
+    list.innerHTML = questions.map(card).join('');
+    list.querySelectorAll<HTMLButtonElement>('[data-answer]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.answer!;
+        const textarea = document.querySelector<HTMLTextAreaElement>(`[data-input="${id}"]`)!;
+        const answer = textarea.value.trim();
+        if (!answer) return;
+        btn.setAttribute('disabled', 'true');
+        await answerQuestion(id, answer);
+        load();
+      });
+    });
+  }
+
+  load();
+</script>

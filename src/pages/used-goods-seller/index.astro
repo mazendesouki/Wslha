@@ -1,0 +1,111 @@
+---
+// وصّلها — سوق المستعمل: لوحة تحكم البائع (Phase 7). Deliberately
+// unlinked from Nav/merchant-dashboard for now (same "build hidden,
+// cut over at the end" plan as Phase 5/6) — reachable only by direct
+// URL until the full-marketplace cutover.
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .usd-page { max-width: 900px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .usd-auth { text-align: center; padding: var(--sp-16) var(--sp-6); }
+  .usd-auth a { display: inline-block; margin-top: var(--sp-4); padding: 10px 22px; background: var(--color-primary); color: #fff; border-radius: var(--radius-lg); text-decoration: none; font-weight: var(--weight-bold); }
+
+  .usd-cta { text-align: center; padding: var(--sp-16) var(--sp-6); border: 1.5px dashed var(--color-border); border-radius: var(--radius-xl); }
+  .usd-cta a { display: inline-block; margin-top: var(--sp-4); padding: 10px 24px; background: var(--color-primary); color: #fff; border-radius: var(--radius-lg); text-decoration: none; font-weight: var(--weight-bold); }
+
+  .usd-banner { padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-lg); margin-bottom: var(--sp-5); font-size: var(--text-sm); font-weight: var(--weight-semi); }
+  .usd-banner--pending { background: #fef9c3; color: #854d0e; }
+  .usd-banner--rejected { background: #fee2e2; color: #991b1b; }
+
+  .usd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-6); }
+  .usd-stat { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--sp-4); text-align: center; }
+  .usd-stat__val { font-size: var(--text-xl); font-weight: var(--weight-black); color: var(--color-primary); }
+  .usd-stat__label { font-size: 11px; color: var(--color-text-faint); margin-top: 2px; }
+
+  .usd-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); }
+  .usd-link { display: block; padding: var(--sp-4); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); text-decoration: none; color: inherit; text-align: center; transition: border-color var(--ease); }
+  .usd-link:hover { border-color: var(--color-primary); }
+  .usd-link__icon { font-size: 1.8rem; margin-bottom: 6px; }
+  .usd-link__label { font-size: var(--text-sm); font-weight: var(--weight-bold); }
+  .usd-link__badge { display: inline-block; margin-top: 4px; background: #dc2626; color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: var(--weight-bold); }
+</style>
+
+<Layout title="لوحة تحكم البائع | وصّلها" description="سوق المستعمل">
+  <div class="usd-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-6)">🏪 لوحة تحكم البائع</h1>
+
+    <div id="usd-auth" class="usd-auth" style="display:none">
+      <div style="font-size:3rem;margin-bottom:10px">🔒</div>
+      <div style="font-weight:var(--weight-bold)">سجّل الدخول أولاً للوصول إلى لوحة تحكم البائع</div>
+      <a href="/login">تسجيل الدخول</a>
+    </div>
+
+    <div id="usd-cta" class="usd-cta" style="display:none">
+      <div style="font-size:3rem;margin-bottom:10px">🛍️</div>
+      <div style="font-weight:var(--weight-bold);margin-bottom:6px">ابدأ البيع في سوق المستعمل</div>
+      <div style="color:var(--color-text-faint);font-size:var(--text-sm)">سجّل كبائع فردي أو تاجر وابدأ عرض منتجاتك المستعملة للبيع</div>
+      <a href="/used-goods-seller/register">سجّل كبائع</a>
+    </div>
+
+    <div id="usd-main" style="display:none">
+      <div id="usd-banner"></div>
+      <div class="usd-stats" id="usd-stats"></div>
+      <div class="usd-links">
+        <a class="usd-link" href="/used-goods-seller/products"><div class="usd-link__icon">📦</div><div class="usd-link__label">منتجاتي</div></a>
+        <a class="usd-link" href="/used-goods-seller/orders"><div class="usd-link__icon">🧾</div><div class="usd-link__label">الطلبات</div><span id="usd-badge-orders" class="usd-link__badge" style="display:none"></span></a>
+        <a class="usd-link" href="/used-goods-seller/offers"><div class="usd-link__icon">💰</div><div class="usd-link__label">عروض الأسعار</div><span id="usd-badge-offers" class="usd-link__badge" style="display:none"></span></a>
+        <a class="usd-link" href="/used-goods-seller/questions"><div class="usd-link__icon">❓</div><div class="usd-link__label">الأسئلة</div><span id="usd-badge-questions" class="usd-link__badge" style="display:none"></span></a>
+        <a class="usd-link" href="/used-goods-seller/payouts"><div class="usd-link__icon">💵</div><div class="usd-link__label">الأرباح والسحب</div></a>
+        <a class="usd-link" href="/used-goods-seller/profile"><div class="usd-link__icon">⚙️</div><div class="usd-link__label">إعدادات الحساب</div></a>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { myProfile, dashboardStats } from '../../utils/usedMarketSellerApi';
+
+  function getLocalUser(): { phone?: string } {
+    try { return JSON.parse(localStorage.getItem('wslha_user') || '{}') || {}; } catch { return {}; }
+  }
+
+  async function init() {
+    const user = getLocalUser();
+    if (!user.phone) {
+      (document.getElementById('usd-auth') as HTMLElement).style.display = '';
+      return;
+    }
+    const seller = await myProfile();
+    if (!seller) {
+      (document.getElementById('usd-cta') as HTMLElement).style.display = '';
+      return;
+    }
+    (document.getElementById('usd-main') as HTMLElement).style.display = '';
+
+    if (seller.verification_status === 'pending') {
+      document.getElementById('usd-banner')!.innerHTML = `<div class="usd-banner usd-banner--pending">⏳ طلب توثيق حسابك قيد المراجعة</div>`;
+    } else if (seller.verification_status === 'rejected') {
+      document.getElementById('usd-banner')!.innerHTML = `<div class="usd-banner usd-banner--rejected">❌ تم رفض طلب التوثيق — راجع إعدادات الحساب</div>`;
+    }
+
+    const stats = await dashboardStats();
+    if (stats) {
+      document.getElementById('usd-stats')!.innerHTML = `
+        <div class="usd-stat"><div class="usd-stat__val">${stats.active_products}</div><div class="usd-stat__label">منتجات نشطة</div></div>
+        <div class="usd-stat"><div class="usd-stat__val">${stats.pending_products}</div><div class="usd-stat__label">قيد المراجعة</div></div>
+        <div class="usd-stat"><div class="usd-stat__val">${stats.pending_orders}</div><div class="usd-stat__label">طلبات مفتوحة</div></div>
+        <div class="usd-stat"><div class="usd-stat__val">${Number(stats.wallet_balance).toLocaleString('ar-EG')}</div><div class="usd-stat__label">رصيد السوق (ج.م)</div></div>
+      `;
+      const setBadge = (id: string, n: number) => {
+        const el = document.getElementById(id) as HTMLElement;
+        if (n > 0) { el.textContent = String(n); el.style.display = ''; }
+      };
+      setBadge('usd-badge-orders', stats.pending_orders);
+      setBadge('usd-badge-offers', stats.pending_offers);
+      setBadge('usd-badge-questions', stats.open_questions);
+    }
+  }
+
+  init();
+</script>
