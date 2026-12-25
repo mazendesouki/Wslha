@@ -107,6 +107,8 @@ import Layout from '../components/layout.astro';
 
       <div id="tab-orders" class="adm-section">
         <div id="orders-list"></div>
+        <h3 style="font-size:var(--text-base);font-weight:var(--weight-bold);margin:var(--sp-6) 0 var(--sp-3)">🛵 توصيل السائقين</h3>
+        <div id="deliveries-list"></div>
       </div>
 
       <div id="tab-refunds" class="adm-section">
@@ -543,6 +545,35 @@ import Layout from '../components/layout.astro';
             <div class="adm-meta">${escapeHtml(o.delivery_address || '')} · ${o.payment_method === 'wallet' ? 'محفظة' : 'نقدًا'} · حالة الدفع: ${escapeHtml(o.payment_status)}</div>
           </div>
           <div><strong>${fmt(o.grand_total)} ج.م</strong></div>
+        </div>
+      </div>
+    `).join('');
+    loadDeliveries();
+  }
+
+  // Seller orders delivered by a real driver via the shared orders/
+  // dispatch pipeline (security-308/317) — admin_marketplace_list_
+  // checkout_orders above only shows the checkout as a whole, so this
+  // is the only place an admin can see which driver has a given
+  // marketplace delivery and its live pickup/drop-off status.
+  const DELIVERY_STATUS_LABELS: Record<string, string> = {
+    preparing: 'بانتظار سائق', on_the_way: 'في الطريق',
+    delivered: 'تم التسليم', cancelled: 'ملغي',
+  };
+  async function loadDeliveries() {
+    const rows = await adminRpc('admin_marketplace_list_seller_deliveries');
+    const list = document.getElementById('deliveries-list')!;
+    if (rows === null) { list.innerHTML = `<div class="adm-empty">تعذّر تحميل البيانات — أدخل كلمة المرور وحاول مرة أخرى</div>`; return; }
+    if (!Array.isArray(rows) || !rows.length) { list.innerHTML = `<div class="adm-empty">لا توجد طلبات توصيل عبر السائقين</div>`; return; }
+    list.innerHTML = rows.map((d: any) => `
+      <div class="adm-card">
+        <div class="adm-row">
+          <div>
+            <strong>${escapeHtml(d.seller_display_name || d.seller_phone)}</strong>
+            <span class="adm-badge adm-badge--${d.order_status}">${DELIVERY_STATUS_LABELS[d.order_status] || escapeHtml(d.order_status || '—')}</span>
+            <div class="adm-meta">العميل: ${escapeHtml(d.customer_phone)} · ${fmt(d.delivery_fee)} ج.م</div>
+            <div class="adm-meta">السائق: ${d.driver_phone ? `${escapeHtml(d.driver_name || '')} (${escapeHtml(d.driver_phone)})` : 'لم يُسنَد بعد'}</div>
+          </div>
         </div>
       </div>
     `).join('');
