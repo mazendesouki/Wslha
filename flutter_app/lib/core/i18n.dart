@@ -166,6 +166,17 @@ const Map<String, Map<String, String>> _strings = {
   'home_trust_pricing': {'ar': 'أسعار واضحة', 'en': 'Clear pricing'},
   'home_trust_payment': {'ar': 'دفع مرن', 'en': 'Flexible payment'},
   'home_trust_support': {'ar': 'دعم 24 ساعة', 'en': '24/7 support'},
+
+  // Courier (parcels/documents) booking screen
+  'courier_screen_title': {'ar': '📦 توصيل مستندات وطرود', 'en': '📦 Parcel & document delivery'},
+  'courier_section_recipient': {'ar': '📋 بيانات المستلم', 'en': '📋 Recipient details'},
+  'courier_recipient_name_label': {'ar': 'اسم المستلم', 'en': "Recipient's name"},
+  'courier_recipient_name_hint': {'ar': 'اسم الشخص اللي هيستلم الطرد', 'en': 'Who will receive the parcel'},
+  'courier_recipient_phone_label': {'ar': 'رقم تليفون المستلم', 'en': "Recipient's phone"},
+  'courier_recipient_phone_hint': {'ar': 'علشان السائق يتواصل معاه عند الوصول', 'en': 'So the driver can reach them on arrival'},
+  'courier_package_desc_label': {'ar': 'وصف الطرد', 'en': 'Parcel description'},
+  'courier_package_desc_hint': {'ar': 'مستندات، هدية، أو أي حاجة صغيرة', 'en': 'Documents, a gift, or anything small'},
+  'courier_validation_recipient': {'ar': 'من فضلك أدخل اسم ورقم تليفون المستلم', 'en': "Please enter the recipient's name and phone"},
 };
 
 // Merged once here rather than inline in _strings — batch_a/b/c were each

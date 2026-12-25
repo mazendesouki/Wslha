@@ -1388,6 +1388,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   const SizedBox(height: 8),
                   _AirportFlightChip(data: job),
                 ],
+                if (job['ride_type'] == 'courier') ...[
+                  const SizedBox(height: 8),
+                  _CourierParcelCard(data: job),
+                ],
                 if (!isOrder && job['status'] == 'accepted') ...[
                   const SizedBox(height: 8),
                   _ArrivalDeadlineChip(
@@ -3062,6 +3066,50 @@ class _AirportFlightChip extends StatelessWidget {
           fontWeight: FontWeight.w800,
           color: Color(0xFF1D4ED8),
         ),
+      ),
+    );
+  }
+}
+
+/// Recipient contact + parcel description for a courier (ride_type=
+/// 'courier') active job — the driver's actual customer_phone/customer_name
+/// (shown above via _CustomerContactRow, same as any other ride) is who
+/// requested the delivery; this is who it's FOR at the drop-off point,
+/// which the driver otherwise has no way to reach on arrival.
+class _CourierParcelCard extends StatelessWidget {
+  final Map<String, dynamic> data;
+  const _CourierParcelCard({required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    final recipientName = data['recipient_name'] as String?;
+    final recipientPhone = data['recipient_phone'] as String?;
+    final packageDesc = data['package_desc'] as String?;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            context.tr('driver_home_courier_recipient_label'),
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accent),
+          ),
+          if (recipientPhone != null && recipientPhone.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _CustomerContactRow(name: recipientName, phone: recipientPhone),
+          ],
+          if (packageDesc != null && packageDesc.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '📦 $packageDesc',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textFaint),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -188,6 +188,12 @@ class RideRepository {
     // picker yet.
     String? vehicleModel,
     int? vehicleYear,
+    // Courier (ride_type='courier') only — who/where the parcel goes to at
+    // the drop-off point, stored directly on the rides row (db/security-
+    // 300-courier-ride-type.sql) so the driver can call ahead/on arrival.
+    String? recipientName,
+    String? recipientPhone,
+    String? packageDesc,
   }) async {
     // Safe to retry on a connectivity error (db/security-254): the RPC is
     // idempotent on clientRequestId, generated once here before the retry
@@ -217,6 +223,9 @@ class RideRepository {
           if (scheduledAt != null) 'p_scheduled_at': scheduledAt.toUtc().toIso8601String(),
           if (vehicleModel != null) 'p_vehicle_model': vehicleModel,
           if (vehicleYear != null) 'p_vehicle_year': vehicleYear,
+          if (recipientName != null) 'p_recipient_name': recipientName,
+          if (recipientPhone != null) 'p_recipient_phone': recipientPhone,
+          if (packageDesc != null) 'p_package_desc': packageDesc,
         }));
     return (row as Map).cast<String, dynamic>();
   }

@@ -135,6 +135,7 @@ const Map<String, Map<String, String>> batchBStrings = {
   'driver_home_customer_fallback_name': {'ar': 'العميل', 'en': 'Customer'},
   'driver_home_call_customer_tooltip': {'ar': 'اتصل بالعميل', 'en': 'Call customer'},
   'driver_home_whatsapp_customer_tooltip': {'ar': 'تواصل عبر واتساب', 'en': 'Contact via WhatsApp'},
+  'driver_home_courier_recipient_label': {'ar': '📦 بيانات المستلم', 'en': '📦 Recipient details'},
   'driver_home_route_map_title': {'ar': 'خريطة المسار', 'en': 'Route map'},
   'driver_home_route_map_error': {'ar': 'تعذّر تحميل معاينة الخريطة', 'en': "Couldn't load the map preview"},
   'driver_home_open_maps_button': {'ar': 'افتح Google Maps للملاحة', 'en': 'Open Google Maps for navigation'},
