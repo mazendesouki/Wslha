@@ -56,7 +56,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   const cfg = KIND_CONFIG[kind];
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const path = `${cfg.prefix}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;
+  const path = `${cfg.prefix}/${Date.now()}-${crypto.randomUUID()}-${safeName}`;
   const buf = await file.arrayBuffer();
 
   const uploadRes = await fetch(`${SB_URL}/storage/v1/object/${cfg.bucket}/${path}`, {
