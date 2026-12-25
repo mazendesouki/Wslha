@@ -7,11 +7,13 @@
 // with the anon key — RLS already limits what's visible. Anything that
 // identifies a specific customer/seller (favorites, follow, cart,
 // checkout, offers, questions, reports) goes through a verified
-// /api/used-goods/* route first (phone comes from the access token
-// there, never from this file), falling back to a direct RPC call with
-// the locally-known phone only when there's no valid session token yet
-// — same try-API-then-RPC-fallback shape already used for rides/orders
-// elsewhere in this codebase.
+// /api/used-goods/* route, with the phone coming from the access token
+// there, never from this file. Unlike rides/orders elsewhere in this
+// codebase, there's deliberately no RPC fallback for a missing token:
+// every identity-bearing marketplace_* RPC has EXECUTE revoked from
+// anon/authenticated (security-313), so a fallback call would just get
+// permission-denied — these calls simply return null/false/an empty
+// result when there's no session, same as "please sign in" elsewhere.
 import { getValidAccessToken } from './clientSession';
 
 const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
@@ -66,10 +68,6 @@ export const CONDITIONS: Record<string, string> = {
   for_parts: 'لقطع الغيار فقط',
 };
 
-function getLocalPhone(): string | null {
-  try { return (JSON.parse(localStorage.getItem('wslha_user') || 'null'))?.phone || null; } catch { return null; }
-}
-
 async function sbSelect<T>(path: string): Promise<T | null> {
   try {
     const res = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: SB_H });
@@ -88,19 +86,17 @@ async function sbRpc<T>(fn: string, params: Record<string, unknown>): Promise<T 
   } catch { return null; }
 }
 
-/** Tries the verified API route first; falls back to a direct RPC call
- *  (with the locally-known phone) only when there's no session token. */
-async function securePost<T>(apiPath: string, apiBody: Record<string, unknown>, rpcFn: string, rpcParams: (phone: string) => Record<string, unknown>): Promise<T | null> {
+/** Calls a verified /api/used-goods/* route; null with no session token
+ *  or on any failure (the route's own 401 included) — callers treat
+ *  null as "not signed in / try again". */
+async function securePost<T>(apiPath: string, apiBody: Record<string, unknown>): Promise<T | null> {
   const token = await getValidAccessToken();
-  if (token) {
-    try {
-      const res = await fetch(apiPath, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(apiBody) });
-      if (res.ok) return await res.json();
-    } catch { /* fall through to RPC */ }
-  }
-  const phone = getLocalPhone();
-  if (!phone) return null;
-  return sbRpc<T>(rpcFn, rpcParams(phone));
+  if (!token) return null;
+  try {
+    const res = await fetch(apiPath, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(apiBody) });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch { return null; }
 }
 
 // ───────────────────────── browse / detail / seller (public) ─────────────────────────
@@ -168,42 +164,27 @@ export async function myInteractions(productId?: string, sellerPhone?: string): 
 }
 
 export async function toggleFavorite(productId: string): Promise<boolean | null> {
-  const r = await securePost<{ favorited: boolean }>(
-    '/api/used-goods/toggle-favorite', { product_id: productId },
-    'marketplace_toggle_favorite', (phone) => ({ p_customer_phone: phone, p_product_id: productId }),
-  );
-  return r && typeof r === 'object' && 'favorited' in r ? r.favorited : (r as any);
+  const r = await securePost<{ favorited: boolean }>('/api/used-goods/toggle-favorite', { product_id: productId });
+  return r ? r.favorited : null;
 }
 
 export async function toggleFollow(sellerPhone: string): Promise<boolean | null> {
-  const r = await securePost<{ following: boolean }>(
-    '/api/used-goods/toggle-follow', { seller_phone: sellerPhone },
-    'marketplace_toggle_follow', (phone) => ({ p_customer_phone: phone, p_seller_phone: sellerPhone }),
-  );
-  return r && typeof r === 'object' && 'following' in r ? r.following : (r as any);
+  const r = await securePost<{ following: boolean }>('/api/used-goods/toggle-follow', { seller_phone: sellerPhone });
+  return r ? r.following : null;
 }
 
 export async function makeOffer(productId: string, offerPrice: number, message?: string): Promise<boolean> {
-  const r = await securePost(
-    '/api/used-goods/make-offer', { product_id: productId, offer_price: offerPrice, message },
-    'marketplace_make_offer', (phone) => ({ p_product_id: productId, p_buyer_phone: phone, p_offer_price: offerPrice, p_message: message || null }),
-  );
+  const r = await securePost('/api/used-goods/make-offer', { product_id: productId, offer_price: offerPrice, message });
   return !!r;
 }
 
 export async function askQuestion(productId: string, question: string): Promise<boolean> {
-  const r = await securePost(
-    '/api/used-goods/ask-question', { product_id: productId, question },
-    'marketplace_ask_question', (phone) => ({ p_product_id: productId, p_customer_phone: phone, p_question: question }),
-  );
+  const r = await securePost('/api/used-goods/ask-question', { product_id: productId, question });
   return !!r;
 }
 
 export async function reportProduct(productId: string, reason: string): Promise<boolean> {
-  const r = await securePost(
-    '/api/used-goods/report-product', { product_id: productId, reason },
-    'marketplace_report_product', (phone) => ({ p_reporter_phone: phone, p_product_id: productId, p_reason: reason }),
-  );
+  const r = await securePost('/api/used-goods/report-product', { product_id: productId, reason });
   return !!r;
 }
 
@@ -214,27 +195,17 @@ export interface CartLine {
 }
 
 export async function getCart(): Promise<CartLine[]> {
-  const r = await securePost<{ items: CartLine[] }>(
-    '/api/used-goods/cart-get', {},
-    'marketplace_get_cart', (phone) => ({ p_customer_phone: phone }),
-  );
-  if (r && 'items' in (r as any)) return (r as any).items;
-  return Array.isArray(r) ? (r as any) : [];
+  const r = await securePost<{ items: CartLine[] }>('/api/used-goods/cart-get', {});
+  return r?.items ?? [];
 }
 
 export async function addToCart(productId: string, quantity: number, deliveryMethod: 'wslha' | 'seller'): Promise<boolean> {
-  const r = await securePost(
-    '/api/used-goods/cart-add', { product_id: productId, quantity, delivery_method: deliveryMethod },
-    'marketplace_add_to_cart', (phone) => ({ p_customer_phone: phone, p_product_id: productId, p_quantity: quantity, p_delivery_method: deliveryMethod }),
-  );
+  const r = await securePost('/api/used-goods/cart-add', { product_id: productId, quantity, delivery_method: deliveryMethod });
   return !!r;
 }
 
 export async function removeFromCart(productId: string): Promise<boolean> {
-  const r = await securePost(
-    '/api/used-goods/cart-remove', { product_id: productId },
-    'marketplace_remove_cart_item', (phone) => ({ p_customer_phone: phone, p_product_id: productId }),
-  );
+  const r = await securePost('/api/used-goods/cart-remove', { product_id: productId });
   return !!r;
 }
 
