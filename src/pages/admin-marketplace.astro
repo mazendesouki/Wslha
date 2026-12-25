@@ -544,11 +544,37 @@ import Layout from '../components/layout.astro';
             <span class="adm-badge adm-badge--${o.status}">${ORDER_STATUS_LABELS[o.status] || o.status}</span>
             <div class="adm-meta">${escapeHtml(o.delivery_address || '')} · ${o.payment_method === 'wallet' ? 'محفظة' : 'نقدًا'} · حالة الدفع: ${escapeHtml(o.payment_status)}</div>
           </div>
-          <div><strong>${fmt(o.grand_total)} ج.م</strong></div>
+          <div>
+            <strong>${fmt(o.grand_total)} ج.م</strong>
+            <div class="adm-actions">
+              <button data-refund-checkout="${o.id}">📩 طلب استرداد</button>
+            </div>
+          </div>
         </div>
       </div>
     `).join('');
+    wireRefundButtons(list);
     loadDeliveries();
+  }
+
+  // بتربط زرار "طلب استرداد" بـ admin_marketplace_create_refund — يُستخدم
+  // في قائمة الطلبات (استرداد للطلب كله) وقائمة توصيل السائقين (استرداد
+  // مربوط بنصيب بائع محدد، لو data-refund-seller-order متحدد).
+  function wireRefundButtons(list: HTMLElement) {
+    list.querySelectorAll<HTMLButtonElement>('[data-refund-checkout]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const amount = Number(prompt('قيمة الاسترداد (ج.م):') || '');
+        if (!amount || amount <= 0) return;
+        const reason = prompt('سبب الاسترداد:') || '';
+        btn.setAttribute('disabled', 'true');
+        const ok = await runAction('admin_marketplace_create_refund', {
+          p_checkout_order_id: btn.dataset.refundCheckout, p_seller_order_id: btn.dataset.refundSellerOrder || null,
+          p_amount: amount, p_reason: reason,
+        });
+        btn.removeAttribute('disabled');
+        if (ok) { alert('تم إنشاء طلب الاسترداد — راجعه من تبويب المرتجعات'); loadRefunds(); }
+      });
+    });
   }
 
   // Seller orders delivered by a real driver via the shared orders/
@@ -574,9 +600,13 @@ import Layout from '../components/layout.astro';
             <div class="adm-meta">العميل: ${escapeHtml(d.customer_phone)} · ${fmt(d.delivery_fee)} ج.م</div>
             <div class="adm-meta">السائق: ${d.driver_phone ? `${escapeHtml(d.driver_name || '')} (${escapeHtml(d.driver_phone)})` : 'لم يُسنَد بعد'}</div>
           </div>
+          <div class="adm-actions">
+            <button data-refund-checkout="${d.checkout_order_id}" data-refund-seller-order="${d.seller_order_id}">📩 طلب استرداد</button>
+          </div>
         </div>
       </div>
     `).join('');
+    wireRefundButtons(list);
   }
 
   // ── Refunds ────────────────────────────────────────────────────
