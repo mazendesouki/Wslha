@@ -7,6 +7,7 @@ import '../../shared/widgets/logout_button.dart';
 import '../airport/airport_screen.dart';
 import '../marketplace/marketplace_list_screen.dart';
 import '../rides/courier_screen.dart';
+import '../rides/hourly_screen.dart';
 import '../rides/rides_screen.dart';
 import '../stores/stores_list_screen.dart';
 
@@ -43,6 +44,13 @@ class HomeTab extends StatelessWidget {
         context.tr('home_service_parcels_subtitle'),
         AppColors.primaryDark,
         (ctx) => const CourierScreen(),
+      ),
+      _ServiceCard(
+        '🕐',
+        context.tr('home_service_hourly_title'),
+        context.tr('home_service_hourly_subtitle'),
+        AppColors.accent,
+        (ctx) => const HourlyScreen(),
       ),
       _ServiceCard(
         '🛍️',
@@ -103,14 +111,23 @@ class HomeTab extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      for (final s in secondary) ...[
-                        Expanded(child: _SecondaryServiceTile(card: s)),
-                        if (s != secondary.last) const SizedBox(width: 12),
+                  // Wrapped 2-per-row instead of one single Row — 4 tiles
+                  // (parcels/hourly/delivery/marketplace) squeezed into one
+                  // row left too little width for each title to avoid
+                  // truncating into an ellipsis.
+                  for (var i = 0; i < secondary.length; i += 2) ...[
+                    Row(
+                      children: [
+                        Expanded(child: _SecondaryServiceTile(card: secondary[i])),
+                        if (i + 1 < secondary.length) ...[
+                          const SizedBox(width: 12),
+                          Expanded(child: _SecondaryServiceTile(card: secondary[i + 1])),
+                        ] else
+                          const Spacer(),
                       ],
-                    ],
-                  ),
+                    ),
+                    if (i + 2 < secondary.length) const SizedBox(height: 12),
+                  ],
                   const SizedBox(height: 24),
                   const _TrustBadgesStrip(),
                 ],

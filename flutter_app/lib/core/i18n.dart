@@ -160,6 +160,8 @@ const Map<String, Map<String, String>> _strings = {
   'home_service_airport_subtitle': {'ar': 'من دمياط إلى كل مطارات مصر', 'en': 'From Damietta to every airport in Egypt'},
   'home_service_parcels_title': {'ar': 'طرود ومستندات', 'en': 'Parcels & documents'},
   'home_service_parcels_subtitle': {'ar': 'مندوب مخصص لشحنتك', 'en': 'A dedicated courier for your shipment'},
+  'home_service_hourly_title': {'ar': 'سائق تحت الطلب', 'en': 'Driver by the hour'},
+  'home_service_hourly_subtitle': {'ar': 'للسفر الطويل وقضاء حوائجك', 'en': 'For long trips or running errands'},
   'home_service_delivery_title': {'ar': 'خدمة دليفري', 'en': 'Delivery service'},
   'home_service_delivery_subtitle': {'ar': 'اطلب من أي متجر قريب منك', 'en': 'Order from any nearby store'},
   'home_trust_safety': {'ar': 'أمان وسلامة', 'en': 'Safety'},
@@ -177,6 +179,17 @@ const Map<String, Map<String, String>> _strings = {
   'courier_package_desc_label': {'ar': 'وصف الطرد', 'en': 'Parcel description'},
   'courier_package_desc_hint': {'ar': 'مستندات، هدية، أو أي حاجة صغيرة', 'en': 'Documents, a gift, or anything small'},
   'courier_validation_recipient': {'ar': 'من فضلك أدخل اسم ورقم تليفون المستلم', 'en': "Please enter the recipient's name and phone"},
+
+  // Hourly ("سائق تحت الطلب") booking screen
+  'hourly_screen_title': {'ar': '🕐 سائق تحت الطلب', 'en': '🕐 Driver by the hour'},
+  'hourly_section_destination': {'ar': '📍 الوجهة الرئيسية', 'en': '📍 Main destination'},
+  'hourly_destination_hint': {'ar': 'مش لازم تكون وجهة نهائية — السائق معاك طول المدة', 'en': "Doesn't have to be final — the driver stays with you the whole time"},
+  'hourly_section_hours': {'ar': '🕐 عدد الساعات', 'en': '🕐 Hours booked'},
+  'hourly_hours_label': {'ar': 'عدد الساعات', 'en': 'Hours'},
+  'hourly_hours_range_prefix': {'ar': 'من', 'en': 'From'},
+  'hourly_hours_range_mid': {'ar': 'لـ', 'en': 'to'},
+  'hourly_hours_range_suffix': {'ar': 'ساعة', 'en': 'hours'},
+  'hourly_stat_hours': {'ar': 'الساعات', 'en': 'Hours'},
 };
 
 // Merged once here rather than inline in _strings — batch_a/b/c were each

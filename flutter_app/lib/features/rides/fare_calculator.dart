@@ -159,6 +159,28 @@ int etaMinutes(double straightKm) {
   return ((straightKm * roadFactor) / 40 * 60).ceil(); // 40 km/h avg
 }
 
+// ─── سائق تحت الطلب (بالساعة) ───────────────────────────────────────────
+// Flat per-hour-by-category rate, no distance/zone/fuel terms — mirrors
+// compute_ride_fare()'s 'hourly' branch (db/security-303) exactly, except
+// year/quality-tier/surge never apply here (a fixed hourly price is the
+// whole point of the feature).
+double _hourlyRatePerHour(String category) {
+  switch (category) {
+    case 'suv':
+      return PricingSettings.hourlyRateSuv;
+    case 'van':
+      return PricingSettings.hourlyRateVan;
+    default:
+      return PricingSettings.hourlyRateSedan;
+  }
+}
+
+int fareForHours(int hours, {String category = 'sedan'}) {
+  final clamped = hours.clamp(PricingSettings.hourlyMinHours, PricingSettings.hourlyMaxHours);
+  final raw = clamped * _hourlyRatePerHour(category);
+  return (raw / 5).ceil() * 5;
+}
+
 // ─── رحلة خارجية (خارج محافظة دمياط) ────────────────────────────────────
 // This screen has no destination-governorate picker (unlike rides-external.
 // astro), so ride_type is inferred from road distance instead of an

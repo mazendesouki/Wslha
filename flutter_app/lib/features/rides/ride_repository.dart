@@ -194,6 +194,11 @@ class RideRepository {
     String? recipientName,
     String? recipientPhone,
     String? packageDesc,
+    // Hourly (ride_type='hourly') only — how many hours were booked, the
+    // sole input to the flat per-hour fare (db/security-303-hourly-ride-
+    // type.sql). create_ride_idempotent rejects anything outside the
+    // admin-configured hourly_min_hours/hourly_max_hours range.
+    int? hoursBooked,
   }) async {
     // Safe to retry on a connectivity error (db/security-254): the RPC is
     // idempotent on clientRequestId, generated once here before the retry
@@ -226,6 +231,7 @@ class RideRepository {
           if (recipientName != null) 'p_recipient_name': recipientName,
           if (recipientPhone != null) 'p_recipient_phone': recipientPhone,
           if (packageDesc != null) 'p_package_desc': packageDesc,
+          if (hoursBooked != null) 'p_hours_booked': hoursBooked,
         }));
     return (row as Map).cast<String, dynamic>();
   }

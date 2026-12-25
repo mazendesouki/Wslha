@@ -1,9 +1,11 @@
 ---
-// Not built yet on web or in the app — there's no 'hourly' ride_type or
-// screen anywhere in the codebase, and this page previously,
-// incorrectly, claimed it was "app-only". Shows an honest "coming soon"
-// state via ServiceShowcase's comingSoon prop until a real booking flow
-// exists on either surface.
+// Booking is app-only — see AppDownloadCTA — same as rides.astro/
+// airport.astro/courier.astro: the app's "سائق تحت الطلب" tile is a real
+// booking screen now (hourly_screen.dart, ride_type='hourly' on the
+// existing rides table/dispatch pipeline — see db/security-303-hourly-
+// ride-type.sql). Flat per-hour-by-vehicle-category price, no destination
+// zones/fuel/tier terms — the driver stays with the customer for the
+// booked hours instead of ending at a fixed dropoff.
 import ServiceShowcase from '../components/ServiceShowcase.astro';
 
 const features = [
@@ -31,5 +33,4 @@ const steps = [
   features={features}
   steps={steps}
   pricingNote="السعر بيتحدد بالساعة حسب فئة السيارة، ويظهرلك تقديري كامل قبل تأكيد الحجز."
-  comingSoon
 />

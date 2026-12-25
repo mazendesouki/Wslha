@@ -1860,7 +1860,7 @@
           <div class="card__head"><span class="card__title">💰 تسعيرة المشاوير</span></div>
           <div class="card__body">
             <p style="font-size:.8rem;color:#64748B;margin-bottom:1rem">
-              الأرقام دي هي اللي بيتحسب بيها سعر أي رحلة محلية أو خارج المحافظة فعليًا (السيرفر بيعيد حساب السعر بيها وقت إنشاء الرحلة، مش مجرد عرض). رحلات المطار مفيهاش إعادة حساب من السيرفر حاليًا، فالأرقام دي هي اللي بتتحسب بيها فعليًا في تطبيق/موقع الحجز مباشرة — أي تعديل هنا يتطبق فورًا على الرحلات الجديدة.
+              الأرقام دي هي اللي بيتحسب بيها سعر أي رحلة محلية أو خارج المحافظة أو توصيل طرود أو سائق بالساعة فعليًا (السيرفر بيعيد حساب السعر بيها وقت إنشاء الرحلة، مش مجرد عرض). رحلات المطار مفيهاش إعادة حساب من السيرفر حاليًا، فالأرقام دي هي اللي بتتحسب بيها فعليًا في تطبيق/موقع الحجز مباشرة — أي تعديل هنا يتطبق فورًا على الرحلات الجديدة.
             </p>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1.25rem">
               <div>
@@ -1901,6 +1901,19 @@
                 <input class="search-input" id="price-airport-suv" type="number" min="0" step="0.1"/>
                 <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">سعر الكم — ميكروباص</label>
                 <input class="search-input" id="price-airport-van" type="number" min="0" step="0.1"/>
+              </div>
+              <div>
+                <div style="font-weight:800;font-size:.85rem;margin-bottom:.5rem">🕐 سائق تحت الطلب (بالساعة)</div>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">الحد الأدنى (ساعات)</label>
+                <input class="search-input" id="price-hourly-min-hours" type="number" min="1" step="1"/>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">الحد الأقصى (ساعات)</label>
+                <input class="search-input" id="price-hourly-max-hours" type="number" min="1" step="1"/>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">سعر الساعة — سيدان</label>
+                <input class="search-input" id="price-hourly-sedan" type="number" min="0" step="5"/>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">سعر الساعة — SUV</label>
+                <input class="search-input" id="price-hourly-suv" type="number" min="0" step="5"/>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">سعر الساعة — ميكروباص</label>
+                <input class="search-input" id="price-hourly-van" type="number" min="0" step="5"/>
               </div>
             </div>
             <button class="btn btn--primary btn--sm" onclick="saveLocalExternalAirportPricing()" id="save-trip-pricing-btn" style="margin-top:1rem">💾 حفظ بيانات التسعيرة</button>
@@ -7390,6 +7403,9 @@ const PRICING_FIELD_MAP = {
   external_rate_sedan: 'price-external-sedan', external_rate_suv: 'price-external-suv', external_rate_van: 'price-external-van',
   airport_base_fee: 'price-airport-base', airport_min_fare: 'price-airport-min',
   airport_rate_sedan: 'price-airport-sedan', airport_rate_suv: 'price-airport-suv', airport_rate_van: 'price-airport-van',
+  // db/security-303
+  hourly_min_hours: 'price-hourly-min-hours', hourly_max_hours: 'price-hourly-max-hours',
+  hourly_rate_sedan: 'price-hourly-sedan', hourly_rate_suv: 'price-hourly-suv', hourly_rate_van: 'price-hourly-van',
   driver_late_grace_minutes: 'wait-driver-grace', driver_late_fee: 'wait-driver-fee',
   customer_late_grace_minutes: 'wait-customer-grace', customer_late_fee_per_minute: 'wait-customer-fee',
   negotiation_min_price_pct: 'price-negotiation-min-pct',
@@ -7475,6 +7491,8 @@ function saveLocalExternalAirportPricing() {
     { key: 'external_rate_sedan', elId: 'price-external-sedan' }, { key: 'external_rate_suv', elId: 'price-external-suv' }, { key: 'external_rate_van', elId: 'price-external-van' },
     { key: 'airport_base_fee', elId: 'price-airport-base' }, { key: 'airport_min_fare', elId: 'price-airport-min' },
     { key: 'airport_rate_sedan', elId: 'price-airport-sedan' }, { key: 'airport_rate_suv', elId: 'price-airport-suv' }, { key: 'airport_rate_van', elId: 'price-airport-van' },
+    { key: 'hourly_min_hours', elId: 'price-hourly-min-hours' }, { key: 'hourly_max_hours', elId: 'price-hourly-max-hours' },
+    { key: 'hourly_rate_sedan', elId: 'price-hourly-sedan' }, { key: 'hourly_rate_suv', elId: 'price-hourly-suv' }, { key: 'hourly_rate_van', elId: 'price-hourly-van' },
   ], 'save-trip-pricing-btn', 'trip-pricing-msg', '✅ تم حفظ تسعيرة المشاوير — ستطبق على الرحلات الجديدة', () => {
     // Keep the pricing calculator in sync automatically — always re-run it
     // right after a successful save (not only when it was already showing a

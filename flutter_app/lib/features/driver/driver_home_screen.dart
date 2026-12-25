@@ -1392,6 +1392,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   const SizedBox(height: 8),
                   _CourierParcelCard(data: job),
                 ],
+                if (job['ride_type'] == 'hourly' && job['hours_booked'] != null) ...[
+                  const SizedBox(height: 8),
+                  _HourlyBookedChip(hours: job['hours_booked'] as num),
+                ],
                 if (!isOrder && job['status'] == 'accepted') ...[
                   const SizedBox(height: 8),
                   _ArrivalDeadlineChip(
@@ -2331,6 +2335,10 @@ class _OfferCard extends StatelessWidget {
                 _RouteRow(from: from, to: to, stops: _stopNames(data)),
                 if (data['ride_type'] == 'airport')
                   _AirportFlightChip(data: data),
+                if (data['ride_type'] == 'hourly' && data['hours_booked'] != null) ...[
+                  const SizedBox(height: 6),
+                  _HourlyBookedChip(hours: data['hours_booked'] as num),
+                ],
                 if (data['customer_phone'] != null &&
                     (data['customer_phone'] as String).isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -3065,6 +3073,33 @@ class _AirportFlightChip extends StatelessWidget {
           fontSize: 11,
           fontWeight: FontWeight.w800,
           color: Color(0xFF1D4ED8),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hours booked for an hourly (ride_type='hourly') ride — shown both on
+/// the pre-accept offer card (a bigger time commitment than a normal ride,
+/// worth knowing before accepting) and the active-job card.
+class _HourlyBookedChip extends StatelessWidget {
+  final num hours;
+  const _HourlyBookedChip({required this.hours});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '🕐 $hours ${context.tr('driver_home_hourly_hours_booked_suffix')}',
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: AppColors.accent,
         ),
       ),
     );
