@@ -1,0 +1,138 @@
+---
+// وصّلها — سوق المستعمل الجديد (Phase 5 customer website). Deliberately
+// unlinked from Nav/homepage for now (new-marketplace-build-hidden
+// decision) — reachable only by direct URL until the Phase 5-8 cutover.
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .ug-page { max-width: 1100px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+
+  .ug-toolbar { display: flex; gap: var(--sp-3); margin-bottom: var(--sp-6); flex-wrap: wrap; }
+  .ug-search {
+    flex: 1; min-width: 220px; padding: var(--sp-3) var(--sp-4); border: 1.5px solid var(--color-border);
+    border-radius: var(--radius-lg); font-family: var(--font-body); font-size: var(--text-sm);
+    background: var(--color-bg);
+  }
+  .ug-search:focus { outline: none; border-color: var(--color-primary); }
+
+  .ug-cats { display: flex; gap: var(--sp-2); overflow-x: auto; margin-bottom: var(--sp-6); padding-bottom: 4px; }
+  .ug-cat {
+    flex-shrink: 0; padding: 6px var(--sp-4); border-radius: var(--radius-full); border: 1.5px solid var(--color-border);
+    background: var(--color-bg); font-size: var(--text-sm); font-weight: var(--weight-semi); cursor: pointer;
+    white-space: nowrap; transition: background var(--ease), color var(--ease), border-color var(--ease);
+  }
+  .ug-cat.active { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+
+  .ug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-5); }
+  .ug-card {
+    display: block; text-decoration: none; color: inherit; background: var(--color-bg);
+    border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); overflow: hidden;
+    transition: transform var(--ease), box-shadow var(--ease);
+  }
+  .ug-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+  .ug-card__img { width: 100%; aspect-ratio: 1/1; object-fit: cover; background: var(--color-bg-soft); display: block; }
+  .ug-card__img--empty { display: flex; align-items: center; justify-content: center; font-size: 2.5rem; }
+  .ug-card__body { padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+  .ug-card__title { font-size: var(--text-sm); font-weight: var(--weight-bold); line-height: 1.4; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ug-card__price { font-size: var(--text-lg); font-weight: var(--weight-black); color: #059669; }
+  .ug-card__meta { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+  .ug-card__cond { font-size: 11px; color: var(--color-text-faint); }
+  .ug-card__sold { font-size: 11px; font-weight: var(--weight-bold); color: #dc2626; }
+
+  .ug-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+</style>
+
+<script>
+  import { fetchCategories, fetchProducts, CONDITIONS, type UsedProduct } from '../../utils/usedMarketApi';
+
+  let activeCategory = '';
+  let searchTerm = '';
+  let allProducts: UsedProduct[] = [];
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function card(p: UsedProduct): string {
+    return `
+      <a class="ug-card" href="/used-goods/product/${encodeURIComponent(p.id)}">
+        <div class="ug-card__img ug-card__img--empty" data-cover="${p.id}">📦</div>
+        <div class="ug-card__body">
+          <div class="ug-card__title">${escapeHtml(p.title)}</div>
+          <div class="ug-card__price">${Number(p.price).toLocaleString('ar-EG')} ج.م</div>
+          <div class="ug-card__meta">
+            <span class="ug-card__cond">${CONDITIONS[p.condition] || p.condition}</span>
+            ${p.status === 'sold_out' ? '<span class="ug-card__sold">نفدت الكمية</span>' : ''}
+          </div>
+        </div>
+      </a>
+    `;
+  }
+
+  async function loadCovers(products: UsedProduct[]) {
+    const { fetchProductImages } = await import('../../utils/usedMarketApi');
+    for (const p of products.slice(0, 40)) {
+      const imgs = await fetchProductImages(p.id);
+      const el = document.querySelector(`[data-cover="${p.id}"]`) as HTMLElement | null;
+      if (el && imgs[0]) {
+        el.outerHTML = `<img class="ug-card__img" src="${escapeHtml(imgs[0])}" alt="" loading="lazy">`;
+      }
+    }
+  }
+
+  function render() {
+    const root = document.getElementById('ug-grid')!;
+    let items = allProducts;
+    if (activeCategory) items = items.filter((p) => p.category_id === activeCategory);
+    if (searchTerm) {
+      const q = searchTerm.toLowerCase();
+      items = items.filter((p) => p.title.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
+    }
+    if (!items.length) {
+      root.innerHTML = `<div class="ug-empty">🔍 لا توجد منتجات مطابقة</div>`;
+      return;
+    }
+    root.innerHTML = items.map(card).join('');
+    loadCovers(items);
+  }
+
+  async function init() {
+    const [cats, products] = await Promise.all([fetchCategories(), fetchProducts()]);
+    allProducts = products;
+
+    const catsEl = document.getElementById('ug-cats')!;
+    catsEl.innerHTML = `<button class="ug-cat active" data-id="">الكل</button>` +
+      cats.map((c) => `<button class="ug-cat" data-id="${c.id}">${c.icon ? c.icon + ' ' : ''}${escapeHtml(c.name_ar)}</button>`).join('');
+    catsEl.querySelectorAll<HTMLButtonElement>('.ug-cat').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        catsEl.querySelectorAll('.ug-cat').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeCategory = btn.dataset.id || '';
+        render();
+      });
+    });
+
+    document.getElementById('ug-search')!.addEventListener('input', (e) => {
+      searchTerm = (e.target as HTMLInputElement).value.trim();
+      render();
+    });
+
+    render();
+  }
+
+  init();
+</script>
+
+<Layout title="سوق المستعمل الجديد" description="بيع واشترِ منتجات مستعملة بسهولة وأمان عبر وصّلها">
+  <section class="ug-page">
+    <h1 style="font-size:var(--text-2xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">🛒 سوق المستعمل</h1>
+    <div class="ug-toolbar">
+      <input id="ug-search" class="ug-search" type="search" placeholder="ابحث عن منتج…">
+    </div>
+    <div class="ug-cats" id="ug-cats"></div>
+    <div class="ug-grid" id="ug-grid">
+      <div class="ug-empty">⏳ جاري التحميل…</div>
+    </div>
+  </section>
+</Layout>

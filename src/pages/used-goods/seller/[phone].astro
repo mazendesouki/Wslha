@@ -1,0 +1,99 @@
+---
+export const prerender = false;
+import Layout from '../../../components/layout.astro';
+---
+
+<style is:global>
+  .us-page { max-width: 1000px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .us-header { display: flex; align-items: center; gap: var(--sp-4); background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-6); margin-bottom: var(--sp-6); }
+  .us-avatar { width: 64px; height: 64px; border-radius: 50%; background: var(--color-primary-light); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; flex-shrink: 0; }
+  .us-name { font-size: var(--text-xl); font-weight: var(--weight-black); }
+  .us-sub { font-size: var(--text-sm); color: var(--color-text-muted); margin-top: 4px; }
+  .us-follow { margin-right: auto; padding: var(--sp-2) var(--sp-5); border-radius: var(--radius-full); border: 1.5px solid var(--color-primary); background: none; color: var(--color-primary); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; }
+  .us-follow.active { background: var(--color-primary); color: #fff; }
+
+  .us-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-5); }
+  .us-card { display: block; text-decoration: none; color: inherit; background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); overflow: hidden; transition: transform var(--ease); }
+  .us-card:hover { transform: translateY(-3px); }
+  .us-card__img { width: 100%; aspect-ratio: 1/1; object-fit: cover; background: var(--color-bg-soft); display: flex; align-items: center; justify-content: center; font-size: 2.5rem; }
+  .us-card__body { padding: var(--sp-3); }
+  .us-card__title { font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .us-card__price { font-weight: var(--weight-black); color: #059669; }
+  .us-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+</style>
+
+<script>
+  import { fetchSeller, fetchSellerProducts, fetchProductImages, myInteractions, toggleFollow, CONDITIONS, type UsedSeller, type UsedProduct } from '../../../utils/usedMarketApi';
+
+  const phone = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).pop() || '');
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  async function init() {
+    const seller = phone ? await fetchSeller(phone) : null;
+    const root = document.getElementById('us-root')!;
+    if (!seller) {
+      root.innerHTML = `<div class="us-empty">🔍 هذا البائع غير موجود.</div>`;
+      return;
+    }
+    document.title = seller.display_name + ' | سوق المستعمل | وصّلها';
+
+    document.getElementById('us-header')!.innerHTML = `
+      <div class="us-avatar">${seller.seller_type === 'commercial' ? '🏪' : '👤'}</div>
+      <div>
+        <div class="us-name">${escapeHtml(seller.display_name)} ${seller.is_verified ? '✅' : ''}</div>
+        <div class="us-sub">⭐ ${Number(seller.rating || 0).toFixed(1)} (${seller.reviews} تقييم) · ${escapeHtml(seller.city) || 'دمياط'}</div>
+        ${seller.bio ? `<div class="us-sub">${escapeHtml(seller.bio)}</div>` : ''}
+      </div>
+      <button class="us-follow" id="us-follow-btn">+ متابعة</button>
+    `;
+    document.getElementById('us-follow-btn')!.addEventListener('click', async () => {
+      const following = await toggleFollow(seller.seller_phone);
+      const btn = document.getElementById('us-follow-btn')!;
+      if (following === null) { alert('سجّل الدخول أولاً للمتابعة'); return; }
+      btn.classList.toggle('active', !!following);
+      btn.textContent = following ? 'تتابعه' : '+ متابعة';
+    });
+
+    const interactions = await myInteractions(undefined, seller.seller_phone);
+    if (interactions.is_following) {
+      const btn = document.getElementById('us-follow-btn')!;
+      btn.classList.add('active'); btn.textContent = 'تتابعه';
+    }
+
+    const products = await fetchSellerProducts(seller.seller_phone);
+    renderProducts(products);
+  }
+
+  function renderProducts(products: UsedProduct[]) {
+    const grid = document.getElementById('us-grid')!;
+    if (!products.length) { grid.innerHTML = `<div class="us-empty">لا توجد منتجات معروضة حالياً.</div>`; return; }
+    grid.innerHTML = products.map((p) => `
+      <a class="us-card" href="/used-goods/product/${encodeURIComponent(p.id)}">
+        <div class="us-card__img" data-cover="${p.id}">📦</div>
+        <div class="us-card__body">
+          <div class="us-card__title">${escapeHtml(p.title)}</div>
+          <div class="us-card__price">${Number(p.price).toLocaleString('ar-EG')} ج.م</div>
+        </div>
+      </a>
+    `).join('');
+    products.slice(0, 40).forEach(async (p) => {
+      const imgs = await fetchProductImages(p.id);
+      const el = document.querySelector(`[data-cover="${p.id}"]`) as HTMLElement | null;
+      if (el && imgs[0]) el.outerHTML = `<img class="us-card__img" src="${escapeHtml(imgs[0])}" alt="" loading="lazy">`;
+    });
+  }
+
+  init();
+</script>
+
+<Layout title="صفحة البائع" description="سوق المستعمل">
+  <section class="us-page">
+    <div id="us-root">
+      <div class="us-header" id="us-header"></div>
+      <div class="us-grid" id="us-grid"><div class="us-empty">⏳ جاري التحميل…</div></div>
+    </div>
+  </section>
+</Layout>

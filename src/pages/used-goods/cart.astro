@@ -1,0 +1,103 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .uc-page { max-width: 760px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .uc-seller-group { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); margin-bottom: var(--sp-5); overflow: hidden; }
+  .uc-seller-head { padding: var(--sp-3) var(--sp-4); background: var(--color-bg-soft); font-weight: var(--weight-bold); font-size: var(--text-sm); display: flex; justify-content: space-between; }
+  .uc-line { display: flex; gap: var(--sp-3); padding: var(--sp-4); border-top: 1px solid var(--color-border); align-items: center; }
+  .uc-line__img { width: 60px; height: 60px; border-radius: var(--radius-lg); object-fit: cover; background: var(--color-bg-soft); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+  .uc-line__title { font-size: var(--text-sm); font-weight: var(--weight-semi); margin-bottom: 4px; }
+  .uc-line__price { font-size: var(--text-sm); font-weight: var(--weight-bold); color: #059669; }
+  .uc-line__unavailable { font-size: 11px; color: #dc2626; font-weight: var(--weight-bold); }
+  .uc-line__qty { font-size: var(--text-xs); color: var(--color-text-faint); }
+  .uc-line__remove { background: none; border: none; color: var(--color-text-faint); cursor: pointer; font-size: 1rem; padding: var(--sp-2); }
+
+  .uc-summary { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-5); position: sticky; bottom: var(--sp-4); box-shadow: var(--shadow-md); }
+  .uc-summary__row { display: flex; justify-content: space-between; font-size: var(--text-sm); margin-bottom: var(--sp-2); }
+  .uc-summary__total { font-weight: var(--weight-black); font-size: var(--text-lg); border-top: 1px solid var(--color-border); padding-top: var(--sp-3); margin-top: var(--sp-2); }
+  .uc-checkout-btn { width: 100%; padding: var(--sp-3); background: var(--color-primary); color: #fff; border: none; border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; margin-top: var(--sp-3); }
+  .uc-checkout-btn:disabled { opacity: .55; cursor: not-allowed; }
+  .uc-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+</style>
+
+<script>
+  import { getCart, removeFromCart, type CartLine } from '../../utils/usedMarketApi';
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  async function load() {
+    const items = await getCart();
+    render(items);
+  }
+
+  function render(items: CartLine[]) {
+    const root = document.getElementById('uc-lines')!;
+    const summaryRoot = document.getElementById('uc-summary')!;
+    if (!items.length) {
+      root.innerHTML = `<div class="uc-empty">🛒 سلتك فارغة — <a href="/used-goods">تصفّح السوق</a></div>`;
+      summaryRoot.style.display = 'none';
+      return;
+    }
+    summaryRoot.style.display = 'block';
+
+    const bySeller = new Map<string, CartLine[]>();
+    for (const it of items) {
+      if (!bySeller.has(it.seller_phone)) bySeller.set(it.seller_phone, []);
+      bySeller.get(it.seller_phone)!.push(it);
+    }
+
+    root.innerHTML = Array.from(bySeller.entries()).map(([sellerPhone, lines]) => `
+      <div class="uc-seller-group">
+        <div class="uc-seller-head">
+          <span>${escapeHtml(lines[0].seller_name)}</span>
+          <span>${lines[0].delivery_method === 'wslha' ? '🚚 توصيل وصّلها' : '🤝 توصيل البائع'}</span>
+        </div>
+        ${lines.map((it) => `
+          <div class="uc-line">
+            <div class="uc-line__img">${it.image_url ? `<img src="${escapeHtml(it.image_url)}" style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius-lg)">` : '📦'}</div>
+            <div style="flex:1">
+              <div class="uc-line__title">${escapeHtml(it.title)}</div>
+              <div class="uc-line__price">${Number(it.unit_price).toLocaleString('ar-EG')} ج.م</div>
+              <div class="uc-line__qty">الكمية: ${it.quantity}</div>
+              ${!it.is_available ? '<div class="uc-line__unavailable">⚠️ لم يعد هذا المنتج متاحًا</div>' : ''}
+            </div>
+            <button class="uc-line__remove" data-remove="${it.product_id}">🗑️</button>
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+
+    root.querySelectorAll<HTMLButtonElement>('[data-remove]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await removeFromCart(btn.dataset.remove!);
+        load();
+      });
+    });
+
+    const subtotal = items.reduce((s, it) => s + it.unit_price * it.quantity, 0);
+    const hasUnavailable = items.some((it) => !it.is_available);
+    summaryRoot.innerHTML = `
+      <div class="uc-summary__row"><span>عدد المنتجات</span><span>${items.length}</span></div>
+      <div class="uc-summary__row uc-summary__total"><span>إجمالي المنتجات</span><span>${subtotal.toLocaleString('ar-EG')} ج.م</span></div>
+      <div class="uc-summary__row" style="color:var(--color-text-faint);font-size:12px">+ رسوم التوصيل (تُحسب عند الدفع حسب طريقة التوصيل)</div>
+      ${hasUnavailable ? `<div style="color:#dc2626;font-size:12px;margin-top:var(--sp-2)">يرجى إزالة المنتجات غير المتاحة قبل إتمام الطلب</div>` : ''}
+      ${hasUnavailable
+        ? `<button class="uc-checkout-btn" disabled>متابعة إلى الدفع</button>`
+        : `<a href="/used-goods/checkout"><button class="uc-checkout-btn">متابعة إلى الدفع</button></a>`}
+    `;
+  }
+
+  load();
+</script>
+
+<Layout title="سلة المشتريات" description="سوق المستعمل">
+  <section class="uc-page">
+    <h1 style="font-size:var(--text-2xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">🛒 سلة المشتريات</h1>
+    <div id="uc-lines"><div class="uc-empty">⏳ جاري التحميل…</div></div>
+    <div class="uc-summary" id="uc-summary" style="display:none"></div>
+  </section>
+</Layout>

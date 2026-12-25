@@ -1,0 +1,127 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .uco-page { max-width: 600px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .uco-card { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-5); margin-bottom: var(--sp-5); }
+  .uco-card h2 { font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: var(--sp-3); }
+  .uco-card input, .uco-card textarea { width: 100%; padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); margin-bottom: var(--sp-3); box-sizing: border-box; background: var(--color-bg); }
+  .uco-pay-opt { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); margin-bottom: var(--sp-2); cursor: pointer; }
+  .uco-pay-opt input { width: auto; margin: 0; }
+  .uco-pay-opt.active { border-color: var(--color-primary); background: var(--color-primary-bg); }
+  .uco-summary-row { display: flex; justify-content: space-between; font-size: var(--text-sm); margin-bottom: var(--sp-2); }
+  .uco-summary-total { font-weight: var(--weight-black); font-size: var(--text-lg); border-top: 1px solid var(--color-border); padding-top: var(--sp-3); margin-top: var(--sp-2); }
+  .uco-submit { width: 100%; padding: var(--sp-3); background: var(--color-primary); color: #fff; border: none; border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; }
+  .uco-submit:disabled { opacity: .55; cursor: not-allowed; }
+  .uco-success { text-align: center; padding: var(--sp-12) var(--sp-6); }
+  .uco-error { color: #dc2626; font-size: var(--text-sm); margin-bottom: var(--sp-3); text-align: center; }
+</style>
+
+<script>
+  import { getCart, checkout, type CartLine } from '../../utils/usedMarketApi';
+
+  // Generated once per page load (not per submit) so that retrying a
+  // failed/timed-out submit — without reloading — reuses the same id,
+  // letting marketplace_checkout()'s idempotency check catch a genuine
+  // double-submit instead of creating (and paying for) a second order.
+  const clientRequestId = crypto.randomUUID();
+  let cartItems: CartLine[] = [];
+
+  function getLocalUser(): { name?: string; phone?: string } {
+    try { return JSON.parse(localStorage.getItem('wslha_user') || '{}') || {}; } catch { return {}; }
+  }
+
+  async function init() {
+    cartItems = await getCart();
+    if (!cartItems.length) {
+      document.getElementById('uco-root')!.innerHTML = `<div class="uco-card" style="text-align:center">سلتك فارغة — <a href="/used-goods">تصفّح السوق</a></div>`;
+      return;
+    }
+    const subtotal = cartItems.reduce((s, it) => s + it.unit_price * it.quantity, 0);
+    document.getElementById('uco-summary')!.innerHTML = `
+      <div class="uco-summary-row"><span>إجمالي المنتجات</span><span>${subtotal.toLocaleString('ar-EG')} ج.م</span></div>
+      <div class="uco-summary-row" style="color:var(--color-text-faint);font-size:12px">+ رسوم التوصيل والخدمة تُحسب نهائيًا بعد تأكيد الطلب</div>
+    `;
+
+    const user = getLocalUser();
+    if (user.name) (document.getElementById('uco-name') as HTMLInputElement).value = user.name;
+  }
+
+  document.querySelectorAll<HTMLInputElement>('input[name="pay-method"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      document.querySelectorAll('.uco-pay-opt').forEach((el) => el.classList.remove('active'));
+      radio.closest('.uco-pay-opt')!.classList.add('active');
+    });
+  });
+
+  document.getElementById('uco-form')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = (document.getElementById('uco-name') as HTMLInputElement).value.trim();
+    const address = (document.getElementById('uco-address') as HTMLTextAreaElement).value.trim();
+    const payMethod = (document.querySelector('input[name="pay-method"]:checked') as HTMLInputElement | null)?.value as 'wallet' | 'cash' | undefined;
+    const errBox = document.getElementById('uco-error')!;
+    errBox.textContent = '';
+
+    if (name.length < 2) { errBox.textContent = 'أدخل اسمك'; return; }
+    if (address.length < 5) { errBox.textContent = 'أدخل عنوانك بالتفصيل'; return; }
+    if (!payMethod) { errBox.textContent = 'اختر طريقة الدفع'; return; }
+
+    const btn = document.getElementById('uco-submit') as HTMLButtonElement;
+    btn.disabled = true; btn.textContent = 'جاري تنفيذ الطلب…';
+
+    const result = await checkout({ customerName: name, address, paymentMethod: payMethod, clientRequestId });
+    btn.disabled = false; btn.textContent = '✅ تأكيد الطلب';
+
+    if (!result.ok) {
+      const messages: Record<string, string> = {
+        no_token: 'سجّل الدخول أولاً لإتمام الطلب',
+        insufficient_wallet_balance: 'رصيد محفظتك غير كافٍ — اشحن محفظتك أو اختر الدفع عند الاستلام',
+        cart_has_unavailable_items: 'توجد منتجات في سلتك لم تعد متاحة — راجع السلة',
+        cart_empty: 'سلتك فارغة',
+        service_unavailable: 'خدمة سوق المستعمل غير متاحة حاليًا',
+        checkout_failed: 'حدث خطأ أثناء تنفيذ الطلب، حاول مرة أخرى',
+        network_error: 'تعذّر الاتصال بالخادم، تحقق من الإنترنت وحاول مرة أخرى',
+      };
+      errBox.textContent = messages[result.error] || messages.checkout_failed;
+      return;
+    }
+
+    document.getElementById('uco-root')!.innerHTML = `
+      <div class="uco-success">
+        <div style="font-size:3rem;margin-bottom:var(--sp-3)">✅</div>
+        <h2 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-2)">تم تأكيد طلبك بنجاح</h2>
+        <p style="color:var(--color-text-muted);margin-bottom:var(--sp-5)">الإجمالي النهائي: ${Number(result.order.grand_total).toLocaleString('ar-EG')} ج.م</p>
+        <a href="/used-goods" class="btn btn--primary" style="display:inline-block">متابعة التسوق</a>
+      </div>
+    `;
+  });
+
+  init();
+</script>
+
+<Layout title="إتمام الطلب" description="سوق المستعمل">
+  <section class="uco-page">
+    <h1 style="font-size:var(--text-2xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">إتمام الطلب</h1>
+    <div id="uco-root">
+      <form id="uco-form">
+        <div class="uco-card">
+          <h2>📍 عنوان التوصيل</h2>
+          <input id="uco-name" type="text" placeholder="اسمك الكامل" required>
+          <textarea id="uco-address" rows="2" placeholder="عنوانك بالتفصيل" required></textarea>
+        </div>
+
+        <div class="uco-card">
+          <h2>💳 طريقة الدفع</h2>
+          <label class="uco-pay-opt"><input type="radio" name="pay-method" value="wallet"> 💰 رصيد المحفظة</label>
+          <label class="uco-pay-opt"><input type="radio" name="pay-method" value="cash"> 💵 الدفع عند الاستلام</label>
+        </div>
+
+        <div class="uco-card" id="uco-summary"></div>
+
+        <div class="uco-error" id="uco-error"></div>
+        <button type="submit" class="uco-submit" id="uco-submit">✅ تأكيد الطلب</button>
+      </form>
+    </div>
+  </section>
+</Layout>
