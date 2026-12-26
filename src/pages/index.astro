@@ -932,7 +932,7 @@ try {
               يستلم ويوصّل — والنشر مجاني بدون عمولة.
             </p>
           </div>
-          <a href="/marketplace/post" class="go go--suq" style="text-decoration: none;">أضف إعلانك مجانًا</a>
+          <a id="suq-post-cta" href="/marketplace/post" class="go go--suq" style="text-decoration: none;">أضف إعلانك مجانًا</a>
         </div>
 
         <div class="masonry" id="suq-grid">
@@ -1002,6 +1002,25 @@ try {
 
 <script>
   import { fetchItems, CONDITIONS, type MarketItem } from '../utils/marketplaceApi';
+  // security-320b: the grid below defaults to the legacy feed above and only
+  // switches to the new used-goods marketplace once an admin flips this flag
+  // — mirrors the Nav.astro/Footer.astro repoint (same public anon read,
+  // no session). Keeps the homepage safe to ship ahead of real inventory.
+  import { fetchProducts, fetchProductImages, CONDITIONS as USED_CONDITIONS, type UsedProduct } from '../utils/usedMarketApi';
+
+  async function usedMarketplaceEnabled(): Promise<boolean> {
+    try {
+      const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
+      const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
+      const res = await fetch(
+        `${SB_URL}/rest/v1/app_settings?select=value&key=eq.feature_used_marketplace_enabled`,
+        { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
+      );
+      if (!res.ok) return false;
+      const rows: { value: string }[] = await res.json();
+      return rows[0]?.value === 'true';
+    } catch { return false; }
+  }
 
   interface FareConfig {
     base: number;
@@ -1237,21 +1256,65 @@ try {
       </article>`;
   }
 
+  // security-320b: new-marketplace equivalent of itemCard() above — same
+  // card markup/classes, UsedProduct's shape instead of MarketItem's.
+  // Images live in a separate table (marketplace_product_images), so the
+  // cover starts as a placeholder and is swapped in after the grid paints
+  // (same two-step pattern as used-goods/index.astro's loadCovers()).
+  const USED_SHORT_COND: Record<string, string> = {
+    new: 'جديد', like_new: 'كالجديد', used_good: 'بحالة جيدة', used_fair: 'يحتاج صيانة', for_parts: 'لقطع الغيار',
+  };
+
+  function usedItemCard(p: UsedProduct) {
+    const price = Number(p.price || 0).toLocaleString(LOCALE, { maximumFractionDigits: 0 });
+    const condition = USED_SHORT_COND[p.condition] || USED_CONDITIONS[p.condition] || 'مستعمل';
+    const tone = p.condition === 'new' || p.condition === 'like_new' ? 'mint'
+               : p.condition === 'used_good' ? 'brand' : 'suq';
+    const where = [p.area, p.city].filter(Boolean)[0] || 'دمياط الجديدة';
+    const href = `/used-goods/product/${encodeURIComponent(p.id)}`;
+
+    return `
+      <article class="item">
+        <a href="${href}" aria-label="${esc(p.title)}">
+          <div class="item__cover" data-used-cover="${p.id}">📦</div>
+          <div class="item__head">
+            <h3 class="item__title">${esc(p.title)}</h3>
+            <span class="item__cond item__cond--${tone}">${esc(condition)}</span>
+          </div>
+          ${p.description ? `<p class="item__desc">${esc(p.description.slice(0, 110))}</p>` : ''}
+          <div class="item__price"><b>${price}</b><span>ج.م</span></div>
+          <p class="item__where">${esc(where)}</p>
+        </a>
+        <div class="item__actions">
+          <a class="item__btn item__btn--buy" href="${href}">اشترِ الآن</a>
+          <a class="item__btn item__btn--chat" href="${href}">كلّم البائع</a>
+        </div>
+      </article>`;
+  }
+
+  async function loadUsedCovers(products: UsedProduct[]) {
+    for (const p of products) {
+      const imgs = await fetchProductImages(p.id);
+      const el = document.querySelector(`[data-used-cover="${p.id}"]`);
+      if (el && imgs[0]) el.innerHTML = `<img src="${imgs[0]}" alt="" loading="lazy">`;
+    }
+  }
+
   function esc(s: string) {
     return s.replace(/[&<>"']/g, c => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!
     ));
   }
 
-  if (suqGrid) {
+  function loadLegacySuqGrid() {
     fetchItems().then(items => {
       const listings = document.getElementById('trust-listings');
       if (listings) listings.textContent = int(items.length);
 
       const status = document.getElementById('suq-status');
       if (!items.length) {
-        suqGrid.style.columns = '1';   // the empty card spans the grid, not one column
-        suqGrid.innerHTML = `
+        suqGrid!.style.columns = '1';   // the empty card spans the grid, not one column
+        suqGrid!.innerHTML = `
           <div class="empty">
             <div class="empty__icon" aria-hidden="true">📦</div>
             <p class="empty__text">لا توجد إعلانات بعد — كن أول من ينشر في السوق.</p>
@@ -1259,15 +1322,57 @@ try {
         if (status) status.textContent = 'لا توجد إعلانات في السوق حاليًا.';
         return;
       }
-      suqGrid.innerHTML = items.slice(0, 6).map(itemCard).join('');
+      suqGrid!.innerHTML = items.slice(0, 6).map(itemCard).join('');
       if (status) status.textContent = `تم تحميل ${int(Math.min(items.length, 6))} إعلان.`;
     }).catch(() => {
-      suqGrid.style.columns = '1';
-      suqGrid.innerHTML = `
+      suqGrid!.style.columns = '1';
+      suqGrid!.innerHTML = `
         <div class="empty">
           <div class="empty__icon" aria-hidden="true">📡</div>
           <p class="empty__text">تعذّر تحميل الإعلانات الآن — <a href="/marketplace" style="color: var(--color-accent-dark); font-weight: 700;">افتح السوق</a>.</p>
         </div>`;
+    });
+  }
+
+  function loadUsedSuqGrid() {
+    fetchProducts().then(products => {
+      const listings = document.getElementById('trust-listings');
+      if (listings) listings.textContent = int(products.length);
+
+      const status = document.getElementById('suq-status');
+      if (!products.length) {
+        suqGrid!.style.columns = '1';
+        suqGrid!.innerHTML = `
+          <div class="empty">
+            <div class="empty__icon" aria-hidden="true">📦</div>
+            <p class="empty__text">لا توجد إعلانات بعد — كن أول من ينشر في السوق.</p>
+          </div>`;
+        if (status) status.textContent = 'لا توجد إعلانات في السوق حاليًا.';
+        return;
+      }
+      const shown = products.slice(0, 6);
+      suqGrid!.innerHTML = shown.map(usedItemCard).join('');
+      if (status) status.textContent = `تم تحميل ${int(shown.length)} إعلان.`;
+      loadUsedCovers(shown);
+    }).catch(() => {
+      suqGrid!.style.columns = '1';
+      suqGrid!.innerHTML = `
+        <div class="empty">
+          <div class="empty__icon" aria-hidden="true">📡</div>
+          <p class="empty__text">تعذّر تحميل الإعلانات الآن — <a href="/used-goods" style="color: var(--color-accent-dark); font-weight: 700;">افتح السوق</a>.</p>
+        </div>`;
+    });
+  }
+
+  if (suqGrid) {
+    usedMarketplaceEnabled().then(enabled => {
+      if (enabled) {
+        const cta = document.getElementById('suq-post-cta') as HTMLAnchorElement | null;
+        if (cta) cta.href = '/used-goods-seller/register';
+        loadUsedSuqGrid();
+      } else {
+        loadLegacySuqGrid();
+      }
     });
   }
 
