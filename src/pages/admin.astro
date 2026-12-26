@@ -415,6 +415,14 @@
       <span class="nav-item__icon">🛍️</span> سوق المستعمل
       <span class="nav-item__badge hidden" id="badge-marketplace">0</span>
     </button>
+    <!-- Phase 12: the new used-marketplace system (security-305+) has its
+         own full standalone admin page (admin-marketplace.astro), not a
+         section embedded here — a plain link out, not a data-section
+         toggle. data-external keeps it out of the section-switch handler
+         below (it has no matching sec-* panel to activate). -->
+    <a href="/admin-marketplace" class="nav-item" data-external="1" style="text-decoration:none">
+      <span class="nav-item__icon">🛒</span> سوق المستعمل (جديد)
+    </a>
     <button class="nav-item" data-section="messages">
       <span class="nav-item__icon">✉️</span> الرسائل
       <span class="nav-item__badge hidden" id="badge-messages">0</span>
@@ -2214,6 +2222,9 @@
               <label style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;font-weight:700;background:#F1F5F9;border-radius:8px;padding:.6rem .75rem">
                 <input type="checkbox" id="feature-language-switch-enabled"/> 🌐 تبديل اللغة
               </label>
+              <label style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;font-weight:700;background:#FDF2F8;border:1px solid #FBCFE8;border-radius:8px;padding:.6rem .75rem">
+                <input type="checkbox" id="feature-used-marketplace-enabled"/> 🛍️ سوق المستعمل (النظام الجديد) — تفعيل نهائي للعامة
+              </label>
             </div>
             <button class="btn btn--primary" onclick="saveFeatureFlags()" id="save-flags-btn" style="margin-top:1rem">💾 حفظ التحكم في الميزات</button>
             <div id="flags-msg" style="display:none;font-size:.82rem;font-weight:700;padding:.5rem .75rem;border-radius:6px;margin-top:.5rem"></div>
@@ -3411,6 +3422,7 @@ const loaders = { dash:loadDash, users:loadUsers, drivers:loadDriversSection,
 
 document.querySelectorAll('.nav-item').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (btn.dataset.external) return; // plain <a href> — let it navigate normally
     const s = btn.dataset.section;
     document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.section').forEach(el => el.classList.remove('active'));
@@ -7565,6 +7577,13 @@ const FEATURE_FLAG_MAP = {
   feature_marketing_campaigns_enabled: 'feature-marketing-campaigns-enabled',
   feature_dark_mode_enabled: 'feature-dark-mode-enabled',
   feature_language_switch_enabled: 'feature-language-switch-enabled',
+  // Phase 12 cutover switch — unlike every flag above (default true, already
+  // launched), this one defaults to unchecked/off: the new used-marketplace
+  // system stays unlinked from nav/homepage/Flutter home until an admin
+  // explicitly ticks this after the soft-launch pilot looks good. See
+  // Nav.astro/Footer.astro (repoints the existing "سوق المستعمل" link) and
+  // FeatureFlags.usedMarketplaceEnabled in the Flutter app.
+  feature_used_marketplace_enabled: 'feature-used-marketplace-enabled',
 };
 
 async function loadFeatureFlags() {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/feature_flags.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -10,6 +11,7 @@ import '../rides/courier_screen.dart';
 import '../rides/hourly_screen.dart';
 import '../rides/rides_screen.dart';
 import '../stores/stores_list_screen.dart';
+import '../used_goods/used_goods_browse_screen.dart';
 
 class HomeTab extends StatelessWidget {
   final UserSession session;
@@ -64,7 +66,14 @@ class HomeTab extends StatelessWidget {
         context.tr('home_service_marketplace_title'),
         context.tr('home_service_marketplace_subtitle'),
         AppColors.accent,
-        (ctx) => const MarketplaceListScreen(),
+        // Phase 12 cutover switch — same idea as Nav.astro/Footer.astro on
+        // the web: this tile repoints from the legacy classifieds screen to
+        // the new used-goods marketplace once an admin turns the flag on
+        // (feature_used_marketplace_enabled), instead of adding a second,
+        // confusingly-duplicate "سوق المستعمل" tile to the grid.
+        FeatureFlags.usedMarketplaceEnabled
+            ? (ctx) => const UsedGoodsBrowseScreen()
+            : (ctx) => const MarketplaceListScreen(),
       ),
     ];
 

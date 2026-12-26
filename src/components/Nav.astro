@@ -41,6 +41,7 @@ const { currentPage } = Astro.props;
           <li>
             <a
               href={link.href}
+              id={link.page === 'marketplace' ? 'nav-link-marketplace' : undefined}
               class:list={['nav__link', { 'nav__link--active': currentPage === link.page }]}
               aria-current={currentPage === link.page ? 'page' : undefined}
             >
@@ -173,6 +174,7 @@ const { currentPage } = Astro.props;
           <li>
             <a
               href={link.href}
+              id={link.page === 'marketplace' ? 'nav-mobile-link-marketplace' : undefined}
               class:list={['nav__mobile-link', { 'nav__mobile-link--active': currentPage === link.page }]}
               aria-current={currentPage === link.page ? 'page' : undefined}
             >
@@ -370,6 +372,35 @@ const { currentPage } = Astro.props;
   mobileMenu.querySelectorAll('a').forEach(a => {
     a.addEventListener('click', () => setMobileOpen(false));
   });
+
+  /* ── Used-marketplace cutover switch (security-320b) ──────────
+     The "سوق المستعمل" nav/footer entry has pointed at the legacy
+     classifieds system (/marketplace) since before the new used-goods
+     marketplace existed. Rather than a redeploy-driven cutover, this
+     repoints the SAME existing link to the new system (/used-goods)
+     the moment an admin flips feature_used_marketplace_enabled on in
+     app_settings — no new nav slot, no duplicate "سوق المستعمل" entry.
+     The old page stays reachable by direct URL either way, just
+     unlinked from nav once the flag is on. Mirrors the brand_footer_
+     whatsapp pattern in layout.astro (public anon read, no session). */
+  (async () => {
+    try {
+      const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
+      const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
+      const res = await fetch(
+        `${SB_URL}/rest/v1/app_settings?select=value&key=eq.feature_used_marketplace_enabled`,
+        { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
+      );
+      if (!res.ok) return;
+      const rows: { value: string }[] = await res.json();
+      if (rows[0]?.value !== 'true') return;
+      (['nav-link-marketplace', 'nav-mobile-link-marketplace', 'footer-link-marketplace'] as const)
+        .forEach(id => {
+          const el = document.getElementById(id) as HTMLAnchorElement | null;
+          if (el) el.href = '/used-goods';
+        });
+    } catch { /* keep the legacy link already rendered */ }
+  })();
 </script>
 
 <style>
