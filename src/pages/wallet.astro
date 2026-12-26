@@ -454,7 +454,7 @@ import Layout from '../components/layout.astro';
   //    customer wallet screen's new stats section. Reads rides/orders
   //    directly server-side, not wallet_transactions (see that migration's
   //    header comment for why).
-  var CATEGORY_LABELS_C = { ride_local:'🚗 رحلات داخلية', ride_external:'🚕 رحلات خارجية', ride_airport:'✈️ رحلات مطار', order_store:'🏪 طلبات متاجر', order_delivery:'📦 توصيل عام', other:'📋 أخرى' };
+  var CATEGORY_LABELS_C = { ride_local:'🚗 رحلات داخلية', ride_external:'🚕 رحلات خارجية', ride_airport:'✈️ رحلات مطار', order_store:'🏪 طلبات متاجر', order_delivery:'📦 توصيل عام', marketplace:'🛍️ سوق المستعمل', other:'📋 أخرى' };
   var _spendPeriod = 'month';
   document.querySelectorAll('#spend-periods .period-btn').forEach(function(btn) {
     btn.addEventListener('click', function() {

@@ -7271,7 +7271,13 @@ async function loadFinance() {
     pass ? sbRpcRows('admin_list_rides', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_limit: 500 }) : null,
     adminListWalletTransactions('platform', 500),
   ]);
-  const delivered = (orders||[]).filter(o => o.status === 'delivered');
+  // security-320 (Phase 12 regression check): used-marketplace sub-orders land in
+  // this same `orders` table (source='used_marketplace') when the seller picks
+  // wslha-delivery, but they have their own dedicated revenue/commission ledger
+  // and admin reporting page (admin-marketplace.astro, marketplace_checkout_orders/
+  // marketplace_commissions) — kept deliberately isolated pre-cutover, so they're
+  // excluded here to avoid double-counting/polluting the legacy ride+order totals.
+  const delivered = (orders||[]).filter(o => o.status === 'delivered' && o.source !== 'used_marketplace');
   const totalRev  = delivered.reduce((s,o) => s + (Number(o.total)||0), 0);
   const totalOrd  = delivered.length;
   const avgOrd    = totalOrd ? Math.round(totalRev / totalOrd) : 0;
