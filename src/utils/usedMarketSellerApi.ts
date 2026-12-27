@@ -34,6 +34,9 @@ export interface SellerProfile {
   avatar_url: string | null;
   city: string | null;
   area: string | null;
+  // Separate from seller_phone (the account's own login phone, never
+  // shown to customers) — an optional public contact number for the shop.
+  contact_phone: string | null;
   is_verified: boolean;
   verification_status: 'unverified' | 'pending' | 'verified' | 'rejected';
   rating: number;
@@ -150,11 +153,11 @@ export async function myProfile(): Promise<SellerProfile | null> {
 
 export async function registerSeller(input: {
   sellerType: 'individual' | 'commercial'; displayName: string; bio?: string; avatarUrl?: string;
-  city?: string; area?: string;
+  city?: string; area?: string; contactPhone?: string;
 }): Promise<SellerProfile | null> {
   const r = await securePost<{ ok: true; seller: SellerProfile }>('/api/used-goods-seller/register', {
     seller_type: input.sellerType, display_name: input.displayName, bio: input.bio, avatar_url: input.avatarUrl,
-    city: input.city, area: input.area,
+    city: input.city, area: input.area, contact_phone: input.contactPhone,
   });
   return r?.seller ?? null;
 }

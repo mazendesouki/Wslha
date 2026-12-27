@@ -41,6 +41,9 @@ import Layout from '../../components/layout.astro';
       <label for="usv-area">المنطقة</label>
       <input id="usv-area" type="text">
 
+      <label for="usv-contact-phone">رقم تواصل العملاء (اختياري)</label>
+      <input id="usv-contact-phone" type="tel" placeholder="رقم مختلف عن رقم تسجيل الدخول، يظهر للعملاء">
+
       <div id="usv-profile-msg" class="usv-msg" style="display:none"></div>
       <button id="usv-save-profile" class="usv-submit" type="button">حفظ التعديلات</button>
     </div>
@@ -67,6 +70,7 @@ import Layout from '../../components/layout.astro';
 <script>
   import { myProfile, uploadSellerFile, submitVerification } from '../../utils/usedMarketSellerApi';
   import type { SellerProfile } from '../../utils/usedMarketSellerApi';
+  import { isEgyptianMobile, normalizeEgyptianPhone, EG_PHONE_ERROR } from '../../utils/phone';
 
   const VERIFY_LABELS: Record<string, string> = {
     unverified: '⬜ غير موثّق', pending: '⏳ قيد المراجعة', verified: '✅ موثّق', rejected: '❌ مرفوض',
@@ -74,6 +78,7 @@ import Layout from '../../components/layout.astro';
 
   let avatarUrl: string | null = null;
   let docUrl: string | null = null;
+  let sellerType: SellerProfile['seller_type'] = 'individual';
 
   async function init() {
     const seller = await myProfile();
@@ -81,10 +86,12 @@ import Layout from '../../components/layout.astro';
       window.location.href = '/used-goods-seller/register';
       return;
     }
+    sellerType = seller.seller_type;
     (document.getElementById('usv-name') as HTMLInputElement).value = seller.display_name;
     (document.getElementById('usv-bio') as HTMLTextAreaElement).value = seller.bio || '';
     (document.getElementById('usv-city') as HTMLInputElement).value = seller.city || '';
     (document.getElementById('usv-area') as HTMLInputElement).value = seller.area || '';
+    (document.getElementById('usv-contact-phone') as HTMLInputElement).value = seller.contact_phone || '';
     avatarUrl = seller.avatar_url;
     if (avatarUrl) {
       const img = document.getElementById('usv-avatar') as HTMLImageElement;
@@ -117,6 +124,7 @@ import Layout from '../../components/layout.astro';
     const bio = (document.getElementById('usv-bio') as HTMLTextAreaElement).value.trim();
     const city = (document.getElementById('usv-city') as HTMLInputElement).value.trim();
     const area = (document.getElementById('usv-area') as HTMLInputElement).value.trim();
+    const contactPhoneRaw = (document.getElementById('usv-contact-phone') as HTMLInputElement).value.trim();
     const msgBox = document.getElementById('usv-profile-msg') as HTMLElement;
     const btn = document.getElementById('usv-save-profile') as HTMLButtonElement;
 
@@ -125,11 +133,17 @@ import Layout from '../../components/layout.astro';
       msgBox.style.display = '';
       return;
     }
+    if (contactPhoneRaw && !isEgyptianMobile(contactPhoneRaw)) {
+      msgBox.textContent = EG_PHONE_ERROR;
+      msgBox.style.display = '';
+      return;
+    }
+    const contactPhone = contactPhoneRaw ? normalizeEgyptianPhone(contactPhoneRaw) : undefined;
     btn.disabled = true;
     // registerSeller doubles as an upsert: marketplace_register_seller
     // updates the existing row when the phone is already registered.
     const { registerSeller } = await import('../../utils/usedMarketSellerApi');
-    const updated = await registerSeller({ sellerType: 'individual', displayName, bio, avatarUrl: avatarUrl || undefined, city, area });
+    const updated = await registerSeller({ sellerType, displayName, bio, avatarUrl: avatarUrl || undefined, city, area, contactPhone });
     btn.disabled = false;
     msgBox.textContent = updated ? 'تم حفظ التعديلات' : 'تعذر الحفظ، حاول مرة أخرى';
     msgBox.style.display = '';

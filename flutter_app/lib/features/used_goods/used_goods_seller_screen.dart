@@ -122,6 +122,10 @@ class _UsedGoodsSellerScreenState extends State<UsedGoodsSellerScreen> {
                       const SizedBox(height: 4),
                       Text(seller.bio!, style: const TextStyle(fontSize: 12, color: AppColors.textFaint)),
                     ],
+                    if (seller.contactPhone != null && seller.contactPhone!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text('📞 ${seller.contactPhone}', style: const TextStyle(fontSize: 12, color: AppColors.textFaint)),
+                    ],
                   ],
                 ),
               ),

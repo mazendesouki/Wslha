@@ -46,6 +46,7 @@ import Layout from '../../../components/layout.astro';
         <div class="us-name">${escapeHtml(seller.display_name)} ${seller.is_verified ? '✅' : ''}</div>
         <div class="us-sub">⭐ ${Number(seller.rating || 0).toFixed(1)} (${seller.reviews} تقييم) · ${escapeHtml(seller.city) || 'دمياط'}</div>
         ${seller.bio ? `<div class="us-sub">${escapeHtml(seller.bio)}</div>` : ''}
+        ${seller.contact_phone ? `<div class="us-sub">📞 ${escapeHtml(seller.contact_phone)}</div>` : ''}
       </div>
       <button class="us-follow" id="us-follow-btn">+ متابعة</button>
     `;

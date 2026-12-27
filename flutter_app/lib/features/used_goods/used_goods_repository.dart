@@ -17,7 +17,7 @@ import 'used_goods_models.dart';
 class UsedGoodsRepository {
   static const _productCols =
       'id,seller_phone,category_id,title,description,brand,model,condition,price,compare_at_price,quantity,city,area,defects,repair_history,video_url,delivery_methods,status,views,favorites_count,is_featured,created_at';
-  static const _sellerCols = 'id,seller_phone,seller_type,display_name,bio,avatar_url,city,area,is_verified,rating,reviews,status';
+  static const _sellerCols = 'id,seller_phone,seller_type,display_name,bio,avatar_url,city,area,contact_phone,is_verified,rating,reviews,status';
   static const _liveStatuses = ['approved', 'sold_out'];
 
   // ───────────────────────── browse / detail / seller (public) ─────────────────────────

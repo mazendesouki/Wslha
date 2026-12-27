@@ -21,6 +21,7 @@ class UsedGoodsSellerRepository {
     String? avatarUrl,
     String? city,
     String? area,
+    String? contactPhone,
   }) async {
     final r = await ApiSession.postJson('/api/used-goods-seller/register', {
       'seller_type': sellerType,
@@ -29,6 +30,7 @@ class UsedGoodsSellerRepository {
       if (avatarUrl != null) 'avatar_url': avatarUrl,
       if (city != null) 'city': city,
       if (area != null) 'area': area,
+      if (contactPhone != null) 'contact_phone': contactPhone,
     });
     final seller = r?['seller'] as Map<String, dynamic>?;
     return seller == null ? null : UsedSellerProfile.fromJson(seller);

@@ -54,6 +54,7 @@ export interface UsedSeller {
   avatar_url: string | null;
   city: string | null;
   area: string | null;
+  contact_phone: string | null;
   is_verified: boolean;
   rating: number;
   reviews: number;

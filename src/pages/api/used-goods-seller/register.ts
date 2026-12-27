@@ -16,7 +16,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   let body: any;
   try { body = await request.json(); } catch { return new Response(JSON.stringify({ error: 'invalid_body' }), { status: 400 }); }
-  const { seller_type, display_name, bio, avatar_url, city, area, lat, lng, linked_store_id } = body || {};
+  const { seller_type, display_name, bio, avatar_url, city, area, lat, lng, linked_store_id, contact_phone } = body || {};
   if (!['individual', 'commercial'].includes(seller_type) || !display_name) {
     return new Response(JSON.stringify({ error: 'invalid_input' }), { status: 400 });
   }
@@ -27,6 +27,7 @@ export const POST: APIRoute = async ({ request }) => {
       p_seller_phone: payload.sub, p_seller_type: seller_type, p_display_name: display_name,
       p_bio: bio ?? null, p_avatar_url: avatar_url ?? null, p_city: city ?? null, p_area: area ?? null,
       p_lat: lat ?? null, p_lng: lng ?? null, p_linked_store_id: linked_store_id ?? null,
+      p_contact_phone: contact_phone ?? null,
     }),
   });
   if (!res.ok) return new Response(JSON.stringify({ error: 'register_failed' }), { status: 502 });

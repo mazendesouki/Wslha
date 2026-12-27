@@ -11,6 +11,9 @@ class UsedSellerProfile {
   final String? avatarUrl;
   final String? city;
   final String? area;
+  // Separate from sellerPhone (the account's own login phone, never shown
+  // to customers) — an optional public contact number for the shop.
+  final String? contactPhone;
   final bool isVerified;
   final String verificationStatus; // unverified | pending | verified | rejected
   final num rating;
@@ -25,6 +28,7 @@ class UsedSellerProfile {
     this.avatarUrl,
     this.city,
     this.area,
+    this.contactPhone,
     required this.isVerified,
     required this.verificationStatus,
     required this.rating,
@@ -40,6 +44,7 @@ class UsedSellerProfile {
         avatarUrl: j['avatar_url'] as String?,
         city: j['city'] as String?,
         area: j['area'] as String?,
+        contactPhone: j['contact_phone'] as String?,
         isVerified: j['is_verified'] as bool? ?? false,
         verificationStatus: j['verification_status'] as String? ?? 'unverified',
         rating: (j['rating'] as num?) ?? 0,

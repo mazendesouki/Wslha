@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/phone_utils.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
 import 'used_goods_seller_models.dart';
@@ -21,6 +22,7 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
   final _bioCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
   final _areaCtrl = TextEditingController();
+  final _contactPhoneCtrl = TextEditingController();
   String _sellerType = 'individual';
   bool _submitting = false;
   String? _error;
@@ -31,12 +33,18 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
     _bioCtrl.dispose();
     _cityCtrl.dispose();
     _areaCtrl.dispose();
+    _contactPhoneCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_nameCtrl.text.trim().length < 2) {
       setState(() => _error = 'أدخل اسم المتجر/البائع');
+      return;
+    }
+    final contactPhoneRaw = _contactPhoneCtrl.text.trim();
+    if (contactPhoneRaw.isNotEmpty && !isEgyptianMobile(contactPhoneRaw)) {
+      setState(() => _error = egPhoneError);
       return;
     }
     setState(() {
@@ -49,6 +57,7 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
       bio: _bioCtrl.text.trim().isEmpty ? null : _bioCtrl.text.trim(),
       city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
       area: _areaCtrl.text.trim().isEmpty ? null : _areaCtrl.text.trim(),
+      contactPhone: contactPhoneRaw.isEmpty ? null : normalizeEgyptianPhone(contactPhoneRaw),
     );
     if (!mounted) return;
     setState(() => _submitting = false);
@@ -113,6 +122,12 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
                   TextField(controller: _cityCtrl, decoration: const InputDecoration(labelText: 'المدينة', hintText: 'دمياط')),
                   const SizedBox(height: 10),
                   TextField(controller: _areaCtrl, decoration: const InputDecoration(labelText: 'المنطقة (اختياري)')),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _contactPhoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'رقم تواصل العملاء (اختياري)', hintText: 'رقم مختلف عن رقم تسجيل الدخول، يظهر للعملاء'),
+                  ),
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
