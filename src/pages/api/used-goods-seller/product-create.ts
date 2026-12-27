@@ -43,6 +43,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (errText.includes('seller_not_registered')) errCode = 'seller_not_registered';
     else if (errText.includes('seller_not_active')) errCode = 'seller_not_active';
     else if (errText.includes('service_unavailable')) errCode = 'service_unavailable';
+    else if (errText.includes('merchant_not_verified')) errCode = 'merchant_not_verified';
     return new Response(JSON.stringify({ error: errCode }), { status: 422 });
   }
   return new Response(JSON.stringify({ ok: true, product: await res.json() }), { status: 200, headers: { 'Content-Type': 'application/json' } });

@@ -70,8 +70,9 @@ class UsedGoodsSellerRepository {
   }
 
   /// Returns (ok, error) — error is one of 'seller_not_registered',
-  /// 'seller_not_active', 'service_unavailable', 'network_error', or null
-  /// on success, matching usedMarketSellerApi.ts's createProduct().
+  /// 'seller_not_active', 'service_unavailable', 'merchant_not_verified',
+  /// 'network_error', or null on success, matching
+  /// usedMarketSellerApi.ts's createProduct().
   Future<(bool ok, String? error, String? productId)> createProduct({
     required String categoryId,
     required String title,

@@ -18,7 +18,18 @@ async function securePost<T>(apiPath: string, apiBody: Record<string, unknown>):
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(apiBody),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // Our own API routes send a JSON { error: '<code>' } body on a
+      // non-200 failure (e.g. merchant_not_verified) — pass it through so
+      // callers can map specific error codes instead of only ever seeing
+      // a generic failure (this previously discarded that body entirely,
+      // silently breaking every error-code mapping below).
+      try {
+        const parsed = await res.json();
+        if (parsed && typeof parsed === 'object' && 'error' in parsed) return parsed as T;
+      } catch { /* non-JSON error body — fall through to null */ }
+      return null;
+    }
     return await res.json();
   } catch {
     return null;
