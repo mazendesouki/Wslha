@@ -148,6 +148,8 @@ const FILTERS: { value: string; label: string }[] = [
 </style>
 
 <script>
+  import { fetchUnifiedOrders, type UnifiedOrder } from '../utils/ordersApi';
+
   /* ── Filter logic ──────────────────────────────────────── */
   const filters = document.querySelectorAll<HTMLButtonElement>('.orders-filter');
   const empty   = document.getElementById('orders-empty') as HTMLElement;
@@ -241,7 +243,54 @@ const FILTERS: { value: string; label: string }[] = [
     } catch { /* storage unavailable */ }
   }
 
-  renderRealOrders();
+  const KIND_ICON: Record<UnifiedOrder['kind'], string> = {
+    store: '🛍️', marketplace: '🏷️', freelancer: '🧰',
+  };
+  const KIND_STATUS_CLS: Record<UnifiedOrder['statusKind'], string> = {
+    active: 'order-row__status--active', delivered: 'order-row__status--delivered', cancelled: 'order-row__status--cancelled',
+  };
+
+  function renderUnifiedOrders(orders: UnifiedOrder[]): void {
+    const list = document.getElementById('orders-list') as HTMLElement;
+    if (!orders.length) { applyFilter('all'); return; }
+
+    empty.classList.remove('is-visible');
+
+    orders.forEach(order => {
+      const trackLink = order.trackUrl ? `<a href="${order.trackUrl}" class="order-row__track">تتبع ←</a>` : '';
+      const article = document.createElement('article');
+      article.className = 'order-row';
+      article.dataset.status = order.statusKind;
+      article.innerHTML = `
+        <div class="order-row__icon" aria-hidden="true">${KIND_ICON[order.kind]}</div>
+        <div>
+          <p class="order-row__id">${order.title}</p>
+          <p class="order-row__meta">${order.subtitle || ''}</p>
+          <p class="order-row__date">${formatDate(order.createdAt)}</p>
+        </div>
+        <div class="order-row__side">
+          <span class="order-row__price">${order.total != null ? order.total + ' ج.م' : ''}</span>
+          <span class="order-row__status ${KIND_STATUS_CLS[order.statusKind]}">${order.statusLabel}</span>
+          ${trackLink}
+        </div>`;
+      list.appendChild(article);
+    });
+    applyFilter('all');
+  }
+
+  async function init(): Promise<void> {
+    let user: { phone?: string } = {};
+    try { user = JSON.parse(localStorage.getItem('wslha_user') || '{}') || {}; } catch { /* ignore */ }
+
+    if (user.phone) {
+      const orders = await fetchUnifiedOrders();
+      renderUnifiedOrders(orders);
+    } else {
+      renderRealOrders();
+    }
+  }
+
+  init();
 </script>
 
 <Layout
