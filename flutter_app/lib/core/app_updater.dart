@@ -36,6 +36,28 @@ class ApkInstallException implements Exception {
 /// boundary this can't and shouldn't try to bypass. What changes is that
 /// the download + the handoff into that install screen both happen
 /// in-app instead of needing a trip through the browser and Downloads.
+///
+/// Neither the initial connection nor the byte stream had a timeout
+/// before this: on a poor connection (weak signal, a dead cell tower
+/// hop, wifi that's technically "connected" but passing no traffic),
+/// `http.Client().send()` or the chunk stream could simply never
+/// complete — no exception, no progress, forever. The caller's `catch`
+/// only ever fires on an actual error, so the user was left staring at
+/// a progress bar frozen at whatever percentage it last reached, with
+/// no feedback and no way to recover short of force-closing the app.
+/// A _stallTimeout bounds both: the connect step via a plain Future
+/// timeout (nothing to receive yet, so one deadline is enough), and the
+/// download itself via Stream.timeout(), which resets on every chunk —
+/// so a slow-but-steady download over a weak connection is never cut
+/// off, only a connection that goes fully silent for the full window
+/// is. The resulting TimeoutException's toString() contains
+/// "TimeoutException", which error_messages.dart's isConnectivityError()
+/// already recognizes, so update_required_screen.dart shows the same
+/// friendly network-error message (and its "open in browser" fallback)
+/// it already shows for any other dropped connection — no changes
+/// needed there.
+const _stallTimeout = Duration(seconds: 20);
+
 Future<void> downloadAndInstallApk(
   String apkUrl, {
   required void Function(double? progress) onProgress,
@@ -45,7 +67,7 @@ Future<void> downloadAndInstallApk(
 
   final http.StreamedResponse response;
   try {
-    response = await http.Client().send(http.Request('GET', Uri.parse(apkUrl)));
+    response = await http.Client().send(http.Request('GET', Uri.parse(apkUrl))).timeout(_stallTimeout);
   } catch (e) {
     throw ApkDownloadException('$e');
   }
@@ -57,7 +79,7 @@ Future<void> downloadAndInstallApk(
   var received = 0;
   final sink = file.openWrite();
   try {
-    await response.stream.listen((chunk) {
+    await response.stream.timeout(_stallTimeout).listen((chunk) {
       sink.add(chunk);
       received += chunk.length;
       if (total != null && total > 0) onProgress(received / total);
