@@ -65,29 +65,32 @@ Future<void> downloadAndInstallApk(
   final dir = await getTemporaryDirectory();
   final file = File('${dir.path}/wslha-update.apk');
 
-  final http.StreamedResponse response;
+  // One try/catch covering both the connect and the stream steps — they
+  // used to each have their own identical "wrap as ApkDownloadException"
+  // catch block, which was flagged as duplicated code. The `on
+  // ApkDownloadException` clause keeps the status-code check's message
+  // passing through unwrapped, same as before this was merged.
+  IOSink? sink;
   try {
-    response = await http.Client().send(http.Request('GET', Uri.parse(apkUrl))).timeout(_stallTimeout);
-  } catch (e) {
-    throw ApkDownloadException('$e');
-  }
-  if (response.statusCode != 200) {
-    throw ApkDownloadException('http_${response.statusCode}');
-  }
+    final response = await http.Client().send(http.Request('GET', Uri.parse(apkUrl))).timeout(_stallTimeout);
+    if (response.statusCode != 200) {
+      throw ApkDownloadException('http_${response.statusCode}');
+    }
 
-  final total = response.contentLength;
-  var received = 0;
-  final sink = file.openWrite();
-  try {
+    final total = response.contentLength;
+    var received = 0;
+    sink = file.openWrite();
     await response.stream.timeout(_stallTimeout).listen((chunk) {
-      sink.add(chunk);
+      sink!.add(chunk);
       received += chunk.length;
       if (total != null && total > 0) onProgress(received / total);
     }).asFuture<void>();
+  } on ApkDownloadException {
+    rethrow;
   } catch (e) {
     throw ApkDownloadException('$e');
   } finally {
-    await sink.close();
+    await sink?.close();
   }
 
   final result = await OpenFilex.open(file.path);
