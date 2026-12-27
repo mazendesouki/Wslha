@@ -125,7 +125,8 @@ class _UsedGoodsSellerProductsScreenState extends State<UsedGoodsSellerProductsS
             ),
       body: SafeArea(
         child: Column(children: [
-          const BrandedHeader(title: '📦 منتجاتي'),
+          BrandedHeader(title: _seller?.sellerType == 'commercial' ? '🏪 لوحة تحكم التاجر' : '📦 منتجاتي'),
+          if (_seller?.sellerType == 'commercial') _businessCard(_seller!),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -147,6 +148,66 @@ class _UsedGoodsSellerProductsScreenState extends State<UsedGoodsSellerProductsS
           ),
         ]),
       ),
+    );
+  }
+
+  static const _verifyBadgeText = <String, String>{
+    'verified': 'موثّق',
+    'pending': 'قيد المراجعة',
+    'unverified': 'غير موثّق',
+    'rejected': 'مرفوض',
+  };
+  static const _verifyBadgeColors = <String, Color>{
+    'verified': Color(0xFFDCFCE7),
+    'pending': Color(0xFFFEF9C3),
+    'unverified': Color(0xFFFEE2E2),
+    'rejected': Color(0xFFFEE2E2),
+  };
+  static const _verifyBadgeTextColors = <String, Color>{
+    'verified': Color(0xFF166534),
+    'pending': Color(0xFF854D0E),
+    'unverified': Color(0xFF991B1B),
+    'rejected': Color(0xFF991B1B),
+  };
+
+  Widget _businessCard(UsedSellerProfile seller) {
+    final status = seller.verificationStatus;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primary, width: 1.5),
+      ),
+      child: Row(children: [
+        const Text('🏢', style: TextStyle(fontSize: 28)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(
+                child: Text(
+                  seller.legalEntityName ?? seller.displayName,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(color: _verifyBadgeColors[status], borderRadius: BorderRadius.circular(999)),
+                child: Text(_verifyBadgeText[status] ?? status, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _verifyBadgeTextColors[status])),
+              ),
+            ]),
+            const SizedBox(height: 2),
+            Text(
+              seller.commercialRegistrationNumber != null ? 'سجل تجاري: ${seller.commercialRegistrationNumber}' : 'بدون سجل تجاري مسجّل',
+              style: const TextStyle(fontSize: 12, color: AppColors.textFaint),
+            ),
+          ]),
+        ),
+      ]),
     );
   }
 
