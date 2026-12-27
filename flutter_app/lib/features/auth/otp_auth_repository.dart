@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+import '../../core/api_session.dart';
 import '../../core/phone_utils.dart';
 import '../../core/session.dart';
 import '../../core/supabase_client.dart';
@@ -53,33 +54,23 @@ class OtpAuthRepository {
     }
   }
 
-  /// Verifies the code, then loads the (already-existing) account row via
-  /// the same narrow RPC every other screen uses, and returns it as a
-  /// UserSession — same shape the password-login flow produces.
+  /// Verifies the code via /api/auth/login-otp — that route checks it
+  /// server-side and starts a real ApiSession session in the same step
+  /// (verify_otp_code is single-use, so it must be checked exactly once;
+  /// this used to call it directly here, build a local-only UserSession
+  /// from the result, and never establish an ApiSession token at all,
+  /// silently breaking every token-verified feature — follow, cart,
+  /// checkout, wallet, profile — for anyone who logged in this way).
   Future<UserSession> verifyCode(String phoneInput, String code) async {
     final local = normalizeEgyptianPhone(phoneInput);
-    final verifyRes = await http.post(
-      Uri.parse('$supabaseUrl/rest/v1/rpc/verify_otp_code'),
-      headers: _sbHeaders,
-      body: jsonEncode({'p_phone': local, 'p_code': code.trim()}),
-    );
-    final ok = verifyRes.statusCode == 200 && jsonDecode(verifyRes.body) == true;
-    if (!ok) throw Exception('bad_code');
-
-    final lookup = await http.post(
-      Uri.parse('$supabaseUrl/rest/v1/rpc/lookup_account'),
-      headers: _sbHeaders,
-      body: jsonEncode({'p_phone': local}),
-    );
-    final rows = lookup.statusCode == 200 ? jsonDecode(lookup.body) as List : [];
-    if (rows.isEmpty) throw Exception('account_not_found');
-    final row = rows.first as Map<String, dynamic>;
+    final account = await ApiSession.loginOtp(local, code.trim());
+    if (account == null) throw Exception('bad_code');
 
     return UserSession(
-      name: row['name'] as String? ?? '',
-      phone: row['phone'] as String,
-      role: row['role'] as String? ?? 'customer',
-      city: row['city'] as String?,
+      name: account['name'] as String? ?? '',
+      phone: account['phone'] as String,
+      role: account['role'] as String? ?? 'customer',
+      city: account['city'] as String?,
       loginAt: DateTime.now().toIso8601String(),
     );
   }

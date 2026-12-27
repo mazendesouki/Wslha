@@ -114,6 +114,36 @@ class ApiSession {
     }
   }
 
+  /// Starts a signed session via POST /api/auth/login-otp — the email-code
+  /// counterpart to [login], for otp_auth_repository.dart's verifyCode().
+  /// That endpoint checks the code itself server-side (verify_otp_code is
+  /// single-use, so the caller must not check it separately beforehand),
+  /// so this takes the phone + raw code, not a pre-verified flag. Same
+  /// null-on-failure / token-on-success contract as [login].
+  static Future<Map<String, dynamic>?> loginOtp(String phone, String code) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$apiBaseUrl/api/auth/login-otp'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'phone': phone, 'code': code}),
+      ).timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return null;
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+
+      _accessToken = decoded['accessToken'] as String?;
+      final expiresIn = (decoded['expiresIn'] as num?)?.toInt() ?? 900;
+      _accessTokenExpiresAt = DateTime.now().add(Duration(seconds: expiresIn));
+      final cookie = _extractCookie(res);
+      if (cookie != null) {
+        _refreshCookie = cookie;
+        await _persistCookie(cookie);
+      }
+      return decoded['account'] as Map<String, dynamic>?;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Revokes the whole session family server-side and clears local state.
   /// Safe to call even if there's no active token-based session (a user
   /// who never re-logged-in since this feature shipped) — it's a no-op
