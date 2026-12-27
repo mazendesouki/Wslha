@@ -247,6 +247,28 @@ class ApiSession {
     }
   }
 
+  /// Multipart upload to a token-protected proxy route (currently only
+  /// /api/used-goods-seller/upload) — mirrors src/utils/usedMarketSellerApi.ts's
+  /// uploadSellerFile(), which POSTs a FormData body instead of JSON.
+  /// Same null-means-fall-back contract as [postJson].
+  static Future<Map<String, dynamic>?> postMultipart(String path, Map<String, String> fields, String fileField, List<int> bytes, String filename) async {
+    final token = await getValidAccessToken();
+    if (token == null) return null;
+    try {
+      final req = http.MultipartRequest('POST', Uri.parse('$apiBaseUrl$path'))
+        ..headers['Authorization'] = 'Bearer $token'
+        ..fields.addAll(fields)
+        ..files.add(http.MultipartFile.fromBytes(fileField, bytes, filename: filename));
+      final streamed = await req.send().timeout(const Duration(seconds: 30));
+      final res = await http.Response.fromStream(streamed);
+      if (res.statusCode != 200) return null;
+      if (res.body.isEmpty) return <String, dynamic>{};
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Same as [postJson], but for routes (src/pages/api/orders|rides|dispatch/*)
   /// that pass a security-definer RPC's raw response straight through —
   /// unlike the Map-shaped routes [postJson] targets, those RPCs return a
