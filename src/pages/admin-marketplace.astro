@@ -586,6 +586,14 @@ import Layout from '../components/layout.astro';
     preparing: 'بانتظار سائق', on_the_way: 'في الطريق',
     delivered: 'تم التسليم', cancelled: 'ملغي',
   };
+  // security-322: local copy of admin.astro's VC_CATEGORY_AR (this page
+  // doesn't share a module with admin.astro) — just the categories
+  // required_vehicle_categories_for_order() can actually return.
+  const DELIVERY_VC_AR: Record<string, string> = {
+    sedan: '🚗 سيدان', motorcycle: '🏍️ دراجة نارية', cargo: '📦 سيارة نقل',
+    box_truck: '🚛 نقل بصندوق مغلق', flatbed: '🛻 نقالة (سطحة)',
+  };
+  const vcLabel = (c: string) => DELIVERY_VC_AR[c] || c;
   async function loadDeliveries() {
     const rows = await adminRpc('admin_marketplace_list_seller_deliveries');
     const list = document.getElementById('deliveries-list')!;
@@ -599,6 +607,11 @@ import Layout from '../components/layout.astro';
             <span class="adm-badge adm-badge--${d.order_status}">${DELIVERY_STATUS_LABELS[d.order_status] || escapeHtml(d.order_status || '—')}</span>
             <div class="adm-meta">العميل: ${escapeHtml(d.customer_phone)} · ${fmt(d.delivery_fee)} ج.م</div>
             <div class="adm-meta">السائق: ${d.driver_phone ? `${escapeHtml(d.driver_name || '')} (${escapeHtml(d.driver_phone)})` : 'لم يُسنَد بعد'}</div>
+            <div class="adm-meta">
+              العربية المطلوبة: ${(d.required_vehicle_categories || []).map(vcLabel).join(' أو ')}
+              ${d.driver_phone ? ` · عربية السائق: ${d.driver_vehicle_category ? vcLabel(d.driver_vehicle_category) : '—'}
+                <span class="adm-badge adm-badge--${d.vehicle_match ? 'approved' : 'rejected'}">${d.vehicle_match ? '✅ متطابقة' : '⚠️ غير متطابقة'}</span>` : ''}
+            </div>
           </div>
           <div class="adm-actions">
             <button data-refund-checkout="${d.checkout_order_id}" data-refund-seller-order="${d.seller_order_id}">📩 طلب استرداد</button>
