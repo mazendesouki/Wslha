@@ -212,8 +212,10 @@ class _UsedGoodsSellerProductFormScreenState extends State<UsedGoodsSellerProduc
       );
       if (ok) ok = await _sellerRepo.setProductQuantity(widget.productId!, quantity);
       if (ok) await _sellerRepo.setProductImages(widget.productId!, images);
-      var submitOk = true;
-      if (ok && !saveAsDraft && !_liveEdit) submitOk = await _sellerRepo.submitProductForReview(widget.productId!);
+      var submitOk = true; String? submitError;
+      if (ok && !saveAsDraft && !_liveEdit) {
+        (submitOk, submitError) = await _sellerRepo.submitProductForReview(widget.productId!);
+      }
       if (!mounted) return;
       setState(() => _submitting = false);
       if (!ok) {
@@ -221,7 +223,9 @@ class _UsedGoodsSellerProductFormScreenState extends State<UsedGoodsSellerProduc
         return;
       }
       if (!submitOk) {
-        setState(() => _error = 'تم حفظ التعديلات، لكن تعذر إرسال المنتج للمراجعة');
+        setState(() => _error = submitError == 'merchant_not_verified'
+            ? 'تم حفظ التعديلات، لكن يجب إكمال توثيق حسابك التجاري من موقع وصّلها قبل إرسال المنتج للمراجعة'
+            : 'تم حفظ التعديلات، لكن تعذر إرسال المنتج للمراجعة');
         return;
       }
       Navigator.of(context).pop(true);
@@ -254,6 +258,7 @@ class _UsedGoodsSellerProductFormScreenState extends State<UsedGoodsSellerProduc
         'seller_not_registered': 'سجّل كبائع أولاً',
         'seller_not_active': 'حسابك كبائع غير نشط حاليًا',
         'service_unavailable': 'خدمة سوق المستعمل غير متاحة حاليًا',
+        'merchant_not_verified': 'يجب إكمال توثيق حسابك التجاري من موقع وصّلها قبل نشر إعلان — يمكنك حفظه كمسودة',
       };
       setState(() => _error = messages[error] ?? 'تعذر حفظ المنتج، حاول مرة أخرى');
       return;

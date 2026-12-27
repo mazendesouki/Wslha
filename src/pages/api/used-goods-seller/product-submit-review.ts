@@ -22,7 +22,11 @@ export const POST: APIRoute = async ({ request }) => {
     method: 'POST',
     body: JSON.stringify({ p_seller_phone: payload.sub, p_product_id: product_id }),
   });
-  if (!res.ok) return new Response(JSON.stringify({ error: 'submit_failed' }), { status: 502 });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    const errCode = errText.includes('merchant_not_verified') ? 'merchant_not_verified' : 'submit_failed';
+    return new Response(JSON.stringify({ error: errCode }), { status: 422 });
+  }
   const ok = await res.json();
   return new Response(JSON.stringify({ ok: !!ok }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };

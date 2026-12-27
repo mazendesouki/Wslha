@@ -44,6 +44,17 @@ import Layout from '../../components/layout.astro';
       <label for="usv-contact-phone">رقم تواصل العملاء (اختياري)</label>
       <input id="usv-contact-phone" type="tel" placeholder="رقم مختلف عن رقم تسجيل الدخول، يظهر للعملاء">
 
+      <div id="usv-commercial-fields" style="display:none">
+        <label for="usv-legal-name">الاسم القانوني للمنشأة</label>
+        <input id="usv-legal-name" type="text">
+
+        <label for="usv-creg-num">رقم السجل التجاري</label>
+        <input id="usv-creg-num" type="text">
+
+        <label for="usv-tax-id">الرقم الضريبي (إن وجد)</label>
+        <input id="usv-tax-id" type="text">
+      </div>
+
       <div id="usv-profile-msg" class="usv-msg" style="display:none"></div>
       <button id="usv-save-profile" class="usv-submit" type="button">حفظ التعديلات</button>
     </div>
@@ -54,9 +65,9 @@ import Layout from '../../components/layout.astro';
       <div id="usv-verify-form">
         <label for="usv-doc-type">نوع المستند</label>
         <select id="usv-doc-type">
-          <option value="national_id">بطاقة الرقم القومي</option>
-          <option value="commercial_register">السجل التجاري</option>
-          <option value="tax_card">البطاقة الضريبية</option>
+          <option value="national_id" data-for="individual">بطاقة الرقم القومي</option>
+          <option value="commercial_register" data-for="commercial">السجل التجاري</option>
+          <option value="tax_card" data-for="commercial">البطاقة الضريبية</option>
         </select>
         <label for="usv-doc-file">رفع المستند</label>
         <input id="usv-doc-file" type="file" accept="image/*,.pdf">
@@ -92,6 +103,19 @@ import Layout from '../../components/layout.astro';
     (document.getElementById('usv-city') as HTMLInputElement).value = seller.city || '';
     (document.getElementById('usv-area') as HTMLInputElement).value = seller.area || '';
     (document.getElementById('usv-contact-phone') as HTMLInputElement).value = seller.contact_phone || '';
+    if (sellerType === 'commercial') {
+      (document.getElementById('usv-commercial-fields') as HTMLElement).style.display = '';
+      (document.getElementById('usv-legal-name') as HTMLInputElement).value = seller.legal_entity_name || '';
+      (document.getElementById('usv-creg-num') as HTMLInputElement).value = seller.commercial_registration_number || '';
+      (document.getElementById('usv-tax-id') as HTMLInputElement).value = seller.tax_id || '';
+    }
+    // Only offer the document type(s) that match this seller's own type
+    // (marketplace_submit_seller_verification rejects a mismatch server-side too).
+    document.querySelectorAll('#usv-doc-type option').forEach((opt) => {
+      (opt as HTMLOptionElement).hidden = (opt as HTMLElement).dataset.for !== sellerType;
+    });
+    const firstMatch = document.querySelector(`#usv-doc-type option[data-for="${sellerType}"]`) as HTMLOptionElement | null;
+    if (firstMatch) (document.getElementById('usv-doc-type') as HTMLSelectElement).value = firstMatch.value;
     avatarUrl = seller.avatar_url;
     if (avatarUrl) {
       const img = document.getElementById('usv-avatar') as HTMLImageElement;
@@ -125,6 +149,9 @@ import Layout from '../../components/layout.astro';
     const city = (document.getElementById('usv-city') as HTMLInputElement).value.trim();
     const area = (document.getElementById('usv-area') as HTMLInputElement).value.trim();
     const contactPhoneRaw = (document.getElementById('usv-contact-phone') as HTMLInputElement).value.trim();
+    const legalEntityName = (document.getElementById('usv-legal-name') as HTMLInputElement).value.trim();
+    const commercialRegNumber = (document.getElementById('usv-creg-num') as HTMLInputElement).value.trim();
+    const taxId = (document.getElementById('usv-tax-id') as HTMLInputElement).value.trim();
     const msgBox = document.getElementById('usv-profile-msg') as HTMLElement;
     const btn = document.getElementById('usv-save-profile') as HTMLButtonElement;
 
@@ -138,12 +165,22 @@ import Layout from '../../components/layout.astro';
       msgBox.style.display = '';
       return;
     }
+    if (sellerType === 'commercial' && (!legalEntityName || !commercialRegNumber)) {
+      msgBox.textContent = 'أدخل الاسم القانوني للمنشأة ورقم السجل التجاري';
+      msgBox.style.display = '';
+      return;
+    }
     const contactPhone = contactPhoneRaw ? normalizeEgyptianPhone(contactPhoneRaw) : undefined;
     btn.disabled = true;
     // registerSeller doubles as an upsert: marketplace_register_seller
     // updates the existing row when the phone is already registered.
     const { registerSeller } = await import('../../utils/usedMarketSellerApi');
-    const updated = await registerSeller({ sellerType, displayName, bio, avatarUrl: avatarUrl || undefined, city, area, contactPhone });
+    const updated = await registerSeller({
+      sellerType, displayName, bio, avatarUrl: avatarUrl || undefined, city, area, contactPhone,
+      legalEntityName: sellerType === 'commercial' ? legalEntityName : undefined,
+      commercialRegistrationNumber: sellerType === 'commercial' ? commercialRegNumber : undefined,
+      taxId: sellerType === 'commercial' ? (taxId || undefined) : undefined,
+    });
     btn.disabled = false;
     msgBox.textContent = updated ? 'تم حفظ التعديلات' : 'تعذر الحفظ، حاول مرة أخرى';
     msgBox.style.display = '';

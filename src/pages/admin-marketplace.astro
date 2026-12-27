@@ -360,6 +360,7 @@ import Layout from '../components/layout.astro';
             <span class="adm-badge adm-badge--${s.status}">${SELLER_STATUS_LABELS[s.status] || s.status}</span>
             ${s.is_verified ? '<span class="adm-badge adm-badge--verified">موثّق</span>' : ''}
             <div class="adm-meta">${escapeHtml(s.seller_phone)} · ${s.seller_type === 'commercial' ? 'تاجر' : 'فردي'} · ${escapeHtml(s.city || '')}</div>
+            ${s.seller_type === 'commercial' ? `<div class="adm-meta">${escapeHtml(s.legal_entity_name || '—')} · سجل تجاري: ${escapeHtml(s.commercial_registration_number || '—')}${s.tax_id ? ` · ضريبي: ${escapeHtml(s.tax_id)}` : ''}</div>` : ''}
           </div>
           <div class="adm-actions">
             ${s.status !== 'active' ? `<button data-seller="${s.seller_phone}" data-status="active">تفعيل</button>` : ''}
@@ -388,7 +389,8 @@ import Layout from '../components/layout.astro';
         <div class="adm-row">
           <div>
             <strong>${escapeHtml(v.seller_display_name || v.seller_phone)}</strong>
-            <div class="adm-meta">${escapeHtml(v.seller_phone)} · نوع المستند: ${escapeHtml(v.document_type)}</div>
+            <div class="adm-meta">${escapeHtml(v.seller_phone)} · ${v.seller_type === 'commercial' ? 'تاجر' : 'فردي'} · نوع المستند: ${escapeHtml(v.document_type)}</div>
+            ${v.seller_type === 'commercial' ? `<div class="adm-meta">${escapeHtml(v.legal_entity_name || '—')} · سجل تجاري: ${escapeHtml(v.commercial_registration_number || '—')}${v.tax_id ? ` · ضريبي: ${escapeHtml(v.tax_id)}` : ''}</div>` : ''}
           </div>
           <div class="adm-actions">
             <button data-view-doc="${escapeHtml(v.document_url)}">عرض المستند</button>

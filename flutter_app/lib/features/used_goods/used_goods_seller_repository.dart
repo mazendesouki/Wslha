@@ -22,6 +22,9 @@ class UsedGoodsSellerRepository {
     String? city,
     String? area,
     String? contactPhone,
+    String? legalEntityName,
+    String? commercialRegistrationNumber,
+    String? taxId,
   }) async {
     final r = await ApiSession.postJson('/api/used-goods-seller/register', {
       'seller_type': sellerType,
@@ -31,6 +34,9 @@ class UsedGoodsSellerRepository {
       if (city != null) 'city': city,
       if (area != null) 'area': area,
       if (contactPhone != null) 'contact_phone': contactPhone,
+      if (legalEntityName != null) 'legal_entity_name': legalEntityName,
+      if (commercialRegistrationNumber != null) 'commercial_registration_number': commercialRegistrationNumber,
+      if (taxId != null) 'tax_id': taxId,
     });
     final seller = r?['seller'] as Map<String, dynamic>?;
     return seller == null ? null : UsedSellerProfile.fromJson(seller);
@@ -140,9 +146,11 @@ class UsedGoodsSellerRepository {
     return r?['ok'] == true;
   }
 
-  Future<bool> submitProductForReview(String productId) async {
+  Future<(bool ok, String? error)> submitProductForReview(String productId) async {
     final r = await ApiSession.postJson('/api/used-goods-seller/product-submit-review', {'product_id': productId});
-    return r?['ok'] == true;
+    if (r == null) return (false, 'network_error');
+    if (r['error'] != null) return (false, r['error'] as String);
+    return (r['ok'] == true, null);
   }
 
   Future<bool> setProductQuantity(String productId, int quantity) async {

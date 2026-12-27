@@ -40,6 +40,21 @@ import Layout from '../../components/layout.astro';
       <label for="usr-contact-phone">رقم تواصل العملاء (اختياري)</label>
       <input id="usr-contact-phone" type="tel" placeholder="رقم مختلف عن رقم تسجيل الدخول، يظهر للعملاء">
 
+      <div id="usr-individual-note" style="font-size:var(--text-sm);color:var(--color-text-muted);margin-top:var(--sp-3)">
+        سيتم استخدام بيانات حسابك الحالية (الاسم، البريد الإلكتروني، الرقم القومي) للتوثيق — فقط ارفع صورة بطاقتك من إعدادات الحساب بعد التسجيل.
+      </div>
+
+      <div id="usr-commercial-fields" style="display:none">
+        <label for="usr-legal-name">الاسم القانوني للمنشأة</label>
+        <input id="usr-legal-name" type="text" placeholder="مثال: شركة أحمد للتجارة العامة">
+
+        <label for="usr-creg-num">رقم السجل التجاري</label>
+        <input id="usr-creg-num" type="text">
+
+        <label for="usr-tax-id">الرقم الضريبي (إن وجد)</label>
+        <input id="usr-tax-id" type="text">
+      </div>
+
       <div id="usr-error" class="usr-error" style="display:none"></div>
       <button id="usr-submit" class="usr-submit" type="button">تسجيل</button>
     </div>
@@ -52,6 +67,16 @@ import Layout from '../../components/layout.astro';
 
   const submitBtn = document.getElementById('usr-submit') as HTMLButtonElement;
   const errBox = document.getElementById('usr-error') as HTMLElement;
+  const individualNote = document.getElementById('usr-individual-note') as HTMLElement;
+  const commercialFields = document.getElementById('usr-commercial-fields') as HTMLElement;
+
+  function syncTypeFields() {
+    const sellerType = (document.querySelector('input[name="seller-type"]:checked') as HTMLInputElement).value;
+    individualNote.style.display = sellerType === 'individual' ? '' : 'none';
+    commercialFields.style.display = sellerType === 'commercial' ? '' : 'none';
+  }
+  document.querySelectorAll('input[name="seller-type"]').forEach((el) => el.addEventListener('change', syncTypeFields));
+  syncTypeFields();
 
   submitBtn.addEventListener('click', async () => {
     const sellerType = (document.querySelector('input[name="seller-type"]:checked') as HTMLInputElement).value as 'individual' | 'commercial';
@@ -60,6 +85,9 @@ import Layout from '../../components/layout.astro';
     const city = (document.getElementById('usr-city') as HTMLInputElement).value.trim();
     const area = (document.getElementById('usr-area') as HTMLInputElement).value.trim();
     const contactPhoneRaw = (document.getElementById('usr-contact-phone') as HTMLInputElement).value.trim();
+    const legalEntityName = (document.getElementById('usr-legal-name') as HTMLInputElement).value.trim();
+    const commercialRegNumber = (document.getElementById('usr-creg-num') as HTMLInputElement).value.trim();
+    const taxId = (document.getElementById('usr-tax-id') as HTMLInputElement).value.trim();
 
     if (displayName.length < 2) {
       errBox.textContent = 'أدخل اسم المتجر/البائع';
@@ -71,10 +99,20 @@ import Layout from '../../components/layout.astro';
       errBox.style.display = '';
       return;
     }
+    if (sellerType === 'commercial' && (!legalEntityName || !commercialRegNumber)) {
+      errBox.textContent = 'أدخل الاسم القانوني للمنشأة ورقم السجل التجاري';
+      errBox.style.display = '';
+      return;
+    }
     const contactPhone = contactPhoneRaw ? normalizeEgyptianPhone(contactPhoneRaw) : undefined;
     submitBtn.disabled = true;
     errBox.style.display = 'none';
-    const seller = await registerSeller({ sellerType, displayName, bio: bio || undefined, city: city || undefined, area: area || undefined, contactPhone });
+    const seller = await registerSeller({
+      sellerType, displayName, bio: bio || undefined, city: city || undefined, area: area || undefined, contactPhone,
+      legalEntityName: sellerType === 'commercial' ? legalEntityName : undefined,
+      commercialRegistrationNumber: sellerType === 'commercial' ? commercialRegNumber : undefined,
+      taxId: sellerType === 'commercial' ? (taxId || undefined) : undefined,
+    });
     submitBtn.disabled = false;
     if (!seller) {
       errBox.textContent = 'سجّل الدخول أولاً، أو حدث خطأ — حاول مرة أخرى';

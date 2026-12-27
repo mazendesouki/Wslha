@@ -23,6 +23,9 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
   final _cityCtrl = TextEditingController();
   final _areaCtrl = TextEditingController();
   final _contactPhoneCtrl = TextEditingController();
+  final _legalNameCtrl = TextEditingController();
+  final _cregNumCtrl = TextEditingController();
+  final _taxIdCtrl = TextEditingController();
   String _sellerType = 'individual';
   bool _submitting = false;
   String? _error;
@@ -34,6 +37,9 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
     _cityCtrl.dispose();
     _areaCtrl.dispose();
     _contactPhoneCtrl.dispose();
+    _legalNameCtrl.dispose();
+    _cregNumCtrl.dispose();
+    _taxIdCtrl.dispose();
     super.dispose();
   }
 
@@ -47,6 +53,11 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
       setState(() => _error = egPhoneError);
       return;
     }
+    final isCommercial = _sellerType == 'commercial';
+    if (isCommercial && (_legalNameCtrl.text.trim().isEmpty || _cregNumCtrl.text.trim().isEmpty)) {
+      setState(() => _error = 'أدخل الاسم القانوني للمنشأة ورقم السجل التجاري');
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -58,6 +69,9 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
       city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
       area: _areaCtrl.text.trim().isEmpty ? null : _areaCtrl.text.trim(),
       contactPhone: contactPhoneRaw.isEmpty ? null : normalizeEgyptianPhone(contactPhoneRaw),
+      legalEntityName: isCommercial ? _legalNameCtrl.text.trim() : null,
+      commercialRegistrationNumber: isCommercial ? _cregNumCtrl.text.trim() : null,
+      taxId: isCommercial && _taxIdCtrl.text.trim().isNotEmpty ? _taxIdCtrl.text.trim() : null,
     );
     if (!mounted) return;
     setState(() => _submitting = false);
@@ -128,6 +142,19 @@ class _UsedGoodsSellerRegisterScreenState extends State<UsedGoodsSellerRegisterS
                     keyboardType: TextInputType.phone,
                     decoration: const InputDecoration(labelText: 'رقم تواصل العملاء (اختياري)', hintText: 'رقم مختلف عن رقم تسجيل الدخول، يظهر للعملاء'),
                   ),
+                  const SizedBox(height: 10),
+                  if (_sellerType == 'individual')
+                    Text(
+                      'سيتم استخدام بيانات حسابك الحالية (الاسم، البريد الإلكتروني، الرقم القومي) للتوثيق — فقط ارفع صورة بطاقتك من إعدادات الحساب بعد التسجيل.',
+                      style: TextStyle(fontSize: 12, color: AppColors.textFaint),
+                    )
+                  else ...[
+                    TextField(controller: _legalNameCtrl, decoration: const InputDecoration(labelText: 'الاسم القانوني للمنشأة', hintText: 'مثال: شركة أحمد للتجارة العامة')),
+                    const SizedBox(height: 10),
+                    TextField(controller: _cregNumCtrl, decoration: const InputDecoration(labelText: 'رقم السجل التجاري')),
+                    const SizedBox(height: 10),
+                    TextField(controller: _taxIdCtrl, decoration: const InputDecoration(labelText: 'الرقم الضريبي (إن وجد)')),
+                  ],
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,

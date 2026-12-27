@@ -37,6 +37,12 @@ export interface SellerProfile {
   // Separate from seller_phone (the account's own login phone, never
   // shown to customers) — an optional public contact number for the shop.
   contact_phone: string | null;
+  // Commercial-only business identity (null for individual sellers —
+  // those already have everything the marketplace needs on their own
+  // accounts row: name/phone/email/national_id, required since signup).
+  legal_entity_name: string | null;
+  commercial_registration_number: string | null;
+  tax_id: string | null;
   is_verified: boolean;
   verification_status: 'unverified' | 'pending' | 'verified' | 'rejected';
   rating: number;
@@ -154,10 +160,13 @@ export async function myProfile(): Promise<SellerProfile | null> {
 export async function registerSeller(input: {
   sellerType: 'individual' | 'commercial'; displayName: string; bio?: string; avatarUrl?: string;
   city?: string; area?: string; contactPhone?: string;
+  legalEntityName?: string; commercialRegistrationNumber?: string; taxId?: string;
 }): Promise<SellerProfile | null> {
   const r = await securePost<{ ok: true; seller: SellerProfile }>('/api/used-goods-seller/register', {
     seller_type: input.sellerType, display_name: input.displayName, bio: input.bio, avatar_url: input.avatarUrl,
     city: input.city, area: input.area, contact_phone: input.contactPhone,
+    legal_entity_name: input.legalEntityName, commercial_registration_number: input.commercialRegistrationNumber,
+    tax_id: input.taxId,
   });
   return r?.seller ?? null;
 }
@@ -229,9 +238,11 @@ export async function updateProduct(productId: string, input: Partial<ProductInp
   return !!r?.ok;
 }
 
-export async function submitProductForReview(productId: string): Promise<boolean> {
-  const r = await securePost<{ ok: boolean }>('/api/used-goods-seller/product-submit-review', { product_id: productId });
-  return !!r?.ok;
+export async function submitProductForReview(productId: string): Promise<{ ok: boolean; error?: string }> {
+  const r = await securePost<{ ok: boolean } | { error: string }>('/api/used-goods-seller/product-submit-review', { product_id: productId });
+  if (!r) return { ok: false, error: 'network_error' };
+  if ('error' in r) return { ok: false, error: r.error };
+  return { ok: !!r.ok };
 }
 
 export async function setProductQuantity(productId: string, quantity: number): Promise<boolean> {

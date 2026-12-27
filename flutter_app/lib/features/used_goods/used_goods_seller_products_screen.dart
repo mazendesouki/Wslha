@@ -67,7 +67,12 @@ class _UsedGoodsSellerProductsScreenState extends State<UsedGoodsSellerProductsS
   }
 
   Future<void> _submitForReview(String id) async {
-    await _repo.submitProductForReview(id);
+    final (ok, error) = await _repo.submitProductForReview(id);
+    if (!ok && error == 'merchant_not_verified' && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أكمل توثيق حسابك التجاري من موقع وصّلها قبل إرسال المنتج للمراجعة')),
+      );
+    }
     _load();
   }
 

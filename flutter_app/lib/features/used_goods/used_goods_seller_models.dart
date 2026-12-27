@@ -14,6 +14,12 @@ class UsedSellerProfile {
   // Separate from sellerPhone (the account's own login phone, never shown
   // to customers) — an optional public contact number for the shop.
   final String? contactPhone;
+  // Commercial-only business identity (null for individual sellers —
+  // those already have everything the marketplace needs on their own
+  // accounts row: name/phone/email/national_id, required since signup).
+  final String? legalEntityName;
+  final String? commercialRegistrationNumber;
+  final String? taxId;
   final bool isVerified;
   final String verificationStatus; // unverified | pending | verified | rejected
   final num rating;
@@ -29,6 +35,9 @@ class UsedSellerProfile {
     this.city,
     this.area,
     this.contactPhone,
+    this.legalEntityName,
+    this.commercialRegistrationNumber,
+    this.taxId,
     required this.isVerified,
     required this.verificationStatus,
     required this.rating,
@@ -45,6 +54,9 @@ class UsedSellerProfile {
         city: j['city'] as String?,
         area: j['area'] as String?,
         contactPhone: j['contact_phone'] as String?,
+        legalEntityName: j['legal_entity_name'] as String?,
+        commercialRegistrationNumber: j['commercial_registration_number'] as String?,
+        taxId: j['tax_id'] as String?,
         isVerified: j['is_verified'] as bool? ?? false,
         verificationStatus: j['verification_status'] as String? ?? 'unverified',
         rating: (j['rating'] as num?) ?? 0,

@@ -259,12 +259,17 @@ import Layout from '../../components/layout.astro';
       let ok = await updateProduct(editId, data);
       if (ok) ok = await setProductQuantity(editId, data.quantity ?? 0);
       if (ok) await setProductImages(editId, images);
-      let submitOk = true;
-      if (ok && !saveAsDraft) submitOk = await submitProductForReview(editId);
+      let submitOk = true; let submitError: string | undefined;
+      if (ok && !saveAsDraft) { const r = await submitProductForReview(editId); submitOk = r.ok; submitError = r.error; }
       draftBtn.disabled = false;
       submitBtn.disabled = false;
       if (!ok) { showError('تعذر حفظ التعديلات، حاول مرة أخرى'); return; }
-      if (!submitOk) { showError('تم حفظ التعديلات، لكن تعذر إرسال المنتج للمراجعة'); return; }
+      if (!submitOk) {
+        showError(submitError === 'merchant_not_verified'
+          ? 'تم حفظ التعديلات، لكن يجب إكمال توثيق حسابك التجاري قبل إرسال المنتج للمراجعة'
+          : 'تم حفظ التعديلات، لكن تعذر إرسال المنتج للمراجعة');
+        return;
+      }
       window.location.href = '/used-goods-seller/products';
       return;
     }
@@ -277,6 +282,7 @@ import Layout from '../../components/layout.astro';
         seller_not_registered: 'سجّل كبائع أولاً',
         seller_not_active: 'حسابك كبائع غير نشط حاليًا',
         service_unavailable: 'خدمة سوق المستعمل غير متاحة حاليًا',
+        merchant_not_verified: 'يجب إكمال توثيق حسابك التجاري قبل نشر إعلان — يمكنك حفظه كمسودة',
       };
       showError(messages[result.error || ''] || 'تعذر حفظ المنتج، حاول مرة أخرى');
       return;

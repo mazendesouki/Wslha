@@ -239,7 +239,20 @@ class ApiSession {
         headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
         body: jsonEncode(body),
       ).timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) return null;
+      if (res.statusCode != 200) {
+        // Our own API routes send a JSON { error: '<code>' } body on a
+        // non-200 failure (e.g. merchant_not_verified) — pass it through
+        // so callers can map specific error codes instead of only ever
+        // seeing a generic failure (this previously discarded that body
+        // entirely, silently breaking every error-code mapping below).
+        if (res.body.isNotEmpty) {
+          try {
+            final parsed = jsonDecode(res.body);
+            if (parsed is Map<String, dynamic> && parsed['error'] != null) return parsed;
+          } catch (_) {}
+        }
+        return null;
+      }
       if (res.body.isEmpty) return <String, dynamic>{};
       return jsonDecode(res.body) as Map<String, dynamic>;
     } catch (_) {

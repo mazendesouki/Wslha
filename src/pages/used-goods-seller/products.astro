@@ -86,7 +86,10 @@ import Layout from '../../components/layout.astro';
     list.querySelectorAll<HTMLButtonElement>('[data-submit]').forEach(btn => {
       btn.addEventListener('click', async () => {
         btn.setAttribute('disabled', 'true');
-        await submitProductForReview(btn.dataset.submit!);
+        const r = await submitProductForReview(btn.dataset.submit!);
+        if (!r.ok && r.error === 'merchant_not_verified') {
+          alert('أكمل توثيق حسابك التجاري من إعدادات الحساب قبل إرسال المنتج للمراجعة');
+        }
         load();
       });
     });
