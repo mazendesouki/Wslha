@@ -1,0 +1,26 @@
+// وصّلها — POST /api/stores/toggle-follow
+import type { APIRoute } from 'astro';
+import { verifyAccessToken, svc } from '../../../lib/session';
+
+export const prerender = false;
+
+export const POST: APIRoute = async ({ request }) => {
+  const auth = request.headers.get('authorization');
+  const token = auth?.startsWith('Bearer ') ? auth.slice(7) : null;
+  if (!token) return new Response(JSON.stringify({ error: 'no_token' }), { status: 401 });
+  const payload = verifyAccessToken(token);
+  if (!payload) return new Response(JSON.stringify({ error: 'invalid_token' }), { status: 401 });
+
+  let body: any;
+  try { body = await request.json(); } catch { return new Response(JSON.stringify({ error: 'invalid_body' }), { status: 400 }); }
+  const { store_id } = body || {};
+  if (!store_id) return new Response(JSON.stringify({ error: 'invalid_input' }), { status: 400 });
+
+  const res = await svc('rpc/store_toggle_follow', {
+    method: 'POST',
+    body: JSON.stringify({ p_follower_phone: payload.sub, p_store_id: store_id }),
+  });
+  if (!res.ok) return new Response(JSON.stringify({ error: 'follow_failed' }), { status: 502 });
+  const following = await res.json();
+  return new Response(JSON.stringify({ ok: true, following: !!following }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+};

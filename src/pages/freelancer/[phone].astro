@@ -24,6 +24,7 @@ import Layout from '../../components/layout.astro';
 
 <script>
   import { getPublicFreelancerProfile, listFreelancerPublicListings, toggleFollowFreelancer, submitFreelancerInquiry, createFreelancerOrder, type FreelancerProfile } from '../../utils/freelancerApi';
+  import { amIFollowingFreelancer } from '../../utils/followApi';
 
   const phone = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).pop() || '');
 
@@ -54,12 +55,17 @@ import Layout from '../../components/layout.astro';
       </div>
       <button class="flp-follow" id="flp-follow-btn">+ متابعة</button>
     `;
-    document.getElementById('flp-follow-btn')!.addEventListener('click', async () => {
+    const followBtn = document.getElementById('flp-follow-btn')!;
+    if (getLocalUser().phone) {
+      amIFollowingFreelancer(freelancer.phone).then((following) => {
+        if (following) { followBtn.classList.add('active'); followBtn.textContent = 'تتابعه'; }
+      });
+    }
+    followBtn.addEventListener('click', async () => {
       const following = await toggleFollowFreelancer(freelancer.phone);
-      const btn = document.getElementById('flp-follow-btn')!;
       if (following === null) { alert('سجّل الدخول أولاً للمتابعة'); return; }
-      btn.classList.toggle('active', !!following);
-      btn.textContent = following ? 'تتابعه' : '+ متابعة';
+      followBtn.classList.toggle('active', !!following);
+      followBtn.textContent = following ? 'تتابعه' : '+ متابعة';
     });
 
     const listings = await listFreelancerPublicListings(freelancer.phone);

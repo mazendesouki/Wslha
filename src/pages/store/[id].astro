@@ -125,6 +125,15 @@ const staticMenuJson = JSON.stringify(
   }
   .store-head__cover-img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-xl); }
   a.store-head__emoji:hover { background: rgba(255,255,255,0.25); }
+  .store-follow-btn {
+    margin-inline-start: auto; flex-shrink: 0;
+    background: rgba(255,255,255,0.18); border: 1.5px solid rgba(255,255,255,0.5);
+    color: #fff; font-weight: 800; font-size: .85rem;
+    padding: 8px 18px; border-radius: 99px; cursor: pointer;
+    transition: background var(--ease);
+  }
+  .store-follow-btn:hover { background: rgba(255,255,255,0.3); }
+  .store-follow-btn.following { background: #fff; color: var(--color-primary-dark); border-color: #fff; }
   .store-head__cat { font-size: var(--text-sm); opacity: 0.85; margin-bottom: 2px; }
   .store-head__name { font-size: var(--text-3xl); font-weight: var(--weight-black); line-height: 1.1; margin-bottom: var(--sp-2); }
   .store-head__meta { display: flex; flex-wrap: wrap; gap: var(--sp-4); font-size: var(--text-sm); opacity: 0.95; }
@@ -515,6 +524,7 @@ const staticMenuJson = JSON.stringify(
           <span id="hd-badge" style="display:none;background:#FEF3C7;color:#92400E;font-weight:800;padding:2px 9px;border-radius:99px;font-size:.75rem"></span>
         </div>
       </div>
+      <button type="button" id="store-follow-btn" class="store-follow-btn" style="display:none" aria-pressed="false">+ متابعة</button>
     </div>
   </header>
   <!-- JSON data island for static menu fallback -->
@@ -696,6 +706,7 @@ const staticMenuJson = JSON.stringify(
     import { isEgyptianMobile, normalizeEgyptianPhone, EG_PHONE_ERROR } from '../../utils/phone';
     import { checkServiceActive } from '../../utils/serviceControls';
     import { transformedImageUrl } from '../../utils/imageTransform';
+    import { toggleFollowStore, amIFollowingStore } from '../../utils/followApi';
 
     const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
     const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
@@ -1572,5 +1583,30 @@ const staticMenuJson = JSON.stringify(
         if (phoneField) phoneField.hidden = true;
       }
     } catch { /* ignore */ }
+
+    // ── متابعة المتجر ──
+    (async function initStoreFollow() {
+      const btn = document.getElementById('store-follow-btn') as HTMLButtonElement | null;
+      if (!btn) return;
+      let loggedIn = false;
+      try { loggedIn = !!JSON.parse(localStorage.getItem('wslha_user') || 'null')?.phone; } catch { /* ignore */ }
+      if (!loggedIn) return;
+
+      btn.style.display = 'inline-block';
+      let following = await amIFollowingStore(STORE.id);
+      const render = () => {
+        btn.classList.toggle('following', !!following);
+        btn.setAttribute('aria-pressed', String(!!following));
+        btn.textContent = following ? '✓ متابَع' : '+ متابعة';
+      };
+      render();
+
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const result = await toggleFollowStore(STORE.id);
+        if (result !== null) { following = result; render(); }
+        btn.disabled = false;
+      });
+    })();
   </script>
 </Layout>

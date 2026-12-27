@@ -75,6 +75,7 @@ import Layout from '../../components/layout.astro';
 
 <script>
   import { myProfile, dashboardStats } from '../../utils/usedMarketSellerApi';
+  import { marketplaceFollowerCount } from '../../utils/followApi';
 
   function getLocalUser(): { phone?: string } {
     try { return JSON.parse(localStorage.getItem('wslha_user') || '{}') || {}; } catch { return {}; }
@@ -131,6 +132,7 @@ import Layout from '../../components/layout.astro';
         <div class="usd-stat"><div class="usd-stat__val">${stats.pending_products}</div><div class="usd-stat__label">قيد المراجعة</div></div>
         <div class="usd-stat"><div class="usd-stat__val">${stats.pending_orders}</div><div class="usd-stat__label">طلبات مفتوحة</div></div>
         <div class="usd-stat"><div class="usd-stat__val">${Number(stats.wallet_balance).toLocaleString('ar-EG')}</div><div class="usd-stat__label">رصيد السوق (ج.م)</div></div>
+        <div class="usd-stat"><div class="usd-stat__val" id="usd-stat-followers">—</div><div class="usd-stat__label">متابعون</div></div>
       `;
       const setBadge = (id: string, n: number) => {
         const el = document.getElementById(id) as HTMLElement;
@@ -139,6 +141,10 @@ import Layout from '../../components/layout.astro';
       setBadge('usd-badge-orders', stats.pending_orders);
       setBadge('usd-badge-offers', stats.pending_offers);
       setBadge('usd-badge-questions', stats.open_questions);
+      marketplaceFollowerCount(user.phone).then((n) => {
+        const el = document.getElementById('usd-stat-followers');
+        if (el) el.textContent = String(n);
+      });
     }
   }
 

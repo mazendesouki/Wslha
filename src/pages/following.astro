@@ -1,0 +1,68 @@
+---
+import Layout from '../components/layout.astro';
+---
+
+<Layout title="المتابَعون — وصّلها" description="المتاجر والتجار اللي بتتابعهم" page="following">
+<style>
+  .flw-wrap { max-width: 560px; margin: 0 auto; padding: var(--sp-5) var(--sp-4) calc(var(--sp-20) + 40px); }
+  .flw-title { font-size: 1.3rem; font-weight: 900; margin-bottom: var(--sp-4); }
+  .flw-list { display: flex; flex-direction: column; gap: 10px; }
+  .flw-card { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--color-border); border-radius: 16px; padding: 12px 14px; text-decoration: none; color: var(--color-text); box-shadow: var(--shadow-sm); }
+  .flw-card__avatar { width: 48px; height: 48px; border-radius: 14px; background: var(--color-bg-soft); display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0; overflow: hidden; }
+  .flw-card__avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .flw-card__name { font-weight: 800; font-size: .95rem; }
+  .flw-card__kind { font-size: .75rem; color: var(--color-text-faint); margin-top: 2px; }
+  .flw-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+  .flw-login { text-align: center; padding: var(--sp-16); }
+</style>
+
+<div class="flw-wrap">
+  <h1 class="flw-title">المتابَعون</h1>
+  <div id="flw-root"><div class="flw-empty">جارِ التحميل...</div></div>
+</div>
+
+<script>
+  import { myFollowedEntities, type FollowedEntity } from '../utils/followApi';
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  const kindMeta: Record<FollowedEntity['kind'], { label: string; href: (id: string) => string; emoji: string }> = {
+    store: { label: 'متجر', href: (id) => `/store/${id}`, emoji: '🏪' },
+    freelancer: { label: 'تاجر فريلانس', href: (id) => `/freelancer/${id}`, emoji: '🧰' },
+    marketplace_individual: { label: 'بائع فردي · سوق المستعمل', href: (id) => `/used-goods/seller/${id}`, emoji: '👤' },
+    marketplace_business: { label: 'تاجر · سوق المستعمل', href: (id) => `/used-goods/seller/${id}`, emoji: '🏢' },
+  };
+
+  async function init() {
+    const root = document.getElementById('flw-root')!;
+    let user: { phone?: string } = {};
+    try { user = JSON.parse(localStorage.getItem('wslha_user') || '{}') || {}; } catch { /* ignore */ }
+    if (!user.phone) {
+      root.innerHTML = `<div class="flw-login">سجّل الدخول لعرض اللي بتتابعهم. <a href="/login">تسجيل الدخول</a></div>`;
+      return;
+    }
+
+    const entities = await myFollowedEntities();
+    if (!entities.length) {
+      root.innerHTML = `<div class="flw-empty">مفيش حد بتتابعه لسه.</div>`;
+      return;
+    }
+    root.innerHTML = `<div class="flw-list">${entities.map((e) => {
+      const meta = kindMeta[e.kind];
+      return `
+        <a class="flw-card" href="${meta.href(e.entity_id)}">
+          <div class="flw-card__avatar">${e.avatar_url ? `<img src="${escapeHtml(e.avatar_url)}" alt="" />` : meta.emoji}</div>
+          <div>
+            <div class="flw-card__name">${escapeHtml(e.name)}</div>
+            <div class="flw-card__kind">${meta.label}</div>
+          </div>
+        </a>
+      `;
+    }).join('')}</div>`;
+  }
+
+  init();
+</script>
+</Layout>

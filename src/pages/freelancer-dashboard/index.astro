@@ -17,6 +17,7 @@ import Layout from '../../components/layout.astro';
   .fld-card { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--radius-xl); margin-bottom: var(--sp-5); background: linear-gradient(135deg, var(--color-primary-light, #e8f8f0), var(--color-bg)); border: 1.5px solid var(--color-primary); }
   .fld-card__icon { font-size: 2rem; }
   .fld-card__name { font-weight: var(--weight-black); font-size: var(--text-lg); }
+  .fld-card__sub { font-size: var(--text-sm); color: var(--color-text-muted); margin-top: 4px; }
   .fld-badge { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: var(--weight-bold); margin-inline-start: 6px; }
   .fld-badge--verified { background: #dcfce7; color: #166534; }
   .fld-badge--pending { background: #fef9c3; color: #854d0e; }
@@ -59,7 +60,7 @@ import Layout from '../../components/layout.astro';
 </Layout>
 
 <script>
-  import { myFreelancerProfile } from '../../utils/freelancerApi';
+  import { myFreelancerProfile, freelancerFollowerCount } from '../../utils/freelancerApi';
 
   function getLocalUser(): { phone?: string } {
     try { return JSON.parse(localStorage.getItem('wslha_user') || '{}') || {}; } catch { return {}; }
@@ -95,8 +96,14 @@ import Layout from '../../components/layout.astro';
     badge.textContent = verifyLabel[freelancer.verification_status] || freelancer.verification_status;
     nameRow.append(badge);
     body.append(nameRow);
+    const followersRow = document.createElement('div');
+    followersRow.className = 'fld-card__sub';
+    followersRow.textContent = '⭐ 0 متابع';
+    body.append(followersRow);
     card.append(icon, body);
     document.getElementById('fld-card')!.replaceChildren(card);
+
+    freelancerFollowerCount(freelancer.phone).then((n) => { followersRow.textContent = `⭐ ${n} متابع`; });
 
     if (freelancer.status !== 'active') {
       const banner = document.createElement('div');
