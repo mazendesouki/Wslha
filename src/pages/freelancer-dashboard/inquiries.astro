@@ -1,0 +1,64 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .flq-page { max-width: 680px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .flq-card { border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--sp-4); margin-bottom: var(--sp-3); }
+  .flq-text { font-weight: var(--weight-semi); margin-bottom: 6px; }
+  .flq-answer { background: var(--color-bg-soft); border-radius: var(--radius); padding: var(--sp-3); font-size: var(--text-sm); margin-top: 6px; }
+  .flq-form { display: flex; gap: 6px; margin-top: 6px; }
+  .flq-form textarea { flex: 1; padding: var(--sp-2); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); }
+  .flq-form button { padding: 0 16px; border-radius: var(--radius); border: 1.5px solid var(--color-border); background: var(--color-primary); color: #fff; font-weight: var(--weight-bold); cursor: pointer; font-family: var(--font-body); }
+  .flq-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+</style>
+
+<Layout title="الاستفسارات | وصّلها" description="تجار فريلانس">
+  <div class="flq-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">❓ استفسارات العملاء</h1>
+    <div id="flq-list"></div>
+  </div>
+</Layout>
+
+<script>
+  import { myFreelancerInquiries, replyFreelancerInquiry, type FreelancerInquiry } from '../../utils/freelancerApi';
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function card(q: FreelancerInquiry): string {
+    const body = q.reply
+      ? `<div class="flq-answer">✅ ردّك: ${escapeHtml(q.reply)}</div>`
+      : `<div class="flq-form"><textarea rows="2" placeholder="اكتب الرد هنا..." data-input="${q.id}"></textarea><button data-answer="${q.id}">إرسال</button></div>`;
+    return `
+      <div class="flq-card">
+        <div class="flq-text">${escapeHtml(q.message)}</div>
+        ${body}
+      </div>
+    `;
+  }
+
+  async function load() {
+    const inquiries = await myFreelancerInquiries();
+    const list = document.getElementById('flq-list')!;
+    if (!inquiries.length) {
+      list.innerHTML = `<div class="flq-empty">لا توجد استفسارات بعد.</div>`;
+      return;
+    }
+    list.innerHTML = inquiries.map(card).join('');
+    list.querySelectorAll<HTMLButtonElement>('[data-answer]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.answer!;
+        const textarea = document.querySelector<HTMLTextAreaElement>(`[data-input="${id}"]`)!;
+        const reply = textarea.value.trim();
+        if (!reply) return;
+        btn.setAttribute('disabled', 'true');
+        await replyFreelancerInquiry(id, reply);
+        load();
+      });
+    });
+  }
+
+  load();
+</script>

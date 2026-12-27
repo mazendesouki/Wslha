@@ -1,0 +1,140 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .fll-page { max-width: 760px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .fll-form { border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-4); margin-bottom: var(--sp-6); }
+  .fll-form label { display: block; font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: 6px; margin-top: var(--sp-3); }
+  .fll-form input, .fll-form textarea, .fll-form select { width: 100%; padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); box-sizing: border-box; background: var(--color-bg); }
+  .fll-form button { width: 100%; margin-top: var(--sp-4); padding: var(--sp-3); background: var(--color-primary); color: #fff; border: none; border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; }
+  .fll-row { display: flex; gap: var(--sp-4); align-items: center; padding: var(--sp-4); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); margin-bottom: var(--sp-3); flex-wrap: wrap; }
+  .fll-row__body { flex: 1; min-width: 160px; }
+  .fll-row__title { font-weight: var(--weight-bold); font-size: var(--text-sm); margin-bottom: 4px; }
+  .fll-row__price { font-weight: var(--weight-black); color: #059669; }
+  .fll-badge { display: inline-block; font-size: 11px; font-weight: var(--weight-bold); padding: 2px 10px; border-radius: 999px; margin-top: 4px; }
+  .fll-badge--active { background: #dcfce7; color: #166534; }
+  .fll-badge--inactive { background: #f3f4f6; color: #6b7280; }
+  .fll-row__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fll-row__actions button { font-size: 12px; padding: 5px 12px; border-radius: var(--radius); border: 1.5px solid var(--color-border); background: var(--color-bg); cursor: pointer; font-family: var(--font-body); }
+  .fll-empty { text-align: center; padding: var(--sp-10); color: var(--color-text-muted); }
+  .fll-err { color: #dc2626; font-size: var(--text-sm); margin-top: var(--sp-3); display: none; }
+</style>
+
+<Layout title="خدماتي ومنتجاتي | وصّلها" description="تجار فريلانس">
+  <div class="fll-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">📋 خدماتي ومنتجاتي</h1>
+
+    <div class="fll-form">
+      <label for="fll-title">العنوان</label>
+      <input id="fll-title" type="text" placeholder="مثال: تصليح أعطال السباكة">
+      <label for="fll-category">التخصص</label>
+      <select id="fll-category"><option value="">اختر التخصص...</option></select>
+      <label for="fll-price">السعر (اختياري)</label>
+      <input id="fll-price" type="number" min="0" step="0.01">
+      <label for="fll-availability">ملاحظة التوفر (اختياري)</label>
+      <input id="fll-availability" type="text" placeholder="مثال: متاح يوميًا من 9 صباحًا حتى 6 مساءً">
+      <label for="fll-description">الوصف (اختياري)</label>
+      <textarea id="fll-description" rows="3"></textarea>
+      <div id="fll-err" class="fll-err"></div>
+      <button id="fll-submit" type="button">+ إضافة</button>
+    </div>
+
+    <div id="fll-list"></div>
+  </div>
+</Layout>
+
+<script>
+  import { myFreelancerListings, createFreelancerListing, updateFreelancerListing, listFreelancerCategories, type FreelancerListing } from '../../utils/freelancerApi';
+
+  const categorySelect = document.getElementById('fll-category') as HTMLSelectElement;
+  const errBox = document.getElementById('fll-err') as HTMLElement;
+  const submitBtn = document.getElementById('fll-submit') as HTMLButtonElement;
+
+  async function loadCategories() {
+    const cats = await listFreelancerCategories();
+    for (const c of cats) {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = `${c.icon ?? ''} ${c.name_ar}`.trim();
+      categorySelect.appendChild(opt);
+    }
+  }
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function row(l: FreelancerListing): string {
+    const toggleLabel = l.status === 'active' ? 'إخفاء' : 'إظهار';
+    const toggleStatus = l.status === 'active' ? 'inactive' : 'active';
+    return `
+      <div class="fll-row">
+        <div class="fll-row__body">
+          <div class="fll-row__title">${escapeHtml(l.title)}</div>
+          ${l.price != null ? `<div class="fll-row__price">${Number(l.price).toLocaleString('ar-EG')} ج.م</div>` : ''}
+          <span class="fll-badge fll-badge--${l.status}">${l.status === 'active' ? 'مفعّل' : 'مخفي'}</span>
+        </div>
+        <div class="fll-row__actions">
+          <button data-toggle="${l.id}" data-next="${toggleStatus}">${toggleLabel}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  async function load() {
+    const listings = await myFreelancerListings();
+    const list = document.getElementById('fll-list')!;
+    if (!listings.length) {
+      list.innerHTML = `<div class="fll-empty">لا توجد خدمات أو منتجات بعد.</div>`;
+      return;
+    }
+    list.innerHTML = listings.map(row).join('');
+    list.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.setAttribute('disabled', 'true');
+        await updateFreelancerListing({ listingId: btn.dataset.toggle!, status: btn.dataset.next as 'active' | 'inactive' });
+        load();
+      });
+    });
+  }
+
+  submitBtn.addEventListener('click', async () => {
+    const title = (document.getElementById('fll-title') as HTMLInputElement).value.trim();
+    const categoryId = categorySelect.value;
+    const priceRaw = (document.getElementById('fll-price') as HTMLInputElement).value;
+    const availabilityNote = (document.getElementById('fll-availability') as HTMLInputElement).value.trim();
+    const description = (document.getElementById('fll-description') as HTMLTextAreaElement).value.trim();
+
+    if (title.length < 2) {
+      errBox.textContent = 'أدخل عنوان الخدمة أو المنتج';
+      errBox.style.display = '';
+      return;
+    }
+    if (!categoryId) {
+      errBox.textContent = 'اختر التخصص';
+      errBox.style.display = '';
+      return;
+    }
+    submitBtn.disabled = true;
+    errBox.style.display = 'none';
+    const result = await createFreelancerListing({
+      categoryId, title, price: priceRaw ? Number(priceRaw) : undefined,
+      description: description || undefined, availabilityNote: availabilityNote || undefined,
+    });
+    submitBtn.disabled = false;
+    if (!result.ok) {
+      errBox.textContent = result.error === 'freelancer_not_approved' ? 'حسابك قيد المراجعة من الإدارة' : 'حدث خطأ — حاول مرة أخرى';
+      errBox.style.display = '';
+      return;
+    }
+    (document.getElementById('fll-title') as HTMLInputElement).value = '';
+    (document.getElementById('fll-price') as HTMLInputElement).value = '';
+    (document.getElementById('fll-availability') as HTMLInputElement).value = '';
+    (document.getElementById('fll-description') as HTMLTextAreaElement).value = '';
+    load();
+  });
+
+  loadCategories();
+  load();
+</script>

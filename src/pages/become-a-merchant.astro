@@ -1,0 +1,38 @@
+---
+// وصّلها — Traditional stores: merchant-type chooser. Deliberately a new,
+// small standalone page rather than modifying merchant-apply.astro (the
+// existing, tested retail-merchant wizard stays untouched) — this just
+// routes to the right registration flow without confusing individual
+// customers who are not trying to become a merchant at all.
+import Layout from '../components/layout.astro';
+---
+
+<style is:global>
+  .bam-page { max-width: 760px; margin: 0 auto; padding: var(--sp-10) var(--sp-6) var(--sp-20); text-align: center; }
+  .bam-sub { color: var(--color-text-muted); margin-bottom: var(--sp-8); }
+  .bam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-5); text-align: start; }
+  .bam-card { display: block; text-decoration: none; color: inherit; background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-6); transition: border-color var(--ease), transform var(--ease); }
+  .bam-card:hover { border-color: var(--color-primary); transform: translateY(-3px); }
+  .bam-card__icon { font-size: 2.5rem; margin-bottom: var(--sp-3); }
+  .bam-card__title { font-weight: var(--weight-black); font-size: var(--text-lg); margin-bottom: 6px; }
+  .bam-card__desc { font-size: var(--text-sm); color: var(--color-text-muted); }
+</style>
+
+<Layout title="سجّل كتاجر | وصّلها" description="اختر نوع التسجيل المناسب لنشاطك">
+  <div class="bam-page">
+    <h1 style="font-size:var(--text-2xl);font-weight:var(--weight-black);margin-bottom:var(--sp-3)">🏪 سجّل كتاجر في وصّلها</h1>
+    <div class="bam-sub">اختر النوع المناسب لنشاطك</div>
+    <div class="bam-grid">
+      <a class="bam-card" href="/merchant-apply">
+        <div class="bam-card__icon">🏬</div>
+        <div class="bam-card__title">تاجر تجزئة</div>
+        <div class="bam-card__desc">أملك متجرًا تجاريًا تقليديًا (سجل تجاري، بطاقة ضريبية) وأريد كتالوج منتجات وتوصيل عبر وصّلها.</div>
+      </a>
+      <a class="bam-card" href="/freelancer-apply">
+        <div class="bam-card__icon">🧰</div>
+        <div class="bam-card__title">تاجر فريلانسر</div>
+        <div class="bam-card__desc">أقدّم خدمة أو أبيع منتجات بدون متجر تجاري — مثل سباك أو كهربائي أو مدرّس خصوصي.</div>
+      </a>
+    </div>
+  </div>
+</Layout>

@@ -1,0 +1,80 @@
+---
+import Layout from '../components/layout.astro';
+---
+
+<style is:global>
+  .flb-page { max-width: 1100px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .flb-cats { display: flex; gap: var(--sp-2); overflow-x: auto; margin-bottom: var(--sp-6); padding-bottom: 4px; }
+  .flb-cat { flex-shrink: 0; padding: 6px var(--sp-4); border-radius: var(--radius-full); border: 1.5px solid var(--color-border); background: var(--color-bg); font-size: var(--text-sm); font-weight: var(--weight-semi); cursor: pointer; white-space: nowrap; }
+  .flb-cat.active { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+  .flb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-5); }
+  .flb-card { display: block; text-decoration: none; color: inherit; background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-4); transition: transform var(--ease); }
+  .flb-card:hover { transform: translateY(-3px); }
+  .flb-card__icon { font-size: 2rem; margin-bottom: 6px; }
+  .flb-card__name { font-weight: var(--weight-bold); margin-bottom: 4px; }
+  .flb-card__meta { font-size: 12px; color: var(--color-text-faint); }
+  .flb-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+</style>
+
+<Layout title="تجار الفريلانس | وصّلها" description="خدمات ومنتجات بدون متجر">
+  <div class="flb-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">🧰 تجار الفريلانس</h1>
+    <div class="flb-cats" id="flb-cats"></div>
+    <div class="flb-grid" id="flb-grid"><div class="flb-empty">⏳ جاري التحميل…</div></div>
+  </div>
+</Layout>
+
+<script>
+  import { listFreelancerCategories, listActiveFreelancers, type FreelancerProfile, type FreelancerCategory } from '../utils/freelancerApi';
+
+  let activeCategory = '';
+  let allFreelancers: FreelancerProfile[] = [];
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function card(f: FreelancerProfile): string {
+    return `
+      <a class="flb-card" href="/freelancer/${encodeURIComponent(f.phone)}">
+        <div class="flb-card__icon">🧰</div>
+        <div class="flb-card__name">${escapeHtml(f.display_name)} ${f.verification_status === 'verified' ? '✅' : ''}</div>
+        <div class="flb-card__meta">⭐ ${Number(f.rating || 0).toFixed(1)} (${f.reviews}) · ${escapeHtml(f.city) || ''}</div>
+      </a>
+    `;
+  }
+
+  function render() {
+    const grid = document.getElementById('flb-grid')!;
+    const filtered = activeCategory ? allFreelancers.filter(f => f.category_id === activeCategory) : allFreelancers;
+    grid.innerHTML = filtered.length ? filtered.map(card).join('') : `<div class="flb-empty">لا يوجد تجار في هذا التخصص حاليًا.</div>`;
+  }
+
+  async function init() {
+    const cats = await listFreelancerCategories();
+    const catsBar = document.getElementById('flb-cats')!;
+    const allChip = document.createElement('button');
+    allChip.className = 'flb-cat active';
+    allChip.textContent = 'الكل';
+    allChip.addEventListener('click', () => { activeCategory = ''; syncChips(); render(); });
+    catsBar.appendChild(allChip);
+    for (const c of cats) {
+      const chip = document.createElement('button');
+      chip.className = 'flb-cat';
+      chip.dataset.cat = c.id;
+      chip.textContent = `${c.icon ?? ''} ${c.name_ar}`.trim();
+      chip.addEventListener('click', () => { activeCategory = c.id; syncChips(); render(); });
+      catsBar.appendChild(chip);
+    }
+    function syncChips() {
+      catsBar.querySelectorAll<HTMLButtonElement>('.flb-cat').forEach(el => {
+        el.classList.toggle('active', (el.dataset.cat || '') === activeCategory);
+      });
+    }
+
+    allFreelancers = await listActiveFreelancers();
+    render();
+  }
+
+  init();
+</script>

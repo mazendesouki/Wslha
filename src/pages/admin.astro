@@ -389,6 +389,10 @@
       <span class="nav-item__icon">🏪</span> التجار
       <span class="nav-item__badge hidden" id="badge-merchants">0</span>
     </button>
+    <button class="nav-item" data-section="freelancer-merchants">
+      <span class="nav-item__icon">🧰</span> تجار الفريلانس
+      <span class="nav-item__badge hidden" id="badge-freelancer-merchants">0</span>
+    </button>
     <div class="nav-divider"></div>
     <button class="nav-item" data-section="orders">
       <span class="nav-item__icon">📦</span> الطلبات
@@ -778,6 +782,44 @@
             <table>
               <thead><tr><th>الاسم التجاري</th><th>الجوال</th><th>نوع النشاط</th><th>تاريخ التقديم</th><th>الحالة</th><th>مراجعة</th></tr></thead>
               <tbody id="merchants-tbody"><tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ FREELANCER MERCHANTS (Traditional Stores: separate from
+         retail merchants — security-327, its own tables, accounts.role
+         untouched) ═══ -->
+    <div class="section" id="sec-freelancer-merchants">
+      <div class="tab-bar" id="flm-tabs">
+        <button class="tab-btn active" data-flmtab="apps">📋 طلبات التسجيل</button>
+        <button class="tab-btn" data-flmtab="verifications">🪪 طلبات التوثيق</button>
+      </div>
+
+      <div id="flm-apps-section">
+        <div class="card">
+          <div class="card__head"><span class="card__title">طلبات تسجيل الفريلانسرز</span>
+            <button class="btn btn--ghost btn--sm" onclick="loadFreelancerApps()">🔄</button>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>الاسم</th><th>الجوال</th><th>التخصص</th><th>تاريخ التقديم</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+              <tbody id="flm-apps-tbody"><tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="flm-verifications-section" style="display:none">
+        <div class="card">
+          <div class="card__head"><span class="card__title">طلبات توثيق الفريلانسرز</span>
+            <button class="btn btn--ghost btn--sm" onclick="loadFreelancerVerifications()">🔄</button>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>الاسم</th><th>الجوال</th><th>نوع المستند</th><th>المستند</th><th>تاريخ التقديم</th><th>إجراءات</th></tr></thead>
+              <tbody id="flm-verifications-tbody"><tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -3357,7 +3399,7 @@ async function adminListAccounts(roleFilter) {
 const sectionTitles = {
   dash:'لوحة التحكم', users:'إدارة المستخدمين', drivers:'إدارة السائقين',
   'vehicle-changes':'طلبات تغيير السيارة', 'vehicle-registry':'إدارة المركبات',
-  merchants:'إدارة التجار', orders:'إدارة الطلبات', rides:'إدارة الرحلات',
+  merchants:'إدارة التجار', 'freelancer-merchants':'تجار الفريلانس', orders:'إدارة الطلبات', rides:'إدارة الرحلات',
   stores:'إدارة المتاجر', courier:'الطرود والمستندات', 'merchant-delivery':'توصيل التجار', 'general-delivery':'خدمة دليفري', marketplace:'سوق المستعمل',
   corporate:'عقود الشركات', support:'الدعم الفني', complaints:'الشكاوى', 'ride-conversations':'محادثات الرحلات', coupons:'الكوبونات', campaigns:'إشعارات ترويجية',
   'app-reviews':'مراجعات التطبيق',
@@ -3373,6 +3415,11 @@ function loadMerchantsSection() {
   const activeTab = document.querySelector('#merchants-main-tabs .tab-btn.active');
   if (activeTab?.dataset.mmain === 'apps') loadMerchantApps();
   else loadMerchantAccounts();
+}
+function loadFreelancerMerchantsSection() {
+  const activeTab = document.querySelector('#flm-tabs .tab-btn.active');
+  if (activeTab?.dataset.flmtab === 'verifications') loadFreelancerVerifications();
+  else loadFreelancerApps();
 }
 function loadCampaignsSection() { loadCampaigns(); loadEmailCampaigns(); loadPromotions(); }
 
@@ -3416,7 +3463,7 @@ async function setAppReviewApproved(id, approved) {
 }
 const loaders = { dash:loadDash, users:loadUsers, drivers:loadDriversSection,
   'vehicle-changes':loadVehicleChangeRequests, 'vehicle-registry':loadVehicleRegistry,
-  merchants:loadMerchantsSection, orders:loadOrders, rides:loadRides, stores:loadStores,
+  merchants:loadMerchantsSection, 'freelancer-merchants':loadFreelancerMerchantsSection, orders:loadOrders, rides:loadRides, stores:loadStores,
   courier:loadCourierOrders, 'merchant-delivery':loadMerchantDeliveries, 'general-delivery':loadGeneralDeliveries, marketplace:loadMarketplaceSection, corporate:loadCorporateContracts,
   messages:loadMessages, support:loadSupportChats, complaints:loadComplaints, 'ride-conversations':loadRideConversations, coupons:loadCoupons, campaigns:loadCampaignsSection, 'app-reviews':loadAppReviews, finance:loadFinance, wallets:loadWalletsSection, 'service-controls':loadServiceControls, 'vehicle-services':loadVehicleServices, settings:loadSettingsSection };
 
@@ -5274,6 +5321,98 @@ async function confirmReject(type) {
     type === 'driver' ? loadDriverApps() : loadMerchantApps();
     loadDash();
   } else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+/* ═══════════════════ FREELANCER MERCHANTS (security-327) ═══════════════
+   Deliberately its own RPC set, not admin_review_application — that RPC
+   hardcodes p_type in ('driver','merchant') and mutates accounts.role,
+   which freelancers don't use (they stay 'customer', same as used-
+   marketplace sellers). Kept as simple inline-action rows rather than a
+   full review modal — freelancer applications carry no legal documents
+   to review (that happens separately in the verifications tab). */
+document.getElementById('flm-tabs').querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#flm-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.flmtab;
+    document.getElementById('flm-apps-section').style.display = tab === 'apps' ? '' : 'none';
+    document.getElementById('flm-verifications-section').style.display = tab === 'verifications' ? '' : 'none';
+    if (tab === 'apps') loadFreelancerApps(); else loadFreelancerVerifications();
+  });
+});
+
+async function loadFreelancerApps() {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const rows = await sbRpcRows('admin_freelancer_list_all', { p_admin_phone: ADMIN.phone, p_admin_password: pass });
+  const nPending = (rows || []).filter(r => r.status === 'pending').length;
+  const bEl = document.getElementById('badge-freelancer-merchants');
+  bEl.textContent = nPending; bEl.classList.toggle('hidden', nPending === 0);
+  const html = (rows || []).map(f => `
+    <tr>
+      <td style="font-weight:700">${escapeHtml(f.display_name)||'—'}</td>
+      <td style="direction:ltr;font-size:.85rem">${escapeHtml(f.phone)||'—'}</td>
+      <td style="font-size:.82rem">${escapeHtml(f.category_id)||'—'}</td>
+      <td style="font-size:.78rem">${fmtDate(f.created_at)}</td>
+      <td>${badge(f.status)}</td>
+      <td>
+        ${f.status === 'pending' ? `<button class="btn btn--green btn--sm" onclick="reviewFreelancerApp('${jsAttrSafe(f.phone)}','active')">✅ قبول</button>
+        <button class="btn btn--red btn--sm" onclick="reviewFreelancerApp('${jsAttrSafe(f.phone)}','rejected')">❌ رفض</button>` : ''}
+        ${f.status === 'active' ? `<button class="btn btn--red btn--sm" onclick="reviewFreelancerApp('${jsAttrSafe(f.phone)}','suspended')">⏸️ إيقاف</button>` : ''}
+        ${f.status === 'suspended' ? `<button class="btn btn--green btn--sm" onclick="reviewFreelancerApp('${jsAttrSafe(f.phone)}','active')">▶️ إعادة تفعيل</button>` : ''}
+      </td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد طلبات</td></tr>';
+  document.getElementById('flm-apps-tbody').innerHTML = html;
+}
+
+async function reviewFreelancerApp(phone, status) {
+  let reason = null;
+  if (status === 'rejected' || status === 'suspended') {
+    reason = window.prompt(status === 'rejected' ? 'سبب الرفض:' : 'سبب الإيقاف:');
+    if (reason === null) return;
+  }
+  if (!(await showConfirmGate('تأكيد هذا الإجراء؟', { danger: status !== 'active' }))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_freelancer_review', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass,
+    p_freelancer_phone: phone, p_status: status, p_reason: reason,
+  });
+  if (ok) { showToast('✅ تم الحفظ', '#16A34A'); loadFreelancerApps(); loadDash(); }
+  else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+async function loadFreelancerVerifications() {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const rows = await sbRpcRows('admin_freelancer_list_pending_verifications', { p_admin_phone: ADMIN.phone, p_admin_password: pass });
+  const html = (rows || []).map(v => `
+    <tr>
+      <td style="font-weight:700">${escapeHtml(v.freelancer_display_name)||'—'}</td>
+      <td style="direction:ltr;font-size:.85rem">${escapeHtml(v.freelancer_phone)||'—'}</td>
+      <td style="font-size:.82rem">${escapeHtml(v.document_type)||'—'}</td>
+      <td>${v.document_url ? `<img src="${escapeHtml(v.document_url)}" alt="مستند" style="width:48px;height:48px;object-fit:cover;border-radius:6px;cursor:pointer" onclick="document.getElementById('lightbox-img').src='${jsAttrSafe(v.document_url)}';document.getElementById('lightbox').classList.remove('hidden')" loading="lazy"/>` : '—'}</td>
+      <td style="font-size:.78rem">${fmtDate(v.created_at)}</td>
+      <td>
+        <button class="btn btn--green btn--sm" onclick="reviewFreelancerVerification('${jsAttrSafe(v.id)}',true)">✅ توثيق</button>
+        <button class="btn btn--red btn--sm" onclick="reviewFreelancerVerification('${jsAttrSafe(v.id)}',false)">❌ رفض</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد طلبات توثيق معلقة</td></tr>';
+  document.getElementById('flm-verifications-tbody').innerHTML = html;
+}
+
+async function reviewFreelancerVerification(verificationId, approve) {
+  const note = approve ? null : window.prompt('سبب الرفض (اختياري):');
+  if (!approve && note === null) return;
+  if (!(await showConfirmGate(approve ? 'توثيق هذا المستند؟' : 'رفض هذا المستند؟', { danger: !approve }))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_freelancer_review_verification', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass,
+    p_verification_id: verificationId, p_approve: approve, p_note: note,
+  });
+  if (ok) { showToast('✅ تم الحفظ', '#16A34A'); loadFreelancerVerifications(); }
+  else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
 }
 
 /* ═══════════════════ VEHICLE CHANGE REQUESTS ═══════════════ */

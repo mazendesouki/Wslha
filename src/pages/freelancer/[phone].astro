@@ -1,0 +1,110 @@
+---
+export const prerender = false;
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .flp-page { max-width: 1000px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .flp-header { display: flex; align-items: center; gap: var(--sp-4); background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-6); margin-bottom: var(--sp-6); flex-wrap: wrap; }
+  .flp-avatar { width: 64px; height: 64px; border-radius: 50%; background: var(--color-primary-light); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; flex-shrink: 0; }
+  .flp-name { font-size: var(--text-xl); font-weight: var(--weight-black); }
+  .flp-sub { font-size: var(--text-sm); color: var(--color-text-muted); margin-top: 4px; }
+  .flp-follow { margin-right: auto; padding: var(--sp-2) var(--sp-5); border-radius: var(--radius-full); border: 1.5px solid var(--color-primary); background: none; color: var(--color-primary); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; }
+  .flp-follow.active { background: var(--color-primary); color: #fff; }
+
+  .flp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-5); }
+  .flp-card { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-4); }
+  .flp-card__title { font-weight: var(--weight-bold); margin-bottom: 4px; }
+  .flp-card__price { font-weight: var(--weight-black); color: #059669; margin-bottom: 6px; }
+  .flp-card__desc { font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--sp-3); }
+  .flp-card__actions { display: flex; gap: 6px; }
+  .flp-card__actions button { flex: 1; font-size: 12px; padding: 6px 10px; border-radius: var(--radius); border: 1.5px solid var(--color-border); background: var(--color-bg); cursor: pointer; font-family: var(--font-body); }
+  .flp-empty { text-align: center; padding: var(--sp-16); color: var(--color-text-muted); }
+</style>
+
+<script>
+  import { getPublicFreelancerProfile, listFreelancerPublicListings, toggleFollowFreelancer, submitFreelancerInquiry, createFreelancerOrder, type FreelancerProfile } from '../../utils/freelancerApi';
+
+  const phone = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).pop() || '');
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function getLocalUser(): { phone?: string } {
+    try { return JSON.parse(localStorage.getItem('wslha_user') || '{}') || {}; } catch { return {}; }
+  }
+
+  async function init() {
+    const freelancer: FreelancerProfile | null = phone ? await getPublicFreelancerProfile(phone) : null;
+    const root = document.getElementById('flp-root')!;
+    if (!freelancer) {
+      root.innerHTML = `<div class="flp-empty">🔍 هذا التاجر غير موجود.</div>`;
+      return;
+    }
+    document.title = freelancer.display_name + ' | تجار فريلانس | وصّلها';
+
+    document.getElementById('flp-header')!.innerHTML = `
+      <div class="flp-avatar">🧰</div>
+      <div>
+        <div class="flp-name">${escapeHtml(freelancer.display_name)} ${freelancer.verification_status === 'verified' ? '✅' : ''}</div>
+        <div class="flp-sub">⭐ ${Number(freelancer.rating || 0).toFixed(1)} (${freelancer.reviews} تقييم) · ${escapeHtml(freelancer.city) || ''}</div>
+        ${freelancer.bio ? `<div class="flp-sub">${escapeHtml(freelancer.bio)}</div>` : ''}
+        ${freelancer.contact_phone ? `<div class="flp-sub">📞 ${escapeHtml(freelancer.contact_phone)}</div>` : ''}
+      </div>
+      <button class="flp-follow" id="flp-follow-btn">+ متابعة</button>
+    `;
+    document.getElementById('flp-follow-btn')!.addEventListener('click', async () => {
+      const following = await toggleFollowFreelancer(freelancer.phone);
+      const btn = document.getElementById('flp-follow-btn')!;
+      if (following === null) { alert('سجّل الدخول أولاً للمتابعة'); return; }
+      btn.classList.toggle('active', !!following);
+      btn.textContent = following ? 'تتابعه' : '+ متابعة';
+    });
+
+    const listings = await listFreelancerPublicListings(freelancer.phone);
+    const grid = document.getElementById('flp-grid')!;
+    if (!listings.length) { grid.innerHTML = `<div class="flp-empty">لا توجد خدمات أو منتجات معروضة حالياً.</div>`; return; }
+    grid.innerHTML = listings.map((l) => `
+      <div class="flp-card">
+        <div class="flp-card__title">${escapeHtml(l.title)}</div>
+        ${l.price != null ? `<div class="flp-card__price">${Number(l.price).toLocaleString('ar-EG')} ج.م</div>` : ''}
+        ${l.description ? `<div class="flp-card__desc">${escapeHtml(l.description)}</div>` : ''}
+        <div class="flp-card__actions">
+          <button data-inquire="${l.id}">استفسار</button>
+          <button data-order="${l.id}" data-price="${l.price ?? ''}">اطلب الآن</button>
+        </div>
+      </div>
+    `).join('');
+
+    grid.querySelectorAll<HTMLButtonElement>('[data-inquire]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!getLocalUser().phone) { alert('سجّل الدخول أولاً'); return; }
+        const message = window.prompt('اكتب استفسارك:');
+        if (!message) return;
+        const ok = await submitFreelancerInquiry(freelancer.phone, message, btn.dataset.inquire);
+        alert(ok ? 'تم إرسال استفسارك' : 'تعذر إرسال الاستفسار');
+      });
+    });
+    grid.querySelectorAll<HTMLButtonElement>('[data-order]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!getLocalUser().phone) { alert('سجّل الدخول أولاً'); return; }
+        const note = window.prompt('ملاحظة للطلب (اختياري):') || undefined;
+        const priceRaw = btn.dataset.price;
+        const result = await createFreelancerOrder(freelancer.phone, { listingId: btn.dataset.order, price: priceRaw ? Number(priceRaw) : undefined, note });
+        alert(result.ok ? 'تم إرسال طلبك' : 'تعذر إرسال الطلب');
+      });
+    });
+  }
+
+  init();
+</script>
+
+<Layout title="صفحة التاجر" description="تجار فريلانس">
+  <section class="flp-page">
+    <div id="flp-root">
+      <div class="flp-header" id="flp-header"></div>
+      <div class="flp-grid" id="flp-grid"><div class="flp-empty">⏳ جاري التحميل…</div></div>
+    </div>
+  </section>
+</Layout>
