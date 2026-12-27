@@ -152,6 +152,15 @@ class UsedGoodsRepository {
     return r != null;
   }
 
+  // ───────────────────────── my orders (shipment status) ─────────────────────────
+
+  Future<List<UsedMyOrder>> getMyOrders() async {
+    final r = await ApiSession.postJson('/api/used-goods/my-orders', {});
+    final orders = r?['orders'] as List?;
+    if (orders == null) return [];
+    return orders.map((e) => UsedMyOrder.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
   // ───────────────────────── checkout ─────────────────────────
 
   /// Unlike every other write above, this calls the API route directly

@@ -4,6 +4,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
 import 'used_goods_models.dart';
+import 'used_goods_orders_screen.dart';
 import 'used_goods_repository.dart';
 
 /// Checkout (Phase 6) — mirrors src/pages/used-goods/checkout.astro:
@@ -217,7 +218,12 @@ class _UsedGoodsCheckoutScreenState extends State<UsedGoodsCheckoutScreen> {
               const SizedBox(height: 8),
               Text('الإجمالي النهائي: ${order.grandTotal.toStringAsFixed(0)} ج.م', style: const TextStyle(color: AppColors.textFaint)),
               const SizedBox(height: 20),
-              FilledButton(onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst), child: const Text('متابعة التسوق')),
+              FilledButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UsedGoodsOrdersScreen())),
+                child: const Text('تتبع طلبي'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst), child: const Text('متابعة التسوق')),
             ],
           ),
         ),

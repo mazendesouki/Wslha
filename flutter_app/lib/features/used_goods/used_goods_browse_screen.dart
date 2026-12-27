@@ -7,6 +7,7 @@ import 'used_goods_models.dart';
 import 'used_goods_product_screen.dart';
 import 'used_goods_repository.dart';
 import 'used_goods_cart_screen.dart';
+import 'used_goods_orders_screen.dart';
 
 /// Browse/search entry point for the used-goods marketplace (Phase 6) —
 /// mirrors src/pages/used-goods/index.astro. Deliberately not linked
@@ -66,10 +67,20 @@ class _UsedGoodsBrowseScreenState extends State<UsedGoodsBrowseScreen> {
           children: [
             BrandedHeader(
               title: 'سوق المستعمل',
-              trailing: IconButton(
-                tooltip: 'السلة',
-                icon: const Icon(Icons.shopping_cart_outlined, color: Colors.white),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UsedGoodsCartScreen())),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'طلباتي',
+                    icon: const Icon(Icons.receipt_long_outlined, color: Colors.white),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UsedGoodsOrdersScreen())),
+                  ),
+                  IconButton(
+                    tooltip: 'السلة',
+                    icon: const Icon(Icons.shopping_cart_outlined, color: Colors.white),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UsedGoodsCartScreen())),
+                  ),
+                ],
               ),
             ),
             Padding(

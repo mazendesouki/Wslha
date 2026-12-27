@@ -234,3 +234,22 @@ export async function checkout(input: { customerName: string; address: string; l
     return { ok: false, error: 'network_error' };
   }
 }
+
+// ───────────────────────── my orders (shipment status) ─────────────────────────
+export type CustomerOrderStatus =
+  | 'pending_review' | 'in_progress' | 'searching_driver' | 'on_the_way' | 'received' | 'cancelled' | 'returned';
+
+export interface MyOrder {
+  checkout_order_id: string; seller_order_id: string;
+  seller_phone: string; seller_display_name: string | null;
+  delivery_method: 'wslha' | 'seller'; fulfillment_status: string; customer_status: CustomerOrderStatus;
+  subtotal: number; delivery_fee: number; total: number;
+  driver_name: string | null; driver_phone: string | null;
+  items: { title: string; quantity: number; unit_price: number; line_total: number }[];
+  created_at: string;
+}
+
+export async function getMyOrders(): Promise<MyOrder[]> {
+  const data = await securePost<{ orders: MyOrder[] }>('/api/used-goods/my-orders', {});
+  return data?.orders || [];
+}

@@ -92,7 +92,8 @@ import Layout from '../../components/layout.astro';
         <div style="font-size:3rem;margin-bottom:var(--sp-3)">✅</div>
         <h2 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-2)">تم تأكيد طلبك بنجاح</h2>
         <p style="color:var(--color-text-muted);margin-bottom:var(--sp-5)">الإجمالي النهائي: ${Number(result.order.grand_total).toLocaleString('ar-EG')} ج.م</p>
-        <a href="/used-goods" class="btn btn--primary" style="display:inline-block">متابعة التسوق</a>
+        <a href="/used-goods/orders" class="btn btn--primary" style="display:inline-block;margin-left:var(--sp-2)">تتبع طلبي</a>
+        <a href="/used-goods" class="btn btn--outline" style="display:inline-block">متابعة التسوق</a>
       </div>
     `;
   });

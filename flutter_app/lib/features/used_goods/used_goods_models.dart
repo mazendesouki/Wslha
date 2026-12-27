@@ -250,3 +250,77 @@ const usedGoodsConditions = <String, String>{
   'used_fair': 'مستعمل - يحتاج صيانة',
   'for_parts': 'لقطع الغيار فقط',
 };
+
+/// One line item inside a [UsedMyOrder] — mirrors the "items" jsonb
+/// array marketplace_my_orders() (security-323) returns per seller_order.
+class UsedMyOrderItem {
+  final String title;
+  final int quantity;
+  final num unitPrice;
+  final num lineTotal;
+
+  UsedMyOrderItem({required this.title, required this.quantity, required this.unitPrice, required this.lineTotal});
+
+  factory UsedMyOrderItem.fromJson(Map<String, dynamic> j) => UsedMyOrderItem(
+        title: j['title'] as String? ?? '',
+        quantity: (j['quantity'] as num?)?.toInt() ?? 0,
+        unitPrice: (j['unit_price'] as num?) ?? 0,
+        lineTotal: (j['line_total'] as num?) ?? 0,
+      );
+}
+
+/// A customer's own seller_order with a unified shipment status —
+/// mirrors usedMarketApi.ts's MyOrder / marketplace_my_orders() RPC
+/// (security-323). customerStatus is one of: pending_review,
+/// in_progress, searching_driver, on_the_way, received, cancelled,
+/// returned.
+class UsedMyOrder {
+  final String checkoutOrderId;
+  final String sellerOrderId;
+  final String sellerPhone;
+  final String? sellerDisplayName;
+  final String deliveryMethod; // wslha | seller
+  final String fulfillmentStatus;
+  final String customerStatus;
+  final num subtotal;
+  final num deliveryFee;
+  final num total;
+  final String? driverName;
+  final String? driverPhone;
+  final List<UsedMyOrderItem> items;
+  final String createdAt;
+
+  UsedMyOrder({
+    required this.checkoutOrderId,
+    required this.sellerOrderId,
+    required this.sellerPhone,
+    this.sellerDisplayName,
+    required this.deliveryMethod,
+    required this.fulfillmentStatus,
+    required this.customerStatus,
+    required this.subtotal,
+    required this.deliveryFee,
+    required this.total,
+    this.driverName,
+    this.driverPhone,
+    required this.items,
+    required this.createdAt,
+  });
+
+  factory UsedMyOrder.fromJson(Map<String, dynamic> j) => UsedMyOrder(
+        checkoutOrderId: j['checkout_order_id'] as String? ?? '',
+        sellerOrderId: j['seller_order_id'] as String? ?? '',
+        sellerPhone: j['seller_phone'] as String? ?? '',
+        sellerDisplayName: j['seller_display_name'] as String?,
+        deliveryMethod: j['delivery_method'] as String? ?? 'seller',
+        fulfillmentStatus: j['fulfillment_status'] as String? ?? '',
+        customerStatus: j['customer_status'] as String? ?? 'pending_review',
+        subtotal: (j['subtotal'] as num?) ?? 0,
+        deliveryFee: (j['delivery_fee'] as num?) ?? 0,
+        total: (j['total'] as num?) ?? 0,
+        driverName: j['driver_name'] as String?,
+        driverPhone: j['driver_phone'] as String?,
+        items: ((j['items'] as List?) ?? []).map((e) => UsedMyOrderItem.fromJson(e as Map<String, dynamic>)).toList(),
+        createdAt: j['created_at'] as String? ?? '',
+      );
+}
