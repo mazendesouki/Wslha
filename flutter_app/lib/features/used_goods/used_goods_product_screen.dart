@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../core/api_session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/branded_header.dart';
+import '../../shared/widgets/reauth_prompt.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'used_goods_models.dart';
 import 'used_goods_repository.dart';
@@ -98,10 +100,23 @@ class _UsedGoodsProductScreenState extends State<UsedGoodsProductScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
   }
 
+  /// Shows the plain "please log in" toast for a genuine auth/network
+  /// failure — unless this device has no API session at all (a locally-
+  /// "remembered" login from before api_session.dart's token layer
+  /// existed, which no retry or toast fixes), in which case it shows the
+  /// actionable re-login prompt instead. See ApiSession.hasNoSessionAtAll().
+  Future<void> _loginRequiredToast(String msg) async {
+    if (await ApiSession.hasNoSessionAtAll()) {
+      if (mounted) showReauthRequiredSnackBar(context);
+    } else {
+      _toast(msg);
+    }
+  }
+
   Future<void> _toggleFavorite() async {
     final fav = await _repo.toggleFavorite(widget.productId);
     if (fav == null) {
-      _toast('سجّل الدخول أولاً للإضافة للمفضلة');
+      await _loginRequiredToast('سجّل الدخول أولاً للإضافة للمفضلة');
       return;
     }
     if (mounted) setState(() => _isFavorited = fav);
@@ -112,7 +127,7 @@ class _UsedGoodsProductScreenState extends State<UsedGoodsProductScreen> {
     if (seller == null) return;
     final following = await _repo.toggleFollow(seller.sellerPhone);
     if (following == null) {
-      _toast('سجّل الدخول أولاً للمتابعة');
+      await _loginRequiredToast('سجّل الدخول أولاً للمتابعة');
       return;
     }
     if (mounted) setState(() => _isFollowing = following);
@@ -125,7 +140,11 @@ class _UsedGoodsProductScreenState extends State<UsedGoodsProductScreen> {
     final ok = await _repo.addToCart(product.id, _qty, _deliveryMethod);
     if (!mounted) return;
     setState(() => _addingToCart = false);
-    _toast(ok ? '✅ تمت الإضافة إلى السلة' : 'سجّل الدخول أولاً لإضافة منتجات للسلة');
+    if (ok) {
+      _toast('✅ تمت الإضافة إلى السلة');
+    } else {
+      await _loginRequiredToast('سجّل الدخول أولاً لإضافة منتجات للسلة');
+    }
   }
 
   Future<void> _submitOffer() async {
@@ -139,10 +158,12 @@ class _UsedGoodsProductScreenState extends State<UsedGoodsProductScreen> {
     final ok = await _repo.makeOffer(product.id, price, message: _offerMessageCtrl.text.trim());
     if (!mounted) return;
     setState(() => _submittingOffer = false);
-    _toast(ok ? '✅ تم إرسال عرضك للبائع' : 'سجّل الدخول أولاً لتقديم عرض');
     if (ok) {
+      _toast('✅ تم إرسال عرضك للبائع');
       _offerPriceCtrl.clear();
       _offerMessageCtrl.clear();
+    } else {
+      await _loginRequiredToast('سجّل الدخول أولاً لتقديم عرض');
     }
   }
 
@@ -157,10 +178,12 @@ class _UsedGoodsProductScreenState extends State<UsedGoodsProductScreen> {
     final ok = await _repo.askQuestion(product.id, q);
     if (!mounted) return;
     setState(() => _submittingQuestion = false);
-    _toast(ok ? '✅ تم إرسال سؤالك للبائع' : 'سجّل الدخول أولاً لطرح سؤال');
     if (ok) {
+      _toast('✅ تم إرسال سؤالك للبائع');
       _questionCtrl.clear();
       _load();
+    } else {
+      await _loginRequiredToast('سجّل الدخول أولاً لطرح سؤال');
     }
   }
 
@@ -181,7 +204,11 @@ class _UsedGoodsProductScreenState extends State<UsedGoodsProductScreen> {
     );
     if (reason == null || reason.isEmpty) return;
     final ok = await _repo.reportProduct(product.id, reason);
-    _toast(ok ? '✅ تم استلام البلاغ، شكراً لك' : 'سجّل الدخول أولاً للإبلاغ');
+    if (ok) {
+      _toast('✅ تم استلام البلاغ، شكراً لك');
+    } else {
+      await _loginRequiredToast('سجّل الدخول أولاً للإبلاغ');
+    }
   }
 
   @override

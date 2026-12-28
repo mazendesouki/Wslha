@@ -196,6 +196,23 @@ class ApiSession {
     }
   }
 
+  /// True when there is no session to refresh in the first place — this
+  /// device's locally-"remembered" login (SessionStore, core/session.dart)
+  /// predates this token layer and never once called [login]/[loginOtp]
+  /// since, so no refresh cookie was ever persisted. Every token-verified
+  /// route then permanently returns null here, which looks identical to
+  /// "not logged in" even though the rest of the app still shows the user
+  /// as signed in — the one way out is an actual re-login, since there's
+  /// no password cached here to silently retry with. Distinct from a
+  /// transient failure refreshing a session that genuinely exists (a
+  /// network blip, a dead server) — callers should only act on this (e.g.
+  /// prompting a re-login) rather than treating every null the same way.
+  static Future<bool> hasNoSessionAtAll() async {
+    if (_accessToken != null) return false;
+    await _restoreCookieIfNeeded();
+    return _refreshCookie == null;
+  }
+
   /// A currently-valid access token, refreshing first if missing or
   /// expiring within 30s, or null if no session is available at all
   /// (never logged in through [login], or the refresh session died) —

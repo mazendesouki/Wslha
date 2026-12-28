@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../core/api_session.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
+import '../../shared/widgets/reauth_prompt.dart';
 import 'used_goods_models.dart';
 import 'used_goods_repository.dart';
 
@@ -20,6 +22,7 @@ class _UsedGoodsOrdersScreenState extends State<UsedGoodsOrdersScreen> {
   final _repo = UsedGoodsRepository();
   List<UsedMyOrder> _orders = [];
   bool _loading = true;
+  bool _needsReauth = false;
 
   // Generic 4-stage sequence every order (wslha or seller-managed) maps
   // onto — searching_driver and in_progress occupy the same slot since
@@ -44,9 +47,18 @@ class _UsedGoodsOrdersScreenState extends State<UsedGoodsOrdersScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final orders = await _repo.getMyOrders();
+    // An empty list here is indistinguishable from "really no orders" —
+    // unless this device has no API session at all (a locally-"remembered"
+    // login predating api_session.dart's token layer, see
+    // ApiSession.hasNoSessionAtAll()), which getMyOrders() silently maps
+    // to the same empty list. Check that specifically so a signed-in-
+    // looking user who genuinely can't load orders sees why, instead of
+    // a misleading "no orders yet".
+    final needsReauth = orders.isEmpty && await ApiSession.hasNoSessionAtAll();
     if (!mounted) return;
     setState(() {
       _orders = orders;
+      _needsReauth = needsReauth;
       _loading = false;
     });
   }
@@ -68,7 +80,11 @@ class _UsedGoodsOrdersScreenState extends State<UsedGoodsOrdersScreen> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _orders.isEmpty
-                      ? const Center(child: Text('لا توجد طلبات بعد', style: TextStyle(color: AppColors.textFaint)))
+                      ? Center(
+                          child: _needsReauth
+                              ? const ReauthRequiredView(message: 'يجب تسجيل الدخول مرة أخرى لعرض طلباتك')
+                              : const Text('لا توجد طلبات بعد', style: TextStyle(color: AppColors.textFaint)),
+                        )
                       : RefreshIndicator(
                           onRefresh: _load,
                           child: ListView.builder(
