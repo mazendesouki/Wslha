@@ -1,0 +1,112 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .usy-page { max-width: 600px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .usy-balance { text-align: center; padding: var(--sp-6); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); margin-bottom: var(--sp-5); }
+  .usy-balance__val { font-size: var(--text-2xl); font-weight: var(--weight-black); color: var(--color-primary); }
+  .usy-card { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-5); margin-bottom: var(--sp-5); }
+  .usy-card label { display: block; font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: 6px; margin-top: var(--sp-3); }
+  .usy-card input, .usy-card select { width: 100%; padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); box-sizing: border-box; background: var(--color-bg); }
+  .usy-submit { width: 100%; margin-top: var(--sp-4); padding: var(--sp-3); background: var(--color-primary); color: #fff; border: none; border-radius: var(--radius); font-weight: var(--weight-bold); font-family: var(--font-body); cursor: pointer; }
+  .usy-submit:disabled { opacity: .6; cursor: not-allowed; }
+  .usy-error { color: #dc2626; font-size: var(--text-sm); text-align: center; margin-top: var(--sp-3); }
+  .usy-row { display: flex; justify-content: space-between; padding: var(--sp-3); border-bottom: 1px solid var(--color-border); font-size: var(--text-sm); }
+  .usy-row:last-child { border-bottom: none; }
+  .usy-status { font-size: 11px; font-weight: var(--weight-bold); padding: 2px 10px; border-radius: 999px; background: #fef9c3; color: #854d0e; }
+  .usy-status--paid { background: #dcfce7; color: #166534; }
+  .usy-status--rejected { background: #fee2e2; color: #991b1b; }
+  .usy-empty { text-align: center; padding: var(--sp-10); color: var(--color-text-muted); }
+</style>
+
+<Layout title="الأرباح والسحب | وصّلها" description="سوق المستعمل">
+  <div class="usy-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">💵 الأرباح والسحب</h1>
+
+    <div class="usy-balance">
+      <div class="usy-balance__val" id="usy-balance">—</div>
+      <div style="font-size:var(--text-sm);color:var(--color-text-faint)">رصيد سوق المستعمل المتاح للسحب</div>
+    </div>
+
+    <div class="usy-card">
+      <h2 style="font-size:var(--text-sm);font-weight:var(--weight-bold);margin-bottom:6px">طلب سحب رصيد</h2>
+      <label for="usy-amount">المبلغ (ج.م)</label>
+      <input id="usy-amount" type="number" min="1">
+      <label for="usy-method">طريقة السحب</label>
+      <select id="usy-method">
+        <option value="wallet">محفظة وصّلها</option>
+        <option value="bank_transfer">تحويل بنكي</option>
+        <option value="vodafone_cash">فودافون كاش</option>
+      </select>
+      <label for="usy-dest">رقم المحفظة/الحساب</label>
+      <input id="usy-dest" type="text">
+      <div id="usy-error" class="usy-error" style="display:none"></div>
+      <button id="usy-submit" class="usy-submit" type="button">طلب السحب</button>
+    </div>
+
+    <h2 style="font-size:var(--text-sm);font-weight:var(--weight-bold);margin-bottom:var(--sp-3)">سجل طلبات السحب</h2>
+    <div id="usy-list"></div>
+  </div>
+</Layout>
+
+<script>
+  import { dashboardStats, myPayouts, requestPayout, type MyPayout } from '../../utils/usedMarketSellerApi';
+
+  const STATUS_LABELS: Record<string, string> = { pending: 'قيد المراجعة', paid: 'تم الصرف', rejected: 'مرفوض' };
+
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  function row(p: MyPayout): string {
+    return `
+      <div class="usy-row">
+        <span>${Number(p.amount).toLocaleString('ar-EG')} ج.م · ${escapeHtml(p.payout_method || '')}</span>
+        <span class="usy-status usy-status--${p.status}">${STATUS_LABELS[p.status] || p.status}</span>
+      </div>
+    `;
+  }
+
+  async function loadPayouts() {
+    const payouts = await myPayouts();
+    const list = document.getElementById('usy-list')!;
+    list.innerHTML = payouts.length ? payouts.map(row).join('') : `<div class="usy-empty">لا توجد طلبات سحب بعد.</div>`;
+  }
+
+  async function loadBalance() {
+    const stats = await dashboardStats();
+    document.getElementById('usy-balance')!.textContent = stats ? `${Number(stats.wallet_balance).toLocaleString('ar-EG')} ج.م` : '0 ج.م';
+  }
+
+  document.getElementById('usy-submit')!.addEventListener('click', async () => {
+    const amount = Number((document.getElementById('usy-amount') as HTMLInputElement).value);
+    const method = (document.getElementById('usy-method') as HTMLSelectElement).value;
+    const dest = (document.getElementById('usy-dest') as HTMLInputElement).value.trim();
+    const errBox = document.getElementById('usy-error') as HTMLElement;
+    const btn = document.getElementById('usy-submit') as HTMLButtonElement;
+
+    if (!(amount > 0) || !dest) {
+      errBox.textContent = 'أدخل مبلغًا صحيحًا ورقم الحساب/المحفظة';
+      errBox.style.display = '';
+      return;
+    }
+    btn.disabled = true;
+    errBox.style.display = 'none';
+    const result = await requestPayout(amount, method, dest);
+    btn.disabled = false;
+    if (!result.ok) {
+      const messages: Record<string, string> = { insufficient_wallet_balance: 'الرصيد غير كافٍ لهذا السحب' };
+      errBox.textContent = messages[result.error || ''] || 'تعذر إرسال الطلب، حاول مرة أخرى';
+      errBox.style.display = '';
+      return;
+    }
+    (document.getElementById('usy-amount') as HTMLInputElement).value = '';
+    (document.getElementById('usy-dest') as HTMLInputElement).value = '';
+    loadBalance();
+    loadPayouts();
+  });
+
+  loadBalance();
+  loadPayouts();
+</script>

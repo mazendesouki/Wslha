@@ -51,11 +51,13 @@ import Layout from '../components/layout.astro';
     <a class="set-row" href="/profile"><span class="set-row__icon">👤</span><span class="set-row__label">الملف الشخصي</span><span class="set-row__chev">‹</span></a>
     <a class="set-row" href="/wallet"><span class="set-row__icon">💳</span><span class="set-row__label">المحفظة</span><span class="set-row__chev">‹</span></a>
     <a class="set-row" href="/orders"><span class="set-row__icon">📦</span><span class="set-row__label">طلباتي</span><span class="set-row__chev">‹</span></a>
+    <a class="set-row" href="/following"><span class="set-row__icon">⭐</span><span class="set-row__label">المتابَعون</span><span class="set-row__chev">‹</span></a>
   </div>
 
   <div class="set-group">
     <div class="set-group__title">التفضيلات</div>
     <div class="set-row"><span class="set-row__icon">🔔</span><span class="set-row__label">الإشعارات</span><button class="set-toggle" id="tg-notif" type="button" aria-label="تبديل الإشعارات"></button></div>
+    <div class="set-row"><span class="set-row__icon">📢</span><span class="set-row__label">إشعارات العروض والمنتجات الجديدة</span><button class="set-toggle" id="tg-promo" type="button" aria-label="تبديل إشعارات العروض"></button></div>
     <div class="set-row"><span class="set-row__icon">🌐</span><span class="set-row__label">اللغة</span><span style="color:var(--color-text-muted);font-weight:700;font-size:.85rem">العربية</span></div>
   </div>
 
@@ -95,6 +97,23 @@ import Layout from '../components/layout.astro';
     var on = localStorage.getItem('wslha_notif') !== '0';
     if (on) tg.classList.add('on');
     tg.addEventListener('click', function () { on = !on; tg.classList.toggle('on', on); try { localStorage.setItem('wslha_notif', on ? '1' : '0'); } catch (e) {} });
+
+    var tgPromo = document.getElementById('tg-promo');
+    if (user && user.phone) {
+      import('../utils/followApi').then(function (m) {
+        m.getPromoNotificationPreference().then(function (optedIn) {
+          tgPromo.classList.toggle('on', !!optedIn);
+        });
+        tgPromo.addEventListener('click', function () {
+          var next = !tgPromo.classList.contains('on');
+          tgPromo.classList.toggle('on', next);
+          m.setPromoNotificationPreference(next);
+        });
+      });
+    } else {
+      tgPromo.addEventListener('click', function () { window.location.href = '/login'; });
+    }
+
     var lo = document.getElementById('btn-logout');
     if (lo) lo.addEventListener('click', function () { if (!confirm('تسجيل الخروج من حسابك؟')) return; endServerSession(); try { localStorage.removeItem('wslha_user'); } catch (e) {} window.location.href = '/'; });
   })();

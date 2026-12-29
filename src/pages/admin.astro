@@ -389,6 +389,10 @@
       <span class="nav-item__icon">🏪</span> التجار
       <span class="nav-item__badge hidden" id="badge-merchants">0</span>
     </button>
+    <button class="nav-item" data-section="freelancer-merchants">
+      <span class="nav-item__icon">🧰</span> تجار الفريلانس
+      <span class="nav-item__badge hidden" id="badge-freelancer-merchants">0</span>
+    </button>
     <div class="nav-divider"></div>
     <button class="nav-item" data-section="orders">
       <span class="nav-item__icon">📦</span> الطلبات
@@ -415,6 +419,14 @@
       <span class="nav-item__icon">🛍️</span> سوق المستعمل
       <span class="nav-item__badge hidden" id="badge-marketplace">0</span>
     </button>
+    <!-- Phase 12: the new used-marketplace system (security-305+) has its
+         own full standalone admin page (admin-marketplace.astro), not a
+         section embedded here — a plain link out, not a data-section
+         toggle. data-external keeps it out of the section-switch handler
+         below (it has no matching sec-* panel to activate). -->
+    <a href="/admin-marketplace" class="nav-item" data-external="1" style="text-decoration:none">
+      <span class="nav-item__icon">🛒</span> سوق المستعمل (جديد)
+    </a>
     <button class="nav-item" data-section="messages">
       <span class="nav-item__icon">✉️</span> الرسائل
       <span class="nav-item__badge hidden" id="badge-messages">0</span>
@@ -770,6 +782,44 @@
             <table>
               <thead><tr><th>الاسم التجاري</th><th>الجوال</th><th>نوع النشاط</th><th>تاريخ التقديم</th><th>الحالة</th><th>مراجعة</th></tr></thead>
               <tbody id="merchants-tbody"><tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ FREELANCER MERCHANTS (Traditional Stores: separate from
+         retail merchants — security-327, its own tables, accounts.role
+         untouched) ═══ -->
+    <div class="section" id="sec-freelancer-merchants">
+      <div class="tab-bar" id="flm-tabs">
+        <button class="tab-btn active" data-flmtab="apps">📋 طلبات التسجيل</button>
+        <button class="tab-btn" data-flmtab="verifications">🪪 طلبات التوثيق</button>
+      </div>
+
+      <div id="flm-apps-section">
+        <div class="card">
+          <div class="card__head"><span class="card__title">طلبات تسجيل الفريلانسرز</span>
+            <button class="btn btn--ghost btn--sm" onclick="loadFreelancerApps()">🔄</button>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>الاسم</th><th>الجوال</th><th>التخصص</th><th>تاريخ التقديم</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+              <tbody id="flm-apps-tbody"><tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="flm-verifications-section" style="display:none">
+        <div class="card">
+          <div class="card__head"><span class="card__title">طلبات توثيق الفريلانسرز</span>
+            <button class="btn btn--ghost btn--sm" onclick="loadFreelancerVerifications()">🔄</button>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>الاسم</th><th>الجوال</th><th>نوع المستند</th><th>المستند</th><th>تاريخ التقديم</th><th>إجراءات</th></tr></thead>
+              <tbody id="flm-verifications-tbody"><tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">جاري التحميل…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -1860,7 +1910,7 @@
           <div class="card__head"><span class="card__title">💰 تسعيرة المشاوير</span></div>
           <div class="card__body">
             <p style="font-size:.8rem;color:#64748B;margin-bottom:1rem">
-              الأرقام دي هي اللي بيتحسب بيها سعر أي رحلة محلية أو خارج المحافظة فعليًا (السيرفر بيعيد حساب السعر بيها وقت إنشاء الرحلة، مش مجرد عرض). رحلات المطار مفيهاش إعادة حساب من السيرفر حاليًا، فالأرقام دي هي اللي بتتحسب بيها فعليًا في تطبيق/موقع الحجز مباشرة — أي تعديل هنا يتطبق فورًا على الرحلات الجديدة.
+              الأرقام دي هي اللي بيتحسب بيها سعر أي رحلة محلية أو خارج المحافظة أو توصيل طرود أو سائق بالساعة فعليًا (السيرفر بيعيد حساب السعر بيها وقت إنشاء الرحلة، مش مجرد عرض). رحلات المطار مفيهاش إعادة حساب من السيرفر حاليًا، فالأرقام دي هي اللي بتتحسب بيها فعليًا في تطبيق/موقع الحجز مباشرة — أي تعديل هنا يتطبق فورًا على الرحلات الجديدة.
             </p>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1.25rem">
               <div>
@@ -1901,6 +1951,19 @@
                 <input class="search-input" id="price-airport-suv" type="number" min="0" step="0.1"/>
                 <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">سعر الكم — ميكروباص</label>
                 <input class="search-input" id="price-airport-van" type="number" min="0" step="0.1"/>
+              </div>
+              <div>
+                <div style="font-weight:800;font-size:.85rem;margin-bottom:.5rem">🕐 سائق تحت الطلب (بالساعة)</div>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">الحد الأدنى (ساعات)</label>
+                <input class="search-input" id="price-hourly-min-hours" type="number" min="1" step="1"/>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">الحد الأقصى (ساعات)</label>
+                <input class="search-input" id="price-hourly-max-hours" type="number" min="1" step="1"/>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">سعر الساعة — سيدان</label>
+                <input class="search-input" id="price-hourly-sedan" type="number" min="0" step="5"/>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">سعر الساعة — SUV</label>
+                <input class="search-input" id="price-hourly-suv" type="number" min="0" step="5"/>
+                <label style="font-size:.75rem;color:#64748B;display:block;margin-top:.4rem">سعر الساعة — ميكروباص</label>
+                <input class="search-input" id="price-hourly-van" type="number" min="0" step="5"/>
               </div>
             </div>
             <button class="btn btn--primary btn--sm" onclick="saveLocalExternalAirportPricing()" id="save-trip-pricing-btn" style="margin-top:1rem">💾 حفظ بيانات التسعيرة</button>
@@ -2200,6 +2263,9 @@
               </label>
               <label style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;font-weight:700;background:#F1F5F9;border-radius:8px;padding:.6rem .75rem">
                 <input type="checkbox" id="feature-language-switch-enabled"/> 🌐 تبديل اللغة
+              </label>
+              <label style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;font-weight:700;background:#FDF2F8;border:1px solid #FBCFE8;border-radius:8px;padding:.6rem .75rem">
+                <input type="checkbox" id="feature-used-marketplace-enabled"/> 🛍️ سوق المستعمل (النظام الجديد) — تفعيل نهائي للعامة
               </label>
             </div>
             <button class="btn btn--primary" onclick="saveFeatureFlags()" id="save-flags-btn" style="margin-top:1rem">💾 حفظ التحكم في الميزات</button>
@@ -2739,6 +2805,16 @@ function fmt(n) { return Number(n||0).toLocaleString('ar-EG'); }
 // Escape untrusted text (e.g. public contact-form fields) before inserting via innerHTML.
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+// Resized Supabase Storage render (see src/utils/imageTransform.ts) — this
+// page's <script is:inline> can't import that module, so the same tiny
+// rewrite is duplicated here, same as escapeHtml above.
+function transformImgUrl(url, w, h) {
+  const prefix = '/storage/v1/object/public/';
+  if (!url || !url.includes(prefix)) return url || '';
+  const rewritten = url.replace(prefix, '/storage/v1/render/image/public/');
+  const sep = rewritten.includes('?') ? '&' : '?';
+  return `${rewritten}${sep}width=${w}&height=${h}&resize=cover&quality=70`;
 }
 // For interpolating untrusted text into a single-quoted JS string literal
 // that itself sits inside a double-quoted HTML attribute (e.g.
@@ -3323,7 +3399,7 @@ async function adminListAccounts(roleFilter) {
 const sectionTitles = {
   dash:'لوحة التحكم', users:'إدارة المستخدمين', drivers:'إدارة السائقين',
   'vehicle-changes':'طلبات تغيير السيارة', 'vehicle-registry':'إدارة المركبات',
-  merchants:'إدارة التجار', orders:'إدارة الطلبات', rides:'إدارة الرحلات',
+  merchants:'إدارة التجار', 'freelancer-merchants':'تجار الفريلانس', orders:'إدارة الطلبات', rides:'إدارة الرحلات',
   stores:'إدارة المتاجر', courier:'الطرود والمستندات', 'merchant-delivery':'توصيل التجار', 'general-delivery':'خدمة دليفري', marketplace:'سوق المستعمل',
   corporate:'عقود الشركات', support:'الدعم الفني', complaints:'الشكاوى', 'ride-conversations':'محادثات الرحلات', coupons:'الكوبونات', campaigns:'إشعارات ترويجية',
   'app-reviews':'مراجعات التطبيق',
@@ -3339,6 +3415,11 @@ function loadMerchantsSection() {
   const activeTab = document.querySelector('#merchants-main-tabs .tab-btn.active');
   if (activeTab?.dataset.mmain === 'apps') loadMerchantApps();
   else loadMerchantAccounts();
+}
+function loadFreelancerMerchantsSection() {
+  const activeTab = document.querySelector('#flm-tabs .tab-btn.active');
+  if (activeTab?.dataset.flmtab === 'verifications') loadFreelancerVerifications();
+  else loadFreelancerApps();
 }
 function loadCampaignsSection() { loadCampaigns(); loadEmailCampaigns(); loadPromotions(); }
 
@@ -3382,12 +3463,13 @@ async function setAppReviewApproved(id, approved) {
 }
 const loaders = { dash:loadDash, users:loadUsers, drivers:loadDriversSection,
   'vehicle-changes':loadVehicleChangeRequests, 'vehicle-registry':loadVehicleRegistry,
-  merchants:loadMerchantsSection, orders:loadOrders, rides:loadRides, stores:loadStores,
+  merchants:loadMerchantsSection, 'freelancer-merchants':loadFreelancerMerchantsSection, orders:loadOrders, rides:loadRides, stores:loadStores,
   courier:loadCourierOrders, 'merchant-delivery':loadMerchantDeliveries, 'general-delivery':loadGeneralDeliveries, marketplace:loadMarketplaceSection, corporate:loadCorporateContracts,
   messages:loadMessages, support:loadSupportChats, complaints:loadComplaints, 'ride-conversations':loadRideConversations, coupons:loadCoupons, campaigns:loadCampaignsSection, 'app-reviews':loadAppReviews, finance:loadFinance, wallets:loadWalletsSection, 'service-controls':loadServiceControls, 'vehicle-services':loadVehicleServices, settings:loadSettingsSection };
 
 document.querySelectorAll('.nav-item').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (btn.dataset.external) return; // plain <a href> — let it navigate normally
     const s = btn.dataset.section;
     document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.section').forEach(el => el.classList.remove('active'));
@@ -5241,6 +5323,98 @@ async function confirmReject(type) {
   } else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
 }
 
+/* ═══════════════════ FREELANCER MERCHANTS (security-327) ═══════════════
+   Deliberately its own RPC set, not admin_review_application — that RPC
+   hardcodes p_type in ('driver','merchant') and mutates accounts.role,
+   which freelancers don't use (they stay 'customer', same as used-
+   marketplace sellers). Kept as simple inline-action rows rather than a
+   full review modal — freelancer applications carry no legal documents
+   to review (that happens separately in the verifications tab). */
+document.getElementById('flm-tabs').querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#flm-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.flmtab;
+    document.getElementById('flm-apps-section').style.display = tab === 'apps' ? '' : 'none';
+    document.getElementById('flm-verifications-section').style.display = tab === 'verifications' ? '' : 'none';
+    if (tab === 'apps') loadFreelancerApps(); else loadFreelancerVerifications();
+  });
+});
+
+async function loadFreelancerApps() {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const rows = await sbRpcRows('admin_freelancer_list_all', { p_admin_phone: ADMIN.phone, p_admin_password: pass });
+  const nPending = (rows || []).filter(r => r.status === 'pending').length;
+  const bEl = document.getElementById('badge-freelancer-merchants');
+  bEl.textContent = nPending; bEl.classList.toggle('hidden', nPending === 0);
+  const html = (rows || []).map(f => `
+    <tr>
+      <td style="font-weight:700">${escapeHtml(f.display_name)||'—'}</td>
+      <td style="direction:ltr;font-size:.85rem">${escapeHtml(f.phone)||'—'}</td>
+      <td style="font-size:.82rem">${escapeHtml(f.category_id)||'—'}</td>
+      <td style="font-size:.78rem">${fmtDate(f.created_at)}</td>
+      <td>${badge(f.status)}</td>
+      <td>
+        ${f.status === 'pending' ? `<button class="btn btn--green btn--sm" onclick="reviewFreelancerApp('${jsAttrSafe(f.phone)}','active')">✅ قبول</button>
+        <button class="btn btn--red btn--sm" onclick="reviewFreelancerApp('${jsAttrSafe(f.phone)}','rejected')">❌ رفض</button>` : ''}
+        ${f.status === 'active' ? `<button class="btn btn--red btn--sm" onclick="reviewFreelancerApp('${jsAttrSafe(f.phone)}','suspended')">⏸️ إيقاف</button>` : ''}
+        ${f.status === 'suspended' ? `<button class="btn btn--green btn--sm" onclick="reviewFreelancerApp('${jsAttrSafe(f.phone)}','active')">▶️ إعادة تفعيل</button>` : ''}
+      </td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد طلبات</td></tr>';
+  document.getElementById('flm-apps-tbody').innerHTML = html;
+}
+
+async function reviewFreelancerApp(phone, status) {
+  let reason = null;
+  if (status === 'rejected' || status === 'suspended') {
+    reason = window.prompt(status === 'rejected' ? 'سبب الرفض:' : 'سبب الإيقاف:');
+    if (reason === null) return;
+  }
+  if (!(await showConfirmGate('تأكيد هذا الإجراء؟', { danger: status !== 'active' }))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_freelancer_review', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass,
+    p_freelancer_phone: phone, p_status: status, p_reason: reason,
+  });
+  if (ok) { showToast('✅ تم الحفظ', '#16A34A'); loadFreelancerApps(); loadDash(); }
+  else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
+async function loadFreelancerVerifications() {
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const rows = await sbRpcRows('admin_freelancer_list_pending_verifications', { p_admin_phone: ADMIN.phone, p_admin_password: pass });
+  const html = (rows || []).map(v => `
+    <tr>
+      <td style="font-weight:700">${escapeHtml(v.freelancer_display_name)||'—'}</td>
+      <td style="direction:ltr;font-size:.85rem">${escapeHtml(v.freelancer_phone)||'—'}</td>
+      <td style="font-size:.82rem">${escapeHtml(v.document_type)||'—'}</td>
+      <td>${v.document_url ? `<img src="${escapeHtml(v.document_url)}" alt="مستند" style="width:48px;height:48px;object-fit:cover;border-radius:6px;cursor:pointer" onclick="document.getElementById('lightbox-img').src='${jsAttrSafe(v.document_url)}';document.getElementById('lightbox').classList.remove('hidden')" loading="lazy"/>` : '—'}</td>
+      <td style="font-size:.78rem">${fmtDate(v.created_at)}</td>
+      <td>
+        <button class="btn btn--green btn--sm" onclick="reviewFreelancerVerification('${jsAttrSafe(v.id)}',true)">✅ توثيق</button>
+        <button class="btn btn--red btn--sm" onclick="reviewFreelancerVerification('${jsAttrSafe(v.id)}',false)">❌ رفض</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#94A3B8;padding:2rem">لا توجد طلبات توثيق معلقة</td></tr>';
+  document.getElementById('flm-verifications-tbody').innerHTML = html;
+}
+
+async function reviewFreelancerVerification(verificationId, approve) {
+  const note = approve ? null : window.prompt('سبب الرفض (اختياري):');
+  if (!approve && note === null) return;
+  if (!(await showConfirmGate(approve ? 'توثيق هذا المستند؟' : 'رفض هذا المستند؟', { danger: !approve }))) return;
+  const pass = await getAdminPass();
+  if (!pass) return;
+  const ok = await sbRpc('admin_freelancer_review_verification', {
+    p_admin_phone: ADMIN.phone, p_admin_password: pass,
+    p_verification_id: verificationId, p_approve: approve, p_note: note,
+  });
+  if (ok) { showToast('✅ تم الحفظ', '#16A34A'); loadFreelancerVerifications(); }
+  else { clearAdminPass(); showToast('❌ فشل — تحقق من كلمة مرور المشرف', '#DC2626'); }
+}
+
 /* ═══════════════════ VEHICLE CHANGE REQUESTS ═══════════════ */
 let allVehicleChangeRequests = [];
 
@@ -6246,7 +6420,7 @@ async function showStoreImages(storeId) {
     ? `<div style="margin-bottom:1rem">
         <div style="font-size:.8rem;font-weight:700;margin-bottom:.4rem">صورة الغلاف</div>
         <div style="display:flex;align-items:center;gap:.75rem">
-          <img src="${escapeHtml(store.cover_image_url)}" style="width:120px;height:68px;object-fit:cover;border-radius:8px" />
+          <img src="${escapeHtml(transformImgUrl(store.cover_image_url, 240, 136))}" style="width:120px;height:68px;object-fit:cover;border-radius:8px" />
           <button class="btn btn--red btn--sm" onclick="clearStoreCoverImage('${storeId}')">🗑️ إزالة صورة الغلاف</button>
         </div>
       </div>`
@@ -6258,7 +6432,7 @@ async function showStoreImages(storeId) {
        <div style="display:flex;flex-direction:column;gap:.6rem">
         ${withImages.map(p => `
           <div style="display:flex;align-items:center;gap:.75rem">
-            <img src="${escapeHtml(p.image_url)}" style="width:52px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0" />
+            <img src="${escapeHtml(transformImgUrl(p.image_url, 104, 104))}" style="width:52px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0" />
             <span style="flex:1;font-size:.85rem">${escapeHtml(p.emoji)||''} ${escapeHtml(p.name)||'—'}</span>
             <button class="btn btn--red btn--sm" onclick="clearProductImage('${p.id}','${storeId}')">🗑️ إزالة</button>
           </div>`).join('')}
@@ -7248,7 +7422,13 @@ async function loadFinance() {
     pass ? sbRpcRows('admin_list_rides', { p_admin_phone: ADMIN.phone, p_admin_password: pass, p_limit: 500 }) : null,
     adminListWalletTransactions('platform', 500),
   ]);
-  const delivered = (orders||[]).filter(o => o.status === 'delivered');
+  // security-320 (Phase 12 regression check): used-marketplace sub-orders land in
+  // this same `orders` table (source='used_marketplace') when the seller picks
+  // wslha-delivery, but they have their own dedicated revenue/commission ledger
+  // and admin reporting page (admin-marketplace.astro, marketplace_checkout_orders/
+  // marketplace_commissions) — kept deliberately isolated pre-cutover, so they're
+  // excluded here to avoid double-counting/polluting the legacy ride+order totals.
+  const delivered = (orders||[]).filter(o => o.status === 'delivered' && o.source !== 'used_marketplace');
   const totalRev  = delivered.reduce((s,o) => s + (Number(o.total)||0), 0);
   const totalOrd  = delivered.length;
   const avgOrd    = totalOrd ? Math.round(totalRev / totalOrd) : 0;
@@ -7380,6 +7560,9 @@ const PRICING_FIELD_MAP = {
   external_rate_sedan: 'price-external-sedan', external_rate_suv: 'price-external-suv', external_rate_van: 'price-external-van',
   airport_base_fee: 'price-airport-base', airport_min_fare: 'price-airport-min',
   airport_rate_sedan: 'price-airport-sedan', airport_rate_suv: 'price-airport-suv', airport_rate_van: 'price-airport-van',
+  // db/security-303
+  hourly_min_hours: 'price-hourly-min-hours', hourly_max_hours: 'price-hourly-max-hours',
+  hourly_rate_sedan: 'price-hourly-sedan', hourly_rate_suv: 'price-hourly-suv', hourly_rate_van: 'price-hourly-van',
   driver_late_grace_minutes: 'wait-driver-grace', driver_late_fee: 'wait-driver-fee',
   customer_late_grace_minutes: 'wait-customer-grace', customer_late_fee_per_minute: 'wait-customer-fee',
   negotiation_min_price_pct: 'price-negotiation-min-pct',
@@ -7465,6 +7648,8 @@ function saveLocalExternalAirportPricing() {
     { key: 'external_rate_sedan', elId: 'price-external-sedan' }, { key: 'external_rate_suv', elId: 'price-external-suv' }, { key: 'external_rate_van', elId: 'price-external-van' },
     { key: 'airport_base_fee', elId: 'price-airport-base' }, { key: 'airport_min_fare', elId: 'price-airport-min' },
     { key: 'airport_rate_sedan', elId: 'price-airport-sedan' }, { key: 'airport_rate_suv', elId: 'price-airport-suv' }, { key: 'airport_rate_van', elId: 'price-airport-van' },
+    { key: 'hourly_min_hours', elId: 'price-hourly-min-hours' }, { key: 'hourly_max_hours', elId: 'price-hourly-max-hours' },
+    { key: 'hourly_rate_sedan', elId: 'price-hourly-sedan' }, { key: 'hourly_rate_suv', elId: 'price-hourly-suv' }, { key: 'hourly_rate_van', elId: 'price-hourly-van' },
   ], 'save-trip-pricing-btn', 'trip-pricing-msg', '✅ تم حفظ تسعيرة المشاوير — ستطبق على الرحلات الجديدة', () => {
     // Keep the pricing calculator in sync automatically — always re-run it
     // right after a successful save (not only when it was already showing a
@@ -7531,6 +7716,13 @@ const FEATURE_FLAG_MAP = {
   feature_marketing_campaigns_enabled: 'feature-marketing-campaigns-enabled',
   feature_dark_mode_enabled: 'feature-dark-mode-enabled',
   feature_language_switch_enabled: 'feature-language-switch-enabled',
+  // Phase 12 cutover switch — unlike every flag above (default true, already
+  // launched), this one defaults to unchecked/off: the new used-marketplace
+  // system stays unlinked from nav/homepage/Flutter home until an admin
+  // explicitly ticks this after the soft-launch pilot looks good. See
+  // Nav.astro/Footer.astro (repoints the existing "سوق المستعمل" link) and
+  // FeatureFlags.usedMarketplaceEnabled in the Flutter app.
+  feature_used_marketplace_enabled: 'feature-used-marketplace-enabled',
 };
 
 async function loadFeatureFlags() {

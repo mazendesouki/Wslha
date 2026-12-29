@@ -62,7 +62,7 @@ import { FOOTER_LINKS } from '../data/nav';
       <h2 class="footer__heading">خدماتنا</h2>
       <ul role="list">
         {FOOTER_LINKS.services.map(l => (
-          <li><a href={l.href}>{l.label}</a></li>
+          <li><a href={l.href} id={l.href === '/marketplace' ? 'footer-link-marketplace' : undefined}>{l.label}</a></li>
         ))}
       </ul>
     </div>

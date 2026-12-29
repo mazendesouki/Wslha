@@ -1,0 +1,117 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .umy-page { max-width: 700px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .umy-card { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-5); margin-bottom: var(--sp-5); }
+  .umy-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+  .umy-seller { font-weight: var(--weight-bold); font-size: var(--text-sm); }
+  .umy-date { font-size: 11px; color: var(--color-text-faint); }
+  .umy-items { font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--sp-3); line-height: 1.6; }
+  .umy-total { font-weight: var(--weight-bold); font-size: var(--text-sm); margin-bottom: var(--sp-4); }
+  .umy-driver { font-size: var(--text-sm); color: var(--color-text-muted); margin-top: var(--sp-3); }
+
+  .umy-steps { display: flex; align-items: flex-start; margin-top: var(--sp-2); }
+  .umy-step { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; position: relative; }
+  .umy-step::before {
+    content: ''; position: absolute; top: 13px; right: 50%; width: 100%; height: 2px;
+    background: var(--color-border); z-index: 0;
+  }
+  .umy-step:first-child::before { display: none; }
+  .umy-step--done::before, .umy-step--active::before { background: var(--color-primary); }
+  .umy-step__dot {
+    width: 26px; height: 26px; border-radius: var(--radius-full); border: 2.5px solid var(--color-border);
+    background: var(--color-bg); display: flex; align-items: center; justify-content: center;
+    font-size: .8rem; z-index: 1; transition: all .3s;
+  }
+  .umy-step--done .umy-step__dot { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+  .umy-step--active .umy-step__dot { border-color: var(--color-primary); background: #fff; box-shadow: 0 0 0 4px var(--color-primary-bg); }
+  .umy-step--wait .umy-step__dot { opacity: .45; }
+  .umy-step__label { font-size: 10.5px; text-align: center; color: var(--color-text-faint); max-width: 64px; line-height: 1.3; }
+  .umy-step--done .umy-step__label, .umy-step--active .umy-step__label { color: var(--color-text); font-weight: var(--weight-semi); }
+
+  .umy-banner { text-align: center; padding: var(--sp-3); border-radius: var(--radius-lg); font-weight: var(--weight-bold); font-size: var(--text-sm); margin-top: var(--sp-2); }
+  .umy-banner--cancelled { background: #fef2f2; color: #dc2626; }
+  .umy-banner--returned { background: #fff7ed; color: #c2410c; }
+
+  .umy-empty { text-align: center; padding: var(--sp-16) var(--sp-6); color: var(--color-text-muted); }
+</style>
+
+<script>
+  import { getMyOrders, type MyOrder, type CustomerOrderStatus } from '../../utils/usedMarketApi';
+
+  const STEP_DEFS: { key: CustomerOrderStatus; icon: string; label: (m: 'wslha' | 'seller') => string }[] = [
+    { key: 'pending_review', icon: '📝', label: () => 'قيد المراجعة' },
+    { key: 'in_progress', icon: '📦', label: (m) => (m === 'wslha' ? 'جاري البحث عن سائق' : 'قيد التنفيذ') },
+    { key: 'on_the_way', icon: '🚚', label: () => 'في الطريق' },
+    { key: 'received', icon: '✅', label: () => 'تم الاستلام' },
+  ];
+  // searching_driver is the wslha-path equivalent of the generic
+  // "in_progress" step (seller-managed path never produces it, and
+  // in_progress never happens on the wslha path) — same position.
+  const STEP_INDEX: Record<CustomerOrderStatus, number> = {
+    pending_review: 0, in_progress: 1, searching_driver: 1, on_the_way: 2, received: 3,
+    cancelled: -1, returned: -1,
+  };
+
+  function escapeHtml(s: unknown): string {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  }
+
+  function renderOrder(o: MyOrder): string {
+    const itemsText = o.items.map((it) => `${escapeHtml(it.title)} × ${it.quantity}`).join('، ');
+    const curIdx = STEP_INDEX[o.customer_status];
+
+    let stepsHtml = '';
+    if (curIdx === -1) {
+      const label = o.customer_status === 'returned' ? '↩️ تم إرجاع الطلب' : '❌ تم إلغاء الطلب';
+      stepsHtml = `<div class="umy-banner umy-banner--${o.customer_status}">${label}</div>`;
+    } else {
+      stepsHtml = `<div class="umy-steps">${STEP_DEFS.map((s, i) => `
+        <div class="umy-step umy-step--${i < curIdx ? 'done' : i === curIdx ? 'active' : 'wait'}">
+          <div class="umy-step__dot">${i < curIdx ? '✓' : s.icon}</div>
+          <div class="umy-step__label">${s.label(o.delivery_method)}</div>
+        </div>
+      `).join('')}</div>`;
+    }
+
+    const driverHtml = (o.delivery_method === 'wslha' && o.driver_phone)
+      ? `<div class="umy-driver">🛵 السائق: ${escapeHtml(o.driver_name || '')} (${escapeHtml(o.driver_phone)})</div>`
+      : '';
+
+    return `
+      <div class="umy-card">
+        <div class="umy-head">
+          <span class="umy-seller">${escapeHtml(o.seller_display_name || o.seller_phone)}</span>
+          <span class="umy-date">${new Date(o.created_at).toLocaleDateString('ar-EG')}</span>
+        </div>
+        <div class="umy-items">${itemsText}</div>
+        <div class="umy-total">الإجمالي: ${Number(o.total).toLocaleString('ar-EG')} ج.م</div>
+        ${stepsHtml}
+        ${driverHtml}
+      </div>
+    `;
+  }
+
+  async function init() {
+    const root = document.getElementById('umy-list')!;
+    const orders = await getMyOrders();
+    if (!orders.length) {
+      root.innerHTML = `<div class="umy-empty">لا توجد طلبات بعد — <a href="/used-goods">تصفّح السوق</a></div>`;
+      return;
+    }
+    root.innerHTML = orders.map(renderOrder).join('');
+  }
+
+  init();
+</script>
+
+<Layout title="طلباتي" description="سوق المستعمل">
+  <section class="umy-page">
+    <h1 style="font-size:var(--text-2xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">طلباتي</h1>
+    <div id="umy-list">
+      <div class="umy-empty">جاري التحميل…</div>
+    </div>
+  </section>
+</Layout>

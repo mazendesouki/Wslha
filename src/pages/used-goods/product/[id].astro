@@ -1,0 +1,292 @@
+---
+export const prerender = false;
+import Layout from '../../../components/layout.astro';
+---
+
+<style is:global>
+  .ug-item { max-width: 900px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .ug-grid2 { display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--sp-8); align-items: start; }
+  @media (max-width: 780px) { .ug-grid2 { grid-template-columns: 1fr; } }
+
+  .ug-gallery { position: relative; border-radius: var(--radius-xl); overflow: hidden; background: var(--color-bg-soft); }
+  .ug-gallery__track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .ug-gallery__track::-webkit-scrollbar { display: none; }
+  .ug-gallery__slide { flex: 0 0 100%; width: 100%; aspect-ratio: 4/3; object-fit: contain; scroll-snap-align: center; display: block; background: var(--color-bg-soft); }
+  .ug-gallery__empty { aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center; font-size: 4rem; }
+  .ug-gallery__counter { position: absolute; top: var(--sp-3); left: var(--sp-3); background: rgba(15,23,20,.55); color: #fff; font-size: 11px; font-weight: var(--weight-bold); padding: 3px var(--sp-3); border-radius: var(--radius-full); }
+
+  .ug-info { display: flex; flex-direction: column; background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); padding: var(--sp-6); }
+  .ug-badges { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-3); flex-wrap: wrap; }
+  .ug-badge { padding: 3px var(--sp-3); border-radius: var(--radius-full); font-size: 11px; font-weight: var(--weight-bold); background: var(--color-primary-light); color: var(--color-primary); }
+  .ug-badge--sold { background: #fee2e2; color: #dc2626; }
+  .ug-title { font-size: var(--text-2xl); font-weight: var(--weight-black); line-height: 1.3; margin-bottom: var(--sp-3); }
+  .ug-price { font-size: var(--text-3xl, 2rem); font-weight: var(--weight-black); color: #059669; margin-bottom: var(--sp-2); }
+  .ug-compare { font-size: var(--text-sm); color: var(--color-text-faint); text-decoration: line-through; margin-right: var(--sp-2); }
+  .ug-meta { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-5); }
+  .ug-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--color-bg-soft); border: 1px solid var(--color-border); border-radius: var(--radius-full); padding: 5px var(--sp-3); font-size: 12px; font-weight: var(--weight-semi); color: var(--color-text-muted); }
+  .ug-desc { font-size: var(--text-sm); line-height: 1.85; color: var(--color-text-muted); white-space: pre-wrap; padding-bottom: var(--sp-6); margin-bottom: var(--sp-6); border-bottom: 1px solid var(--color-border); }
+  .ug-defects { font-size: var(--text-xs); color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius); padding: var(--sp-3); margin-bottom: var(--sp-5); }
+
+  .ug-fav-btn { background: none; border: 1.5px solid var(--color-border); border-radius: var(--radius-full); width: 40px; height: 40px; font-size: 1.1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .ug-fav-btn.active { border-color: #dc2626; background: #fee2e2; }
+
+  .ug-side { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); padding: var(--sp-5); margin-bottom: var(--sp-4); }
+  .ug-seller-row { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+  .ug-seller-avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--color-primary-light); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0; }
+  .ug-seller-name { font-weight: var(--weight-bold); font-size: var(--text-sm); }
+  .ug-seller-sub { font-size: 12px; color: var(--color-text-faint); }
+  .ug-follow-btn { margin-right: auto; padding: 6px var(--sp-4); border-radius: var(--radius-full); border: 1.5px solid var(--color-primary); background: none; color: var(--color-primary); font-size: 12px; font-weight: var(--weight-bold); cursor: pointer; }
+  .ug-follow-btn.active { background: var(--color-primary); color: #fff; }
+
+  .ug-qty-row { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+  .ug-qty-btn { width: 32px; height: 32px; border-radius: var(--radius); border: 1.5px solid var(--color-border); background: var(--color-bg); font-size: 1rem; cursor: pointer; }
+  .ug-delivery-pick { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-4); flex-wrap: wrap; }
+  .ug-delivery-opt { flex: 1; min-width: 120px; padding: var(--sp-2) var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); font-size: 12px; text-align: center; cursor: pointer; background: var(--color-bg); }
+  .ug-delivery-opt.active { border-color: var(--color-primary); background: var(--color-primary-bg); font-weight: var(--weight-bold); }
+
+  .ug-btn { width: 100%; padding: var(--sp-3); border: none; border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; margin-bottom: var(--sp-2); transition: background var(--ease), opacity var(--ease); }
+  .ug-btn--primary { background: var(--color-primary); color: #fff; }
+  .ug-btn--primary:hover:not(:disabled) { background: var(--color-primary-dark); }
+  .ug-btn--ghost { background: var(--color-bg-soft); color: var(--color-text); }
+  .ug-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+  .ug-offer-form input, .ug-qa-form input { width: 100%; padding: var(--sp-2) var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); margin-bottom: var(--sp-2); box-sizing: border-box; background: var(--color-bg); }
+
+  .ug-qa-item { padding: var(--sp-3) 0; border-bottom: 1px solid var(--color-border); font-size: var(--text-sm); }
+  .ug-qa-item:last-child { border-bottom: none; }
+  .ug-qa-q { font-weight: var(--weight-semi); margin-bottom: 4px; }
+  .ug-qa-a { color: var(--color-text-muted); font-size: 13px; }
+
+  .ug-report-link { display: inline-block; margin-top: var(--sp-2); font-size: var(--text-xs); color: var(--color-text-faint); cursor: pointer; text-decoration: underline; }
+  .ug-toast { position: fixed; bottom: var(--sp-8); left: 50%; transform: translateX(-50%) translateY(60px); background: #1f2937; color: #fff; padding: var(--sp-3) var(--sp-5); border-radius: 99px; font-size: var(--text-sm); font-weight: var(--weight-bold); z-index: 9999; transition: transform .3s; max-width: 90vw; text-align: center; }
+  .ug-toast.show { transform: translateX(-50%) translateY(0); }
+  .ug-not-found { text-align: center; padding: var(--sp-16); }
+</style>
+
+<script>
+  import {
+    fetchProduct, fetchProductImages, fetchProductAttributes, fetchProductQuestions,
+    fetchSeller, incrementViews, myInteractions, toggleFavorite, toggleFollow,
+    makeOffer, askQuestion, reportProduct, addToCart, CONDITIONS, type UsedProduct, type UsedSeller,
+  } from '../../../utils/usedMarketApi';
+
+  const id = window.location.pathname.split('/').filter(Boolean).pop() || '';
+  let product: UsedProduct | null = null;
+  let seller: UsedSeller | null = null;
+  let qty = 1;
+  let deliveryMethod: 'wslha' | 'seller' = 'wslha';
+
+  function toast(msg: string) {
+    const t = document.getElementById('ug-toast')!;
+    t.textContent = msg; t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+  }
+  function escapeHtml(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c] as string));
+  }
+
+  async function init() {
+    product = id ? await fetchProduct(id) : null;
+    const root = document.getElementById('ug-root')!;
+    if (!product) {
+      root.innerHTML = `<div class="ug-not-found"><div style="font-size:3rem">🔍</div><p>هذا المنتج غير موجود أو تم إزالته.</p><a href="/used-goods" class="btn btn--primary" style="margin-top:1rem;display:inline-block">العودة للسوق</a></div>`;
+      return;
+    }
+    incrementViews(product.id);
+    const [images, attrs, questions, sellerData] = await Promise.all([
+      fetchProductImages(product.id), fetchProductAttributes(product.id),
+      fetchProductQuestions(product.id), fetchSeller(product.seller_phone),
+    ]);
+    seller = sellerData;
+    deliveryMethod = (product.delivery_methods?.includes('wslha') ? 'wslha' : 'seller') as 'wslha' | 'seller';
+    render(product, images, attrs, questions, sellerData);
+
+    const interactions = await myInteractions(product.id, product.seller_phone);
+    applyInteractionState(interactions.is_favorited, interactions.is_following);
+  }
+
+  function applyInteractionState(isFav: boolean, isFollowing: boolean) {
+    const favBtn = document.getElementById('ug-fav-btn');
+    if (favBtn) { favBtn.classList.toggle('active', isFav); favBtn.textContent = isFav ? '❤️' : '🤍'; }
+    const folBtn = document.getElementById('ug-follow-btn');
+    if (folBtn) { folBtn.classList.toggle('active', isFollowing); folBtn.textContent = isFollowing ? 'تتابعه' : '+ متابعة'; }
+  }
+
+  function render(p: UsedProduct, images: string[], attrs: { attr_key: string; attr_value: string }[], questions: any[], sellerData: UsedSeller | null) {
+    document.title = p.title + ' | سوق المستعمل | وصّلها';
+
+    const gallery = document.getElementById('ug-gallery')!;
+    gallery.innerHTML = images.length
+      ? `<div class="ug-gallery__track" id="g-track">${images.map((im, idx) => `<img class="ug-gallery__slide" src="${escapeHtml(im)}" alt="${escapeHtml(p.title)}" loading="${idx === 0 ? 'eager' : 'lazy'}">`).join('')}</div>${images.length > 1 ? `<div class="ug-gallery__counter">1 / ${images.length}</div>` : ''}`
+      : `<div class="ug-gallery__empty">📦</div>`;
+
+    document.getElementById('ug-badges')!.innerHTML = `
+      <span class="ug-badge">${CONDITIONS[p.condition] || p.condition}</span>
+      ${seller?.seller_type === 'commercial' ? '<span class="ug-badge">🏪 بائع تاجر</span>' : ''}
+      ${p.status === 'sold_out' ? '<span class="ug-badge ug-badge--sold">نفدت الكمية</span>' : ''}
+    `;
+    document.getElementById('ug-title')!.textContent = p.title;
+    document.getElementById('ug-price')!.innerHTML = `
+      ${p.compare_at_price ? `<span class="ug-compare">${Number(p.compare_at_price).toLocaleString('ar-EG')} ج.م</span>` : ''}
+      ${Number(p.price).toLocaleString('ar-EG')} ج.م
+    `;
+    document.getElementById('ug-meta')!.innerHTML = `
+      <span class="ug-chip">📍 ${escapeHtml(p.city) || escapeHtml(p.area) || 'دمياط'}</span>
+      <span class="ug-chip">👁️ ${p.views} مشاهدة</span>
+      <span class="ug-chip">❤️ ${p.favorites_count}</span>
+      ${attrs.map((a) => `<span class="ug-chip">${escapeHtml(a.attr_key)}: ${escapeHtml(a.attr_value)}</span>`).join('')}
+    `;
+    document.getElementById('ug-desc')!.textContent = p.description || 'لا يوجد وصف إضافي.';
+    const defectsEl = document.getElementById('ug-defects')!;
+    if (p.defects) { defectsEl.textContent = '⚠️ عيوب/ملاحظات: ' + p.defects; defectsEl.style.display = 'block'; }
+    else defectsEl.style.display = 'none';
+
+    const sellerRoot = document.getElementById('ug-seller')!;
+    if (sellerData) {
+      sellerRoot.innerHTML = `
+        <a href="/used-goods/seller/${encodeURIComponent(sellerData.seller_phone)}" style="display:flex;align-items:center;gap:var(--sp-3);text-decoration:none;color:inherit;flex:1">
+          <div class="ug-seller-avatar">${sellerData.seller_type === 'commercial' ? '🏪' : '👤'}</div>
+          <div>
+            <div class="ug-seller-name">${escapeHtml(sellerData.display_name)} ${sellerData.is_verified ? '✅' : ''}</div>
+            <div class="ug-seller-sub">⭐ ${Number(sellerData.rating || 0).toFixed(1)} (${sellerData.reviews} تقييم)</div>
+          </div>
+        </a>
+        <button class="ug-follow-btn" id="ug-follow-btn">+ متابعة</button>
+      `;
+      document.getElementById('ug-follow-btn')!.addEventListener('click', async () => {
+        const following = await toggleFollow(sellerData.seller_phone);
+        if (following === null) { toast('سجّل الدخول أولاً للمتابعة'); return; }
+        applyInteractionState(document.getElementById('ug-fav-btn')?.classList.contains('active') || false, !!following);
+      });
+    }
+
+    const qaRoot = document.getElementById('ug-qa-list')!;
+    qaRoot.innerHTML = questions.length
+      ? questions.map((q) => `<div class="ug-qa-item"><div class="ug-qa-q">س: ${escapeHtml(q.question)}</div>${q.answer ? `<div class="ug-qa-a">ج: ${escapeHtml(q.answer)}</div>` : '<div class="ug-qa-a">لم يتم الرد بعد</div>'}</div>`).join('')
+      : `<div class="ug-qa-item ug-qa-a">لا توجد أسئلة بعد — كن أول من يسأل!</div>`;
+
+    const deliveryPick = document.getElementById('ug-delivery-pick')!;
+    const methods = p.delivery_methods || [];
+    deliveryPick.innerHTML = methods.map((m) => `<button class="ug-delivery-opt${m === deliveryMethod ? ' active' : ''}" data-m="${m}">${m === 'wslha' ? '🚚 توصيل وصّلها' : '🤝 توصيل البائع مباشرة'}</button>`).join('');
+    deliveryPick.querySelectorAll<HTMLButtonElement>('.ug-delivery-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        deliveryPick.querySelectorAll('.ug-delivery-opt').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        deliveryMethod = btn.dataset.m as 'wslha' | 'seller';
+      });
+    });
+
+    const addBtn = document.getElementById('ug-add-cart') as HTMLButtonElement;
+    if (p.status === 'sold_out' || p.quantity < 1) {
+      addBtn.disabled = true;
+      addBtn.textContent = 'نفدت الكمية';
+    }
+    document.getElementById('ug-qty-val')!.textContent = String(qty);
+  }
+
+  document.getElementById('ug-fav-btn')!.addEventListener('click', async () => {
+    if (!product) return;
+    const fav = await toggleFavorite(product.id);
+    if (fav === null) { toast('سجّل الدخول أولاً للإضافة للمفضلة'); return; }
+    applyInteractionState(!!fav, document.getElementById('ug-follow-btn')?.classList.contains('active') || false);
+  });
+
+  document.getElementById('ug-qty-minus')!.addEventListener('click', () => { if (qty > 1) { qty--; document.getElementById('ug-qty-val')!.textContent = String(qty); } });
+  document.getElementById('ug-qty-plus')!.addEventListener('click', () => {
+    if (product && qty < product.quantity) { qty++; document.getElementById('ug-qty-val')!.textContent = String(qty); }
+  });
+
+  document.getElementById('ug-add-cart')!.addEventListener('click', async () => {
+    if (!product) return;
+    const btn = document.getElementById('ug-add-cart') as HTMLButtonElement;
+    btn.disabled = true;
+    const ok = await addToCart(product.id, qty, deliveryMethod);
+    btn.disabled = false;
+    if (ok) toast('✅ تمت الإضافة إلى السلة');
+    else toast('سجّل الدخول أولاً لإضافة منتجات للسلة');
+  });
+
+  document.getElementById('ug-offer-form')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!product) return;
+    const price = Number((document.getElementById('ug-offer-price') as HTMLInputElement).value);
+    if (!(price > 0)) return toast('أدخل سعرًا صحيحًا');
+    const ok = await makeOffer(product.id, price);
+    toast(ok ? '✅ تم إرسال عرضك للبائع' : 'سجّل الدخول أولاً لتقديم عرض');
+    if (ok) (document.getElementById('ug-offer-form') as HTMLFormElement).reset();
+  });
+
+  document.getElementById('ug-qa-form')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!product) return;
+    const input = document.getElementById('ug-question') as HTMLInputElement;
+    const q = input.value.trim();
+    if (q.length < 3) return toast('اكتب سؤالك كاملاً');
+    const ok = await askQuestion(product.id, q);
+    toast(ok ? '✅ تم إرسال سؤالك للبائع' : 'سجّل الدخول أولاً لطرح سؤال');
+    if (ok) input.value = '';
+  });
+
+  document.getElementById('ug-report-link')!.addEventListener('click', async () => {
+    if (!product) return;
+    const reason = prompt('سبب الإبلاغ عن هذا المنتج:');
+    if (!reason) return;
+    const ok = await reportProduct(product.id, reason);
+    toast(ok ? '✅ تم استلام البلاغ، شكراً لك' : 'سجّل الدخول أولاً للإبلاغ');
+  });
+
+  init();
+</script>
+
+<Layout title="تفاصيل المنتج" description="سوق المستعمل">
+  <section class="ug-item">
+    <div id="ug-root">
+      <div class="ug-grid2">
+        <div class="ug-gallery" id="ug-gallery"><div class="ug-gallery__empty">⏳</div></div>
+        <div class="ug-info">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div class="ug-badges" id="ug-badges"></div>
+            <button class="ug-fav-btn" id="ug-fav-btn">🤍</button>
+          </div>
+          <h1 class="ug-title" id="ug-title">جاري التحميل…</h1>
+          <div class="ug-price" id="ug-price"></div>
+          <div class="ug-meta" id="ug-meta"></div>
+          <div class="ug-defects" id="ug-defects" style="display:none"></div>
+          <p class="ug-desc" id="ug-desc"></p>
+
+          <div class="ug-side" id="ug-seller" style="display:flex;align-items:center"></div>
+
+          <div class="ug-side">
+            <div class="ug-qty-row">
+              <button class="ug-qty-btn" id="ug-qty-minus">−</button>
+              <span id="ug-qty-val">1</span>
+              <button class="ug-qty-btn" id="ug-qty-plus">+</button>
+            </div>
+            <div class="ug-delivery-pick" id="ug-delivery-pick"></div>
+            <button class="ug-btn ug-btn--primary" id="ug-add-cart">🛒 أضف إلى السلة</button>
+          </div>
+
+          <div class="ug-side">
+            <div class="ug-seller-name" style="margin-bottom:var(--sp-3)">💰 قدّم عرض سعر</div>
+            <form class="ug-offer-form" id="ug-offer-form">
+              <input id="ug-offer-price" type="number" min="1" step="1" placeholder="السعر المقترح (ج.م)" required>
+              <button type="submit" class="ug-btn ug-btn--ghost">إرسال العرض</button>
+            </form>
+          </div>
+
+          <div class="ug-side">
+            <div class="ug-seller-name" style="margin-bottom:var(--sp-3)">❓ أسئلة عن المنتج</div>
+            <div id="ug-qa-list"></div>
+            <form class="ug-qa-form" id="ug-qa-form" style="margin-top:var(--sp-3)">
+              <input id="ug-question" type="text" placeholder="اكتب سؤالك هنا…" required>
+              <button type="submit" class="ug-btn ug-btn--ghost">إرسال السؤال</button>
+            </form>
+          </div>
+
+          <span class="ug-report-link" id="ug-report-link">🚩 الإبلاغ عن هذا المنتج</span>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="ug-toast" id="ug-toast"></div>
+</Layout>

@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
     return new Response('forbidden', { status: 403 });
   }
 
-  let payload: { target?: string; phone?: string; title?: string; body?: string; url?: string; tag?: string; type?: string; channel?: string };
+  let payload: { target?: string; phone?: string; phones?: string[]; title?: string; body?: string; url?: string; tag?: string; type?: string; channel?: string };
   try { payload = await req.json(); } catch { return new Response('bad json', { status: 400 }); }
 
   const title   = payload.title   || 'وصّلها';
@@ -132,9 +132,13 @@ Deno.serve(async (req) => {
   const type    = payload.type    || '';
   const channel = payload.channel || 'wslha_orders';
 
-  // target: 'drivers' → كل السائقين المشتركين • phone محدد → شخص واحد
+  // phones: قائمة أرقام محددة (مثلاً متابعي بائع عند نشر منتج جديد) —
+  // نداء واحد بدل نداء منفصل لكل متابع. phone: شخص واحد. target: دور كامل.
+  const explicitPhones = Array.isArray(payload.phones) ? payload.phones.filter(Boolean) : null;
+
   let query = admin.from('push_subscriptions').select('id, phone, subscription');
-  if (payload.phone) query = query.eq('phone', payload.phone);
+  if (explicitPhones && explicitPhones.length) query = query.in('phone', explicitPhones);
+  else if (payload.phone) query = query.eq('phone', payload.phone);
   else query = query.eq('role', payload.target || 'driver');
 
   const { data: subs, error } = await query;
@@ -146,7 +150,9 @@ Deno.serve(async (req) => {
   // subscription بتاعته، وتفضل متزامنة بين أجهزته. مش معتمدة على نجاح
   // إرسال الـ push نفسه — لو الـ push فشل (توكن قديم مثلاً) السجل يفضل
   // موجود في الـ inbox.
-  const recipientPhones: string[] = payload.phone
+  const recipientPhones: string[] = explicitPhones && explicitPhones.length
+    ? explicitPhones
+    : payload.phone
     ? [payload.phone]
     : (await admin.from('accounts').select('phone').eq('role', payload.target || 'driver'))
         .data?.map((r) => r.phone).filter(Boolean) ?? [];

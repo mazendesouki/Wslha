@@ -114,6 +114,36 @@ class ApiSession {
     }
   }
 
+  /// Starts a signed session via POST /api/auth/login-otp — the email-code
+  /// counterpart to [login], for otp_auth_repository.dart's verifyCode().
+  /// That endpoint checks the code itself server-side (verify_otp_code is
+  /// single-use, so the caller must not check it separately beforehand),
+  /// so this takes the phone + raw code, not a pre-verified flag. Same
+  /// null-on-failure / token-on-success contract as [login].
+  static Future<Map<String, dynamic>?> loginOtp(String phone, String code) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$apiBaseUrl/api/auth/login-otp'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'phone': phone, 'code': code}),
+      ).timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return null;
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+
+      _accessToken = decoded['accessToken'] as String?;
+      final expiresIn = (decoded['expiresIn'] as num?)?.toInt() ?? 900;
+      _accessTokenExpiresAt = DateTime.now().add(Duration(seconds: expiresIn));
+      final cookie = _extractCookie(res);
+      if (cookie != null) {
+        _refreshCookie = cookie;
+        await _persistCookie(cookie);
+      }
+      return decoded['account'] as Map<String, dynamic>?;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Revokes the whole session family server-side and clears local state.
   /// Safe to call even if there's no active token-based session (a user
   /// who never re-logged-in since this feature shipped) — it's a no-op
@@ -166,6 +196,23 @@ class ApiSession {
     }
   }
 
+  /// True when there is no session to refresh in the first place — this
+  /// device's locally-"remembered" login (SessionStore, core/session.dart)
+  /// predates this token layer and never once called [login]/[loginOtp]
+  /// since, so no refresh cookie was ever persisted. Every token-verified
+  /// route then permanently returns null here, which looks identical to
+  /// "not logged in" even though the rest of the app still shows the user
+  /// as signed in — the one way out is an actual re-login, since there's
+  /// no password cached here to silently retry with. Distinct from a
+  /// transient failure refreshing a session that genuinely exists (a
+  /// network blip, a dead server) — callers should only act on this (e.g.
+  /// prompting a re-login) rather than treating every null the same way.
+  static Future<bool> hasNoSessionAtAll() async {
+    if (_accessToken != null) return false;
+    await _restoreCookieIfNeeded();
+    return _refreshCookie == null;
+  }
+
   /// A currently-valid access token, refreshing first if missing or
   /// expiring within 30s, or null if no session is available at all
   /// (never logged in through [login], or the refresh session died) —
@@ -209,6 +256,41 @@ class ApiSession {
         headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
         body: jsonEncode(body),
       ).timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) {
+        // Our own API routes send a JSON { error: '<code>' } body on a
+        // non-200 failure (e.g. merchant_not_verified) — pass it through
+        // so callers can map specific error codes instead of only ever
+        // seeing a generic failure (this previously discarded that body
+        // entirely, silently breaking every error-code mapping below).
+        if (res.body.isNotEmpty) {
+          try {
+            final parsed = jsonDecode(res.body);
+            if (parsed is Map<String, dynamic> && parsed['error'] != null) return parsed;
+          } catch (_) {}
+        }
+        return null;
+      }
+      if (res.body.isEmpty) return <String, dynamic>{};
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Multipart upload to a token-protected proxy route (currently only
+  /// /api/used-goods-seller/upload) — mirrors src/utils/usedMarketSellerApi.ts's
+  /// uploadSellerFile(), which POSTs a FormData body instead of JSON.
+  /// Same null-means-fall-back contract as [postJson].
+  static Future<Map<String, dynamic>?> postMultipart(String path, Map<String, String> fields, String fileField, List<int> bytes, String filename) async {
+    final token = await getValidAccessToken();
+    if (token == null) return null;
+    try {
+      final req = http.MultipartRequest('POST', Uri.parse('$apiBaseUrl$path'))
+        ..headers['Authorization'] = 'Bearer $token'
+        ..fields.addAll(fields)
+        ..files.add(http.MultipartFile.fromBytes(fileField, bytes, filename: filename));
+      final streamed = await req.send().timeout(const Duration(seconds: 30));
+      final res = await http.Response.fromStream(streamed);
       if (res.statusCode != 200) return null;
       if (res.body.isEmpty) return <String, dynamic>{};
       return jsonDecode(res.body) as Map<String, dynamic>;

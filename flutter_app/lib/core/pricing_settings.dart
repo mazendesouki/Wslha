@@ -31,6 +31,15 @@ class PricingSettings {
   static double externalRateSuv = 9.1;
   static double externalRateVan = 9.8;
 
+  // Hourly ("سائق تحت الطلب", db/security-303) — flat per-hour-by-category
+  // rate, no distance/zone/fuel terms. Server-recomputed by guard_ride_fare
+  // like local/external, so this is only a preview.
+  static double hourlyRateSedan = 300;
+  static double hourlyRateSuv = 360;
+  static double hourlyRateVan = 420;
+  static int hourlyMinHours = 2;
+  static int hourlyMaxHours = 12;
+
   // Real fuel-cost component (db/security-179) — (trip_km ÷ the chosen
   // vehicle's km_per_liter) × this price, added on top of the base+distance
   // fare for local/external rides. Default matches the seeded app_settings
@@ -126,6 +135,7 @@ class PricingSettings {
         'local_base_fee', 'local_min_fare', 'local_rate_sedan', 'local_rate_suv', 'local_rate_van',
         'airport_base_fee', 'airport_min_fare', 'airport_rate_sedan', 'airport_rate_suv', 'airport_rate_van',
         'external_base_fee', 'external_min_fare', 'external_rate_sedan', 'external_rate_suv', 'external_rate_van',
+        'hourly_rate_sedan', 'hourly_rate_suv', 'hourly_rate_van', 'hourly_min_hours', 'hourly_max_hours',
         'fuel_price_per_liter',
         'driver_late_grace_minutes', 'driver_late_fee', 'driver_late_fee_enabled',
         'customer_late_grace_minutes', 'customer_late_fee_per_minute',
@@ -166,6 +176,11 @@ class PricingSettings {
       externalRateSedan = num('external_rate_sedan') ?? externalRateSedan;
       externalRateSuv   = num('external_rate_suv') ?? externalRateSuv;
       externalRateVan   = num('external_rate_van') ?? externalRateVan;
+      hourlyRateSedan   = num('hourly_rate_sedan') ?? hourlyRateSedan;
+      hourlyRateSuv     = num('hourly_rate_suv') ?? hourlyRateSuv;
+      hourlyRateVan     = num('hourly_rate_van') ?? hourlyRateVan;
+      hourlyMinHours    = (num('hourly_min_hours') ?? hourlyMinHours.toDouble()).round();
+      hourlyMaxHours    = (num('hourly_max_hours') ?? hourlyMaxHours.toDouble()).round();
       fuelPricePerLiter = num('fuel_price_per_liter') ?? fuelPricePerLiter;
       driverLateGraceMinutes   = (num('driver_late_grace_minutes') ?? driverLateGraceMinutes.toDouble()).round();
       driverLateFee            = num('driver_late_fee') ?? driverLateFee;

@@ -5,56 +5,36 @@ import PageHero from '../../components/PageHero.astro';
 
 <style>
   .post-page { max-width: 640px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
-  .card { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-2xl); padding: var(--sp-8); box-shadow: var(--shadow-md); }
 
-  .steps { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-8); }
-  .steps__dot { flex: 1; height: 4px; border-radius: 99px; background: var(--color-border); }
-  .steps__dot.done, .steps__dot.active { background: var(--color-primary); }
-
-  .step { display: none; }
-  .step.active { display: block; }
-
-  .field { margin-bottom: var(--sp-5); }
-  .field__label { display: block; font-weight: var(--weight-bold); font-size: var(--text-sm); margin-bottom: var(--sp-2); }
-  .field__input, .field__select, .field__textarea {
-    width: 100%; padding: var(--sp-3) var(--sp-4); border: 2px solid var(--color-border);
-    border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-base);
-    color: var(--color-text); background: var(--color-bg); box-sizing: border-box;
+  .post-section { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-5); margin-bottom: var(--sp-4); }
+  .post-section h2 { font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: var(--sp-3); }
+  .post-section label { display: block; font-size: var(--text-sm); font-weight: var(--weight-semi); margin-bottom: 6px; margin-top: var(--sp-3); }
+  .post-section input, .post-section select, .post-section textarea {
+    width: 100%; padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius);
+    font-family: var(--font-body); font-size: var(--text-sm); box-sizing: border-box; background: var(--color-bg); color: var(--color-text);
   }
-  .field__input:focus, .field__select:focus, .field__textarea:focus { outline: none; border-color: var(--color-primary); }
-  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+  .post-section input:focus, .post-section select:focus, .post-section textarea:focus { outline: none; border-color: var(--color-primary); }
+  .post-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
 
-  .upload-zone {
-    border: 2px dashed var(--color-border); border-radius: var(--radius-lg);
-    padding: var(--sp-6); text-align: center; cursor: pointer; transition: all .2s; margin-bottom: var(--sp-4);
-  }
-  .upload-zone:hover { border-color: var(--color-primary); background: var(--color-primary-light); }
-  .thumbs { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-4); }
-  .thumbs img { width: 80px; height: 80px; object-fit: cover; border-radius: var(--radius); }
-  .thumb-wrap { position: relative; }
-  .thumb-remove {
-    position: absolute; top: -6px; left: -6px; width: 22px; height: 22px; border-radius: 50%;
-    background: #dc2626; color: #fff; border: none; cursor: pointer; font-size: 12px; line-height: 1;
-  }
+  .post-images { display: flex; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
+  .post-image { position: relative; width: 84px; height: 84px; border-radius: var(--radius); overflow: hidden; }
+  .post-image img { width: 100%; height: 100%; object-fit: cover; }
+  .post-image button { position: absolute; top: 2px; left: 2px; background: #00000099; color: #fff; border: none; border-radius: 50%; width: 20px; height: 20px; cursor: pointer; font-size: 11px; line-height: 1; }
+  .post-upload-btn { width: 84px; height: 84px; border: 1.5px dashed var(--color-border); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 1.4rem; color: var(--color-text-faint); margin-top: var(--sp-3); }
+  .post-limit-note { font-size: var(--text-xs); color: var(--color-text-faint); margin-top: var(--sp-3); }
 
-  .nav-btns { display: flex; gap: var(--sp-3); margin-top: var(--sp-6); }
-  .btn-next, .btn-submit {
-    flex: 1; padding: var(--sp-4); background: var(--color-primary); color: #fff; border: none;
-    border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-black);
-    font-size: var(--text-base); cursor: pointer;
-  }
-  .btn-next:disabled, .btn-submit:disabled { opacity: .6; cursor: not-allowed; }
-  .btn-back {
-    padding: var(--sp-4) var(--sp-6); background: none; border: 2px solid var(--color-border);
-    border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold);
-    cursor: pointer; color: var(--color-text-muted);
-  }
+  .post-checkbox-row { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); margin-top: var(--sp-3); }
+  .post-checkbox-row input { width: auto; }
+  .post-fee-note { font-size: var(--text-sm); color: var(--color-text-faint); background: var(--color-bg-soft); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); margin-top: var(--sp-3); }
 
-  .checkbox-row { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); }
-  .auth-error { background: #FEE2E2; color: #B91C1C; border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); font-size: var(--text-sm); margin-bottom: var(--sp-4); display: none; }
-  .auth-error.visible { display: block; }
-  .success-box { text-align: center; padding: var(--sp-8) 0; }
-  .limit-note { font-size: var(--text-xs); color: var(--color-text-faint); margin-top: -var(--sp-3); margin-bottom: var(--sp-4); }
+  .post-error { color: #dc2626; font-size: var(--text-sm); margin-bottom: var(--sp-3); text-align: center; display: none; }
+  .post-error.visible { display: block; }
+
+  .post-actions { display: flex; gap: var(--sp-3); }
+  .post-actions button { flex: 1; padding: var(--sp-3); border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; border: 1.5px solid var(--color-primary); background: var(--color-primary); color: #fff; }
+  .post-actions button:disabled { opacity: .6; cursor: not-allowed; }
+
+  .post-success { text-align: center; padding: var(--sp-8) 0; display: none; }
   .post-unavailable { text-align: center; padding: var(--sp-16) var(--sp-6); display: none; }
   .post-unavailable__icon { font-size: 3rem; margin-bottom: var(--sp-3); }
 </style>
@@ -82,19 +62,7 @@ import PageHero from '../../components/PageHero.astro';
   const isMerchant = user?.role === 'merchant';
   document.getElementById('qty-field')!.style.display = isMerchant ? 'block' : 'none';
 
-  let currentStep = 1;
-  const totalSteps = 3;
   const images: string[] = [];
-
-  function showStep(n: number) {
-    document.querySelectorAll('.step').forEach(el => el.classList.remove('active'));
-    document.getElementById(`step-${n}`)!.classList.add('active');
-    document.querySelectorAll('.steps__dot').forEach((el, i) => {
-      el.classList.toggle('done', i < n - 1);
-      el.classList.toggle('active', i === n - 1);
-    });
-    currentStep = n;
-  }
 
   function showErr(msg: string) {
     const el = document.getElementById('err')!;
@@ -102,47 +70,27 @@ import PageHero from '../../components/PageHero.astro';
   }
   function hideErr() { document.getElementById('err')!.classList.remove('visible'); }
 
-  document.querySelectorAll<HTMLButtonElement>('[data-next]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      hideErr();
-      const from = Number(btn.dataset.next);
-      if (from === 1) {
-        const title = (document.getElementById('f-title') as HTMLInputElement).value.trim();
-        const price = (document.getElementById('f-price') as HTMLInputElement).value;
-        const category = (document.getElementById('f-category') as HTMLSelectElement).value;
-        if (title.length < 3) return showErr('أدخل عنواناً واضحاً (3 أحرف على الأقل).');
-        if (!price || Number(price) < 0) return showErr('أدخل سعراً صحيحاً.');
-        if (!category) return showErr('اختر الفئة.');
-      }
-      showStep(Math.min(from + 1, totalSteps));
-    });
-  });
-  document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach(btn => {
-    btn.addEventListener('click', () => showStep(Math.max(Number(btn.dataset.back) - 1, 1)));
-  });
-
-  function renderThumbs() {
-    document.getElementById('thumbs')!.innerHTML = images.map((src, i) => `
-      <div class="thumb-wrap"><img src="${src}"><button type="button" class="thumb-remove" data-idx="${i}">✕</button></div>
-    `).join('');
-    document.querySelectorAll('.thumb-remove').forEach(b => {
-      b.addEventListener('click', () => { images.splice(Number((b as HTMLElement).dataset.idx), 1); renderThumbs(); });
+  function renderImages() {
+    const container = document.getElementById('post-images')!;
+    const uploadBtn = container.querySelector('.post-upload-btn')!;
+    container.querySelectorAll('.post-image').forEach(el => el.remove());
+    images.forEach((src, i) => {
+      const div = document.createElement('div');
+      div.className = 'post-image';
+      div.innerHTML = `<img src="${src}"><button type="button" data-idx="${i}">×</button>`;
+      div.querySelector('button')!.addEventListener('click', () => { images.splice(i, 1); renderImages(); });
+      container.insertBefore(div, uploadBtn);
     });
   }
 
-  document.getElementById('upload-zone')!.addEventListener('click', () => {
-    document.getElementById('file-input')!.click();
-  });
-  document.getElementById('file-input')!.addEventListener('change', async (e) => {
+  (document.getElementById('file-input') as HTMLInputElement).addEventListener('change', async (e) => {
     const files = Array.from((e.target as HTMLInputElement).files || []).slice(0, 6 - images.length);
-    const zone = document.getElementById('upload-zone')!;
-    zone.textContent = 'جاري رفع الصور...';
     for (const file of files) {
       const url = await uploadImage(file);
       if (url) images.push(url);
     }
-    zone.textContent = '📷 اضغط لإضافة صور (حتى 6 صور)';
-    renderThumbs();
+    renderImages();
+    (e.target as HTMLInputElement).value = '';
   });
 
   // Populate category select
@@ -157,19 +105,27 @@ import PageHero from '../../components/PageHero.astro';
   document.getElementById('post-form')!.addEventListener('submit', async (e) => {
     e.preventDefault();
     hideErr();
+
+    const title = (document.getElementById('f-title') as HTMLInputElement).value.trim();
+    const price = (document.getElementById('f-price') as HTMLInputElement).value;
+    const category = catSel.value;
     const contactPhone = (document.getElementById('c-phone') as HTMLInputElement).value.trim();
-    if (!isEgyptianMobile(contactPhone)) { showErr(EG_PHONE_ERROR); return; }
+
+    if (title.length < 3) return showErr('أدخل عنواناً واضحاً (3 أحرف على الأقل).');
+    if (!price || Number(price) < 0) return showErr('أدخل سعراً صحيحاً.');
+    if (!category) return showErr('اختر الفئة.');
+    if (!isEgyptianMobile(contactPhone)) return showErr(EG_PHONE_ERROR);
 
     const btn = document.getElementById('submit-btn') as HTMLButtonElement;
     btn.disabled = true; btn.textContent = 'جاري النشر...';
 
     const payload = {
       seller_phone: user.phone,
-      title: (document.getElementById('f-title') as HTMLInputElement).value.trim(),
+      title,
       description: (document.getElementById('f-desc') as HTMLTextAreaElement).value.trim(),
-      category: catSel.value,
+      category,
       condition: condSel.value,
-      price: Number((document.getElementById('f-price') as HTMLInputElement).value),
+      price: Number(price),
       quantity: isMerchant ? Number((document.getElementById('f-qty') as HTMLInputElement).value || 1) : 1,
       city: (document.getElementById('f-city') as HTMLInputElement).value.trim() || 'دمياط الجديدة',
       images,
@@ -179,7 +135,9 @@ import PageHero from '../../components/PageHero.astro';
 
     const created = await createItem(payload);
     if (created && 'id' in created) {
-      showStep(4 as any);
+      document.getElementById('post-card')!.style.display = 'none';
+      const success = document.getElementById('post-success')!;
+      success.style.display = 'block';
       document.getElementById('success-link')!.setAttribute('href', `/marketplace/item?id=${created.id}`);
     } else if (created && 'reason' in created && created.reason === 'insufficient_balance') {
       showErr(`رصيد محفظتك (${created.has} ج.م) لا يكفي رسم النشر (${created.needs} ج.م) — اشحن محفظتك من صفحة "المحفظة" وحاول تاني.`);
@@ -192,103 +150,86 @@ import PageHero from '../../components/PageHero.astro';
 </script>
 
 <Layout title="أضف إعلاناً | سوق المستعمل | وصّلها" description="بيع منتجك المستعمل بسهولة" page="marketplace">
-  <PageHero badge="🛍️ سوق المستعمل" title="أضف إعلانك" subtitle="ثلاث خطوات بسيطة وينشر إعلانك فوراً" />
+  <PageHero badge="🛍️ سوق المستعمل" title="أضف إعلانك" subtitle="املأ البيانات وينشر إعلانك فوراً" />
 
   <section class="post-page">
     <div id="post-unavailable" class="post-unavailable">
       <div class="post-unavailable__icon">🛍️</div>
       <p>⛔ خدمة السوق المستعمل غير متاحة حاليًا — حاول تاني بعد شوية</p>
     </div>
-    <div class="card" id="post-card">
-      <div class="steps">
-        <div class="steps__dot active"></div><div class="steps__dot"></div><div class="steps__dot"></div>
-      </div>
 
-      <div id="err" class="auth-error"></div>
+    <div id="post-card">
+      <div id="err" class="post-error"></div>
 
-      <!-- Step 1: Item info -->
-      <div id="step-1" class="step active">
-        <h2 style="font-weight:900;margin-bottom:1.5rem">📝 بيانات المنتج</h2>
-        <div class="field">
-          <label class="field__label" for="f-title">عنوان الإعلان</label>
-          <input class="field__input" id="f-title" type="text" placeholder="مثال: آيفون 13 برو استخدام خفيف" maxlength="80">
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label class="field__label" for="f-category">الفئة</label>
-            <select class="field__select" id="f-category"></select>
-          </div>
-          <div class="field">
-            <label class="field__label" for="f-condition">الحالة</label>
-            <select class="field__select" id="f-condition"></select>
-          </div>
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label class="field__label" for="f-price">السعر (ج.م)</label>
-            <input class="field__input" id="f-price" type="number" min="0" placeholder="0">
-          </div>
-          <div class="field" id="qty-field">
-            <label class="field__label" for="f-qty">الكمية المتاحة</label>
-            <input class="field__input" id="f-qty" type="number" min="1" value="1">
-          </div>
-        </div>
-        <div class="field">
-          <label class="field__label" for="f-city">المدينة/المنطقة</label>
-          <input class="field__input" id="f-city" type="text" placeholder="دمياط الجديدة">
-        </div>
-        <div class="field">
-          <label class="field__label" for="f-desc">الوصف (اختياري)</label>
-          <textarea class="field__textarea" id="f-desc" rows="4" placeholder="تفاصيل إضافية عن المنتج، سبب البيع، إلخ."></textarea>
-        </div>
-        <div class="nav-btns">
-          <button type="button" class="btn-next" data-next="1">التالي: الصور ←</button>
-        </div>
-      </div>
-
-      <!-- Step 2: Images -->
-      <div id="step-2" class="step">
-        <h2 style="font-weight:900;margin-bottom:1.5rem">📷 صور المنتج</h2>
-        <div class="upload-zone" id="upload-zone">📷 اضغط لإضافة صور (حتى 6 صور)</div>
-        <input type="file" id="file-input" accept="image/*" multiple hidden>
-        <div class="thumbs" id="thumbs"></div>
-        <p class="limit-note">الصور تزيد فرصة البيع بشكل كبير — لكنها اختيارية.</p>
-        <div class="nav-btns">
-          <button type="button" class="btn-back" data-back="2">→ رجوع</button>
-          <button type="button" class="btn-next" data-next="2">التالي: التواصل ←</button>
-        </div>
-      </div>
-
-      <!-- Step 3: Contact -->
       <form id="post-form">
-        <div id="step-3" class="step">
-          <h2 style="font-weight:900;margin-bottom:1.5rem">📞 بيانات التواصل</h2>
-          <div class="field">
-            <label class="field__label" for="c-phone">رقم الجوال الذي سيظهر للمشترين</label>
-            <input class="field__input" id="c-phone" type="tel" dir="ltr" placeholder="01XXXXXXXXX" maxlength="11">
+        <div class="post-section">
+          <h2>📝 بيانات المنتج</h2>
+          <label for="f-title">عنوان الإعلان</label>
+          <input id="f-title" type="text" placeholder="مثال: آيفون 13 برو استخدام خفيف" maxlength="80">
+
+          <div class="post-row2">
+            <div>
+              <label for="f-category">الفئة</label>
+              <select id="f-category"></select>
+            </div>
+            <div>
+              <label for="f-condition">الحالة</label>
+              <select id="f-condition"></select>
+            </div>
           </div>
-          <div class="field checkbox-row">
-            <input type="checkbox" id="c-whatsapp" checked style="width:auto">
-            <label for="c-whatsapp">هذا الرقم يعمل على واتساب</label>
+
+          <div class="post-row2">
+            <div>
+              <label for="f-price">السعر (ج.م)</label>
+              <input id="f-price" type="number" min="0" placeholder="0">
+            </div>
+            <div id="qty-field">
+              <label for="f-qty">الكمية المتاحة</label>
+              <input id="f-qty" type="number" min="1" value="1">
+            </div>
           </div>
-          <div id="listing-fee-note" style="font-size:var(--text-sm);color:var(--color-text-faint);background:var(--color-bg-soft);border-radius:var(--radius);padding:var(--sp-3) var(--sp-4);margin-bottom:var(--sp-4)"></div>
-          <div class="nav-btns">
-            <button type="button" class="btn-back" data-back="3">→ رجوع</button>
-            <button type="submit" id="submit-btn" class="btn-submit">✅ نشر الإعلان</button>
+
+          <label for="f-city">المدينة/المنطقة</label>
+          <input id="f-city" type="text" placeholder="دمياط الجديدة">
+
+          <label for="f-desc">الوصف (اختياري)</label>
+          <textarea id="f-desc" rows="4" placeholder="تفاصيل إضافية عن المنتج، سبب البيع، إلخ."></textarea>
+        </div>
+
+        <div class="post-section">
+          <h2>📷 صور المنتج</h2>
+          <div class="post-images" id="post-images">
+            <label class="post-upload-btn">
+              +
+              <input type="file" id="file-input" accept="image/*" multiple hidden>
+            </label>
           </div>
+          <p class="post-limit-note">الصور تزيد فرصة البيع بشكل كبير — لكنها اختيارية (حتى 6 صور).</p>
+        </div>
+
+        <div class="post-section">
+          <h2>📞 بيانات التواصل</h2>
+          <label for="c-phone">رقم الجوال الذي سيظهر للمشترين</label>
+          <input id="c-phone" type="tel" dir="ltr" placeholder="01XXXXXXXXX" maxlength="11">
+          <div class="post-checkbox-row">
+            <input type="checkbox" id="c-whatsapp" checked>
+            <label for="c-whatsapp" style="margin:0">هذا الرقم يعمل على واتساب</label>
+          </div>
+          <div id="listing-fee-note" class="post-fee-note"></div>
+        </div>
+
+        <div class="post-actions">
+          <button type="submit" id="submit-btn">✅ نشر الإعلان</button>
         </div>
       </form>
+    </div>
 
-      <!-- Step 4: Success -->
-      <div id="step-4" class="step">
-        <div class="success-box">
-          <div style="font-size:3.5rem;margin-bottom:1rem">🎉</div>
-          <h2 style="font-weight:900;margin-bottom:.5rem">تم نشر إعلانك بنجاح!</h2>
-          <p style="color:var(--color-text-muted);margin-bottom:1.5rem">إعلانك ظاهر الآن للجميع في سوق المستعمل</p>
-          <a id="success-link" href="/marketplace" class="btn btn--primary" style="display:inline-block;padding:.9rem 2rem;text-decoration:none">عرض الإعلان</a>
-          <a href="/marketplace/mine" style="display:block;margin-top:.75rem;font-size:.85rem;color:var(--color-primary);font-weight:700">إدارة كل إعلاناتي ←</a>
-        </div>
-      </div>
+    <div id="post-success" class="post-success">
+      <div style="font-size:3.5rem;margin-bottom:1rem">🎉</div>
+      <h2 style="font-weight:900;margin-bottom:.5rem">تم نشر إعلانك بنجاح!</h2>
+      <p style="color:var(--color-text-muted);margin-bottom:1.5rem">إعلانك ظاهر الآن للجميع في سوق المستعمل</p>
+      <a id="success-link" href="/marketplace" class="btn btn--primary" style="display:inline-block;padding:.9rem 2rem;text-decoration:none">عرض الإعلان</a>
+      <a href="/marketplace/mine" style="display:block;margin-top:.75rem;font-size:.85rem;color:var(--color-primary);font-weight:700">إدارة كل إعلاناتي ←</a>
     </div>
   </section>
 </Layout>

@@ -1,9 +1,8 @@
 ---
-// Not built yet on web or in the app (confirmed: the app's "طرود
-// ومستندات" tile opens a plain "coming soon" placeholder screen, and
-// this page previously, incorrectly, claimed it was "app-only"). Shows
-// an honest "coming soon" state via ServiceShowcase's comingSoon prop
-// until a real booking flow exists on either surface.
+// Booking is app-only — see AppDownloadCTA — same as rides.astro/
+// airport.astro: the app's "طرود ومستندات" tile is a real booking screen
+// now (courier_screen.dart, ride_type='courier' on the existing rides
+// table/dispatch pipeline — see db/security-300-courier-ride-type.sql).
 import ServiceShowcase from '../components/ServiceShowcase.astro';
 
 const features = [
@@ -31,5 +30,4 @@ const steps = [
   features={features}
   steps={steps}
   pricingNote="السعر بيتحدد حسب المسافة بين نقطة الاستلام ونقطة التسليم."
-  comingSoon
 />

@@ -24,6 +24,13 @@ class FeatureFlags {
   static bool loyaltyEnabled = true;
   static bool darkModeEnabled = true;
   static bool languageSwitchEnabled = true;
+  // Phase 12 cutover switch — unlike every flag above (already launched,
+  // defaults true), this defaults to OFF: the new used-marketplace system
+  // (home_tab.dart's marketplace tile) stays pointed at the legacy
+  // classifieds screen until an admin explicitly flips
+  // feature_used_marketplace_enabled on in app_settings, after the
+  // soft-launch pilot looks good.
+  static bool usedMarketplaceEnabled = false;
 
   static bool _loaded = false;
 
@@ -51,6 +58,7 @@ class FeatureFlags {
         'feature_loyalty_enabled',
         'feature_dark_mode_enabled',
         'feature_language_switch_enabled',
+        'feature_used_marketplace_enabled',
       ]);
 
       bool? flag(String key) {
@@ -75,6 +83,7 @@ class FeatureFlags {
       loyaltyEnabled = flag('feature_loyalty_enabled') ?? loyaltyEnabled;
       darkModeEnabled = flag('feature_dark_mode_enabled') ?? darkModeEnabled;
       languageSwitchEnabled = flag('feature_language_switch_enabled') ?? languageSwitchEnabled;
+      usedMarketplaceEnabled = flag('feature_used_marketplace_enabled') ?? usedMarketplaceEnabled;
       _loaded = true;
     } catch (_) {
       // Network hiccup — keep whatever was already loaded (defaults true).

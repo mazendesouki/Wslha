@@ -188,6 +188,17 @@ class RideRepository {
     // picker yet.
     String? vehicleModel,
     int? vehicleYear,
+    // Courier (ride_type='courier') only — who/where the parcel goes to at
+    // the drop-off point, stored directly on the rides row (db/security-
+    // 300-courier-ride-type.sql) so the driver can call ahead/on arrival.
+    String? recipientName,
+    String? recipientPhone,
+    String? packageDesc,
+    // Hourly (ride_type='hourly') only — how many hours were booked, the
+    // sole input to the flat per-hour fare (db/security-303-hourly-ride-
+    // type.sql). create_ride_idempotent rejects anything outside the
+    // admin-configured hourly_min_hours/hourly_max_hours range.
+    int? hoursBooked,
   }) async {
     // Safe to retry on a connectivity error (db/security-254): the RPC is
     // idempotent on clientRequestId, generated once here before the retry
@@ -217,6 +228,10 @@ class RideRepository {
           if (scheduledAt != null) 'p_scheduled_at': scheduledAt.toUtc().toIso8601String(),
           if (vehicleModel != null) 'p_vehicle_model': vehicleModel,
           if (vehicleYear != null) 'p_vehicle_year': vehicleYear,
+          if (recipientName != null) 'p_recipient_name': recipientName,
+          if (recipientPhone != null) 'p_recipient_phone': recipientPhone,
+          if (packageDesc != null) 'p_package_desc': packageDesc,
+          if (hoursBooked != null) 'p_hours_booked': hoursBooked,
         }));
     return (row as Map).cast<String, dynamic>();
   }

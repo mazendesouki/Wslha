@@ -8,12 +8,9 @@
 // phone-variant ownership match server-side) and returns that store's
 // orders, newest first.
 import type { APIRoute } from 'astro';
-import { verifyAccessToken, SB_URL } from '../../../lib/session';
+import { verifyAccessToken, svc } from '../../../lib/session';
 
 export const prerender = false;
-
-const SB_ANON_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
-const SB_H = { apikey: SB_ANON_KEY, Authorization: `Bearer ${SB_ANON_KEY}` };
 
 export const GET: APIRoute = async ({ request, url }) => {
   const auth = request.headers.get('authorization');
@@ -30,9 +27,8 @@ export const GET: APIRoute = async ({ request, url }) => {
   // (column-level lockdown), so a raw owner_phone filter no longer works
   // even when only `id` is selected; get_my_store() does the same
   // ownership lookup server-side instead.
-  const storesRes = await fetch(`${SB_URL}/rest/v1/rpc/get_my_store`, {
+  const storesRes = await svc('rpc/get_my_store', {
     method: 'POST',
-    headers: { ...SB_H, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_merchant_phone: payload.sub }),
   });
   if (!storesRes.ok) {
@@ -51,9 +47,8 @@ export const GET: APIRoute = async ({ request, url }) => {
   // get_my_store always resolves to at most one store per owner phone
   // (every ownership RPC in this project assumes that), so the first id
   // covers it.
-  const res = await fetch(`${SB_URL}/rest/v1/rpc/get_my_store_orders`, {
+  const res = await svc('rpc/get_my_store_orders', {
     method: 'POST',
-    headers: { ...SB_H, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_merchant_phone: payload.sub, p_store_id: storeIds[0], p_limit: limit }),
   });
   if (!res.ok) {

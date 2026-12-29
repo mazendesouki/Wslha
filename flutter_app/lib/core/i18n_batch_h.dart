@@ -49,9 +49,6 @@ const Map<String, Map<String, String>> batchHStrings = {
   // shared/widgets/logout_button.dart
   'logout_tooltip': {'ar': 'تسجيل الخروج', 'en': 'Log out'},
 
-  // shared/widgets/placeholder_screen.dart
-  'placeholder_coming_soon': {'ar': 'قريباً في المرحلة القادمة', 'en': 'Coming soon in the next phase'},
-
   // features/rides/address_field.dart
   'address_field_location_permission_needed': {'ar': 'محتاجين إذن الموقع عشان نحدد نقطة انطلاقك', 'en': 'We need location permission to determine your starting point'},
   'address_field_location_service_disabled': {'ar': 'خدمة تحديد الموقع (GPS) مقفولة على جهازك', 'en': 'Location services (GPS) are turned off on your device'},

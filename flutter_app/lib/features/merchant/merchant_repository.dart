@@ -4,11 +4,16 @@ import '../../core/supabase_client.dart';
 
 /// Same stores/orders tables merchant-dashboard.astro reads/writes.
 class MerchantRepository {
-  // db/security-243 — stores.owner_phone/wallet_numbers lost their anon
-  // SELECT grant (column-level lockdown), so a raw filtered select here no
-  // longer works at all; get_my_store() does the same ownership lookup
-  // server-side instead.
+  // Security audit fix: get_my_store had EXECUTE granted to
+  // anon/authenticated with only a p_merchant_phone ownership check —
+  // fully client-supplied (ownerPhone here). Anyone with the anon key and
+  // a merchant's phone number could read their full store row. Token-first
+  // via /api/merchant/store (same fall-back-to-RPC contract as
+  // acceptOrder/rejectOrder below) now that the RPC's anon/authenticated
+  // EXECUTE grant is revoked.
   Future<Map<String, dynamic>?> getStoreForOwner(String ownerPhone) async {
+    final viaToken = await ApiSession.getJson('/api/merchant/store');
+    if (viaToken != null) return viaToken['store'] as Map<String, dynamic>?;
     // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
     // comment for why: MerchantHomeScreen's initState() sets _loading =
     // true before this await and only flips it back off in the .then()
@@ -19,9 +24,13 @@ class MerchantRepository {
     return Map<String, dynamic>.from(rows.first as Map);
   }
 
-  // db/security-244 — orders lost its open SELECT grant; get_my_store_orders
-  // does the same store-ownership check server-side instead.
+  // Security audit fix: get_my_store_orders had the same client-trusted-
+  // phone issue as get_my_store above. Token-first via
+  // /api/merchant/store-orders, RPC fallback for a session without a
+  // token yet.
   Future<List<Map<String, dynamic>>> getOrders(String merchantPhone, String storeId) async {
+    final viaToken = await ApiSession.getJson('/api/merchant/store-orders?store_id=$storeId&limit=100');
+    if (viaToken != null) return List<Map<String, dynamic>>.from(viaToken['orders'] as List? ?? []);
     final rows = await sb.rpc('get_my_store_orders', params: {
       'p_merchant_phone': merchantPhone, 'p_store_id': storeId, 'p_limit': 100,
     });
@@ -55,6 +64,8 @@ class MerchantRepository {
   /// this is a deliberate "browse the past" view rather than the live
   /// kitchen board.
   Future<List<Map<String, dynamic>>> getOrderHistory(String merchantPhone, String storeId, {int limit = 200}) async {
+    final viaToken = await ApiSession.getJson('/api/merchant/store-orders?store_id=$storeId&statuses=delivered,rejected,cancelled&limit=$limit');
+    if (viaToken != null) return List<Map<String, dynamic>>.from(viaToken['orders'] as List? ?? []);
     // 15s timeout -- see error_messages.dart's withConnectivityRetry doc
     // comment for why: MerchantOrderHistoryScreen's FutureBuilder blocks on
     // this (initState() + RefreshIndicator pull-to-refresh both reassign
@@ -124,31 +135,55 @@ class MerchantRepository {
   /// UPDATE at all (it used to be wide open to anyone, security-171);
   /// this now goes through merchant_update_store_settings, which verifies
   /// server-side that merchantPhone actually owns storeId before writing.
+  ///
+  /// Security audit fix: both merchant_set_store_open and
+  /// merchant_update_store_settings had the same client-trusted-phone
+  /// issue as get_my_store above. Token-first via /api/merchant/store-open
+  /// (password re-verified server-side against the token's own phone —
+  /// [password] is the same one merchant_settings_screen.dart's
+  /// _confirmAndToggleOpen already confirmed via AuthRepository.verifyPassword
+  /// just before calling this) and /api/merchant/store-settings, RPC
+  /// fallback for a session without a token yet.
   Future<void> updateStoreInfo(
     String storeId,
     String merchantPhone, {
     String? name,
     String? tagline,
     bool? isOpen,
+    String? password,
     num? deliveryFee,
     num? minOrder,
   }) async {
     if (isOpen != null) {
-      await sb.rpc('merchant_set_store_open', params: {
-        'p_merchant_phone': merchantPhone,
-        'p_store_id': storeId,
-        'p_open': isOpen,
-      });
+      final viaToken = password != null
+          ? await ApiSession.postJson('/api/merchant/store-open', {'store_id': storeId, 'open': isOpen, 'password': password})
+          : null;
+      if (viaToken == null) {
+        await sb.rpc('merchant_set_store_open', params: {
+          'p_merchant_phone': merchantPhone,
+          'p_store_id': storeId,
+          'p_open': isOpen,
+        });
+      }
     }
     if (name != null || tagline != null || deliveryFee != null || minOrder != null) {
-      await sb.rpc('merchant_update_store_settings', params: {
-        'p_merchant_phone': merchantPhone,
-        'p_store_id': storeId,
-        if (name != null) 'p_name': name,
-        if (tagline != null) 'p_tagline': tagline,
-        if (deliveryFee != null) 'p_delivery_fee': deliveryFee,
-        if (minOrder != null) 'p_min_order': minOrder,
+      final viaToken = await ApiSession.postJson('/api/merchant/store-settings', {
+        'store_id': storeId,
+        if (name != null) 'name': name,
+        if (tagline != null) 'tagline': tagline,
+        if (deliveryFee != null) 'delivery_fee': deliveryFee,
+        if (minOrder != null) 'min_order': minOrder,
       });
+      if (viaToken == null) {
+        await sb.rpc('merchant_update_store_settings', params: {
+          'p_merchant_phone': merchantPhone,
+          'p_store_id': storeId,
+          if (name != null) 'p_name': name,
+          if (tagline != null) 'p_tagline': tagline,
+          if (deliveryFee != null) 'p_delivery_fee': deliveryFee,
+          if (minOrder != null) 'p_min_order': minOrder,
+        });
+      }
     }
   }
 
@@ -158,6 +193,10 @@ class MerchantRepository {
   /// merchant asked specifically for this, not a fixed platform default)
   /// — expire_pending_item_substitutions() auto-ships without the item
   /// if the customer never responds within it.
+  // Security audit fix: merchant_propose_item_substitution had the same
+  // client-trusted-phone issue as get_my_store above. Token-first via
+  // /api/merchant/item-substitution-propose, RPC fallback for a session
+  // without a token yet.
   Future<String> proposeItemSubstitution(
     String orderId,
     String merchantPhone,
@@ -166,6 +205,14 @@ class MerchantRepository {
     int timeoutMinutes = 10,
     String? note,
   }) async {
+    final viaToken = await ApiSession.postJson('/api/merchant/item-substitution-propose', {
+      'order_id': orderId,
+      'item_product_id': itemProductId,
+      'suggested_product_ids': suggestedProductIds,
+      'timeout_minutes': timeoutMinutes,
+      if (note != null) 'note': note,
+    });
+    if (viaToken != null && viaToken['id'] != null) return viaToken['id'] as String;
     final id = await sb.rpc('merchant_propose_item_substitution', params: {
       'p_order_id': orderId,
       'p_merchant_phone': merchantPhone,
@@ -181,23 +228,43 @@ class MerchantRepository {
   /// provider, shown to the customer at checkout once they pick "محفظة"
   /// as the payment method. A provider left out/blank here just doesn't
   /// show up as an option on the customer side.
+  ///
+  /// Security audit fix: merchant_set_wallet_numbers had the same
+  /// client-trusted-phone issue as get_my_store above — worse here, since
+  /// it's the merchant's payout destination. Token-first via
+  /// /api/merchant/wallet-numbers, RPC fallback for a session without a
+  /// token yet.
   Future<void> setWalletNumbers(String storeId, String merchantPhone, Map<String, String> walletNumbers) async {
-    await sb.rpc('merchant_set_wallet_numbers', params: {
-      'p_merchant_phone': merchantPhone,
-      'p_store_id': storeId,
-      'p_wallet_numbers': walletNumbers,
+    final viaToken = await ApiSession.postJson('/api/merchant/wallet-numbers', {
+      'store_id': storeId,
+      'wallet_numbers': walletNumbers,
     });
+    if (viaToken == null) {
+      await sb.rpc('merchant_set_wallet_numbers', params: {
+        'p_merchant_phone': merchantPhone,
+        'p_store_id': storeId,
+        'p_wallet_numbers': walletNumbers,
+      });
+    }
   }
 
   /// db/security-242 — stores.wallet_numbers is encrypted at rest now, so
   /// widget.store['wallet_numbers'] (from the plain select() above) is
   /// ciphertext; this decrypts it back for the merchant to edit their own
   /// numbers, ownership-gated the same way the setter is.
+  ///
+  /// Security audit fix: merchant_get_wallet_numbers had the same
+  /// client-trusted-phone issue as get_my_store above. Token-first via
+  /// /api/merchant/wallet-numbers, RPC fallback for a session without a
+  /// token yet.
   Future<Map<String, String>> getWalletNumbers(String storeId, String merchantPhone) async {
-    final result = await sb.rpc('merchant_get_wallet_numbers', params: {
-      'p_merchant_phone': merchantPhone,
-      'p_store_id': storeId,
-    });
+    final viaToken = await ApiSession.getJson('/api/merchant/wallet-numbers?store_id=$storeId');
+    final result = viaToken != null
+        ? viaToken['wallet_numbers']
+        : await sb.rpc('merchant_get_wallet_numbers', params: {
+            'p_merchant_phone': merchantPhone,
+            'p_store_id': storeId,
+          });
     if (result is! Map) return {};
     return result.map((k, v) => MapEntry(k.toString(), v.toString()));
   }

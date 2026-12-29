@@ -1,0 +1,105 @@
+---
+// وصّلها — Traditional stores: Freelancer Merchant registration.
+// Deliberately a brand-new standalone page — does NOT touch the existing
+// retail-merchant wizard (merchant-apply.astro), which stays as-is for
+// the heavy legal-document registered-business flow. Freelancers use the
+// customer's existing account (no accounts.role change, no duplicate
+// signup) — same pattern as used-goods-seller/register.astro.
+import Layout from '../components/layout.astro';
+---
+
+<style is:global>
+  .flr-page { max-width: 560px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .flr-card { background: var(--color-bg); border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--sp-5); }
+  .flr-card label { display: block; font-size: var(--text-sm); font-weight: var(--weight-bold); margin-bottom: 6px; margin-top: var(--sp-3); }
+  .flr-card input, .flr-card textarea, .flr-card select { width: 100%; padding: var(--sp-3); border: 1.5px solid var(--color-border); border-radius: var(--radius); font-family: var(--font-body); font-size: var(--text-sm); box-sizing: border-box; background: var(--color-bg); }
+  .flr-submit { width: 100%; margin-top: var(--sp-5); padding: var(--sp-3); background: var(--color-primary); color: #fff; border: none; border-radius: var(--radius); font-family: var(--font-body); font-weight: var(--weight-bold); font-size: var(--text-sm); cursor: pointer; }
+  .flr-submit:disabled { opacity: .6; cursor: not-allowed; }
+  .flr-error { color: #dc2626; font-size: var(--text-sm); margin-top: var(--sp-3); text-align: center; }
+  .flr-note { font-size: var(--text-sm); color: var(--color-text-muted); margin-top: var(--sp-3); }
+</style>
+
+<Layout title="التسجيل كتاجر فريلانسر | وصّلها" description="قدّم خدماتك وبيع منتجاتك بدون متجر">
+  <div class="flr-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-5)">🧰 سجّل كتاجر فريلانسر</h1>
+    <div class="flr-note">قدّم خدماتك أو بيع منتجاتك بدون الحاجة لإنشاء متجر — باستخدام حسابك الحالي.</div>
+    <div class="flr-card">
+      <label for="flr-name">اسمك أو اسم نشاطك</label>
+      <input id="flr-name" type="text" placeholder="مثال: محمد - سباك">
+
+      <label for="flr-category">التخصص</label>
+      <select id="flr-category"><option value="">اختر التخصص...</option></select>
+
+      <label for="flr-bio">نبذة عنك (اختياري)</label>
+      <textarea id="flr-bio" rows="3"></textarea>
+
+      <label for="flr-city">المدينة</label>
+      <input id="flr-city" type="text" placeholder="دمياط">
+
+      <label for="flr-area">المنطقة (اختياري)</label>
+      <input id="flr-area" type="text">
+
+      <label for="flr-contact-phone">رقم تواصل العملاء (اختياري)</label>
+      <input id="flr-contact-phone" type="tel" placeholder="رقم مختلف عن رقم تسجيل الدخول، يظهر للعملاء">
+
+      <div id="flr-error" class="flr-error" style="display:none"></div>
+      <button id="flr-submit" class="flr-submit" type="button">تسجيل</button>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { registerFreelancer, listFreelancerCategories } from '../utils/freelancerApi';
+  import { isEgyptianMobile, normalizeEgyptianPhone, EG_PHONE_ERROR } from '../utils/phone';
+
+  const submitBtn = document.getElementById('flr-submit') as HTMLButtonElement;
+  const errBox = document.getElementById('flr-error') as HTMLElement;
+  const categorySelect = document.getElementById('flr-category') as HTMLSelectElement;
+
+  async function loadCategories() {
+    const cats = await listFreelancerCategories();
+    for (const c of cats) {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = `${c.icon ?? ''} ${c.name_ar}`.trim();
+      categorySelect.appendChild(opt);
+    }
+  }
+  loadCategories();
+
+  submitBtn.addEventListener('click', async () => {
+    const displayName = (document.getElementById('flr-name') as HTMLInputElement).value.trim();
+    const categoryId = categorySelect.value;
+    const bio = (document.getElementById('flr-bio') as HTMLTextAreaElement).value.trim();
+    const city = (document.getElementById('flr-city') as HTMLInputElement).value.trim();
+    const area = (document.getElementById('flr-area') as HTMLInputElement).value.trim();
+    const contactPhoneRaw = (document.getElementById('flr-contact-phone') as HTMLInputElement).value.trim();
+
+    if (displayName.length < 2) {
+      errBox.textContent = 'أدخل اسمك أو اسم نشاطك';
+      errBox.style.display = '';
+      return;
+    }
+    if (!categoryId) {
+      errBox.textContent = 'اختر التخصص';
+      errBox.style.display = '';
+      return;
+    }
+    if (contactPhoneRaw && !isEgyptianMobile(contactPhoneRaw)) {
+      errBox.textContent = EG_PHONE_ERROR;
+      errBox.style.display = '';
+      return;
+    }
+    const contactPhone = contactPhoneRaw ? normalizeEgyptianPhone(contactPhoneRaw) : undefined;
+    submitBtn.disabled = true;
+    errBox.style.display = 'none';
+    const result = await registerFreelancer({ displayName, categoryId, bio: bio || undefined, city: city || undefined, area: area || undefined, contactPhone });
+    submitBtn.disabled = false;
+    if (!result.ok) {
+      errBox.textContent = result.error === 'service_unavailable' ? 'الخدمة غير متاحة حاليًا' : 'سجّل الدخول أولاً، أو حدث خطأ — حاول مرة أخرى';
+      errBox.style.display = '';
+      return;
+    }
+    window.location.href = '/freelancer-dashboard';
+  });
+</script>

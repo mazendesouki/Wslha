@@ -1,0 +1,118 @@
+---
+import Layout from '../../components/layout.astro';
+---
+
+<style is:global>
+  .fld-page { max-width: 900px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-20); }
+  .fld-auth { text-align: center; padding: var(--sp-16) var(--sp-6); }
+  .fld-auth a { display: inline-block; margin-top: var(--sp-4); padding: 10px 22px; background: var(--color-primary); color: #fff; border-radius: var(--radius-lg); text-decoration: none; font-weight: var(--weight-bold); }
+
+  .fld-cta { text-align: center; padding: var(--sp-16) var(--sp-6); border: 1.5px dashed var(--color-border); border-radius: var(--radius-xl); }
+  .fld-cta a { display: inline-block; margin-top: var(--sp-4); padding: 10px 24px; background: var(--color-primary); color: #fff; border-radius: var(--radius-lg); text-decoration: none; font-weight: var(--weight-bold); }
+
+  .fld-banner { padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-lg); margin-bottom: var(--sp-5); font-size: var(--text-sm); font-weight: var(--weight-semi); }
+  .fld-banner--pending { background: #fef9c3; color: #854d0e; }
+  .fld-banner--rejected, .fld-banner--suspended { background: #fee2e2; color: #991b1b; }
+
+  .fld-card { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--radius-xl); margin-bottom: var(--sp-5); background: linear-gradient(135deg, var(--color-primary-light, #e8f8f0), var(--color-bg)); border: 1.5px solid var(--color-primary); }
+  .fld-card__icon { font-size: 2rem; }
+  .fld-card__name { font-weight: var(--weight-black); font-size: var(--text-lg); }
+  .fld-card__sub { font-size: var(--text-sm); color: var(--color-text-muted); margin-top: 4px; }
+  .fld-badge { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: var(--weight-bold); margin-inline-start: 6px; }
+  .fld-badge--verified { background: #dcfce7; color: #166534; }
+  .fld-badge--pending { background: #fef9c3; color: #854d0e; }
+  .fld-badge--unverified, .fld-badge--rejected { background: #fee2e2; color: #991b1b; }
+
+  .fld-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); }
+  .fld-link { display: block; padding: var(--sp-4); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); text-decoration: none; color: inherit; text-align: center; transition: border-color var(--ease); }
+  .fld-link:hover { border-color: var(--color-primary); }
+  .fld-link__icon { font-size: 1.8rem; margin-bottom: 6px; }
+  .fld-link__label { font-size: var(--text-sm); font-weight: var(--weight-bold); }
+</style>
+
+<Layout title="لوحة تحكم الفريلانسر | وصّلها" description="تجار فريلانس">
+  <div class="fld-page">
+    <h1 style="font-size:var(--text-xl);font-weight:var(--weight-black);margin-bottom:var(--sp-6)">🧰 لوحة تحكم الفريلانسر</h1>
+
+    <div id="fld-auth" class="fld-auth" style="display:none">
+      <div style="font-size:3rem;margin-bottom:10px">🔒</div>
+      <div style="font-weight:var(--weight-bold)">سجّل الدخول أولاً للوصول إلى لوحة تحكم الفريلانسر</div>
+      <a href="/login">تسجيل الدخول</a>
+    </div>
+
+    <div id="fld-cta" class="fld-cta" style="display:none">
+      <div style="font-size:3rem;margin-bottom:10px">🧰</div>
+      <div style="font-weight:var(--weight-bold);margin-bottom:6px">ابدأ كتاجر فريلانسر</div>
+      <div style="color:var(--color-text-faint);font-size:var(--text-sm)">قدّم خدماتك أو منتجاتك بدون الحاجة لمتجر</div>
+      <a href="/freelancer-apply">سجّل الآن</a>
+    </div>
+
+    <div id="fld-main" style="display:none">
+      <div id="fld-card"></div>
+      <div id="fld-banner"></div>
+      <div class="fld-links">
+        <a class="fld-link" href="/freelancer-dashboard/listings"><div class="fld-link__icon">📋</div><div class="fld-link__label">خدماتي ومنتجاتي</div></a>
+        <a class="fld-link" href="/freelancer-dashboard/orders"><div class="fld-link__icon">🧾</div><div class="fld-link__label">الطلبات</div></a>
+        <a class="fld-link" href="/freelancer-dashboard/inquiries"><div class="fld-link__icon">❓</div><div class="fld-link__label">الاستفسارات</div></a>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { myFreelancerProfile, freelancerFollowerCount } from '../../utils/freelancerApi';
+
+  function getLocalUser(): { phone?: string } {
+    try { return JSON.parse(localStorage.getItem('wslha_user') || '{}') || {}; } catch { return {}; }
+  }
+
+  const statusLabel: Record<string, string> = { pending: 'قيد المراجعة', active: 'نشط', suspended: 'موقوف', rejected: 'مرفوض' };
+  const verifyLabel: Record<string, string> = { verified: 'موثّق', pending: 'قيد المراجعة', unverified: 'غير موثّق', rejected: 'مرفوض' };
+
+  async function init() {
+    const user = getLocalUser();
+    if (!user.phone) {
+      (document.getElementById('fld-auth') as HTMLElement).style.display = '';
+      return;
+    }
+    const freelancer = await myFreelancerProfile();
+    if (!freelancer) {
+      (document.getElementById('fld-cta') as HTMLElement).style.display = '';
+      return;
+    }
+    (document.getElementById('fld-main') as HTMLElement).style.display = '';
+
+    const card = document.createElement('div');
+    card.className = 'fld-card';
+    const icon = document.createElement('div');
+    icon.className = 'fld-card__icon';
+    icon.textContent = '🧰';
+    const body = document.createElement('div');
+    const nameRow = document.createElement('div');
+    nameRow.className = 'fld-card__name';
+    nameRow.append(document.createTextNode(freelancer.display_name));
+    const badge = document.createElement('span');
+    badge.className = `fld-badge fld-badge--${freelancer.verification_status}`;
+    badge.textContent = verifyLabel[freelancer.verification_status] || freelancer.verification_status;
+    nameRow.append(badge);
+    body.append(nameRow);
+    const followersRow = document.createElement('div');
+    followersRow.className = 'fld-card__sub';
+    followersRow.textContent = '⭐ 0 متابع';
+    body.append(followersRow);
+    card.append(icon, body);
+    document.getElementById('fld-card')!.replaceChildren(card);
+
+    freelancerFollowerCount(freelancer.phone).then((n) => { followersRow.textContent = `⭐ ${n} متابع`; });
+
+    if (freelancer.status !== 'active') {
+      const banner = document.createElement('div');
+      banner.className = `fld-banner fld-banner--${freelancer.status}`;
+      banner.textContent = freelancer.status === 'pending'
+        ? 'طلبك قيد المراجعة من الإدارة — ستتمكن من إضافة خدماتك بعد الموافقة.'
+        : freelancer.status === 'rejected' ? 'تم رفض طلبك.' : 'تم إيقاف حسابك مؤقتًا.';
+      document.getElementById('fld-banner')!.replaceChildren(banner);
+    }
+  }
+  init();
+</script>

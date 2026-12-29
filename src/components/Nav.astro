@@ -41,6 +41,7 @@ const { currentPage } = Astro.props;
           <li>
             <a
               href={link.href}
+              id={link.page === 'marketplace' ? 'nav-link-marketplace' : undefined}
               class:list={['nav__link', { 'nav__link--active': currentPage === link.page }]}
               aria-current={currentPage === link.page ? 'page' : undefined}
             >
@@ -66,7 +67,7 @@ const { currentPage } = Astro.props;
         </a>
 
         <!-- Merchant CTA -->
-        <a href="/merchant-apply" class="nav__merchant" id="nav-merchant-btn">
+        <a href="/become-a-merchant" class="nav__merchant" id="nav-merchant-btn">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M5 9l4 4-2 8H3V9z"/>
             <path d="M11 9l-4 4 2 8h4V9z"/>
@@ -158,7 +159,7 @@ const { currentPage } = Astro.props;
   </nav>
 
   <!-- Mobile menu -->
-  <div class="nav__mobile" id="nav-mobile" aria-hidden="true">
+  <div class="nav__mobile" id="nav-mobile" aria-hidden="true" inert>
     <div class="nav__mobile-inner">
       <form class="nav__search nav__search--mobile" role="search" action="/stores">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -173,6 +174,7 @@ const { currentPage } = Astro.props;
           <li>
             <a
               href={link.href}
+              id={link.page === 'marketplace' ? 'nav-mobile-link-marketplace' : undefined}
               class:list={['nav__mobile-link', { 'nav__mobile-link--active': currentPage === link.page }]}
               aria-current={currentPage === link.page ? 'page' : undefined}
             >
@@ -190,7 +192,7 @@ const { currentPage } = Astro.props;
       </div>
       <div class="nav__mobile-actions">
         <a href="/login" class="btn btn--outline" style="width:100%;justify-content:center;" id="nav-mobile-login">تسجيل الدخول</a>
-        <a href="/merchant-apply" class="btn btn--accent" style="width:100%;justify-content:center;background:#f59e0b;" id="nav-mobile-merchant">🏪 انضم كتاجر</a>
+        <a href="/become-a-merchant" class="btn btn--accent" style="width:100%;justify-content:center;background:#f59e0b;" id="nav-mobile-merchant">🏪 انضم كتاجر</a>
       </div>
     </div>
   </div>
@@ -347,6 +349,12 @@ const { currentPage } = Astro.props;
     burger.setAttribute('aria-expanded', String(open));
     burger.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة');
     mobileMenu.setAttribute('aria-hidden', String(!open));
+    // The panel is hidden by sliding it off-screen (transform), which
+    // alone leaves its links/inputs focusable via Tab even while
+    // aria-hidden -- aria-hidden is screen-reader-only, it doesn't touch
+    // the tab order. `inert` closes that gap natively: it both drops
+    // focusability and disables pointer events while off-screen.
+    mobileMenu.toggleAttribute('inert', !open);
     mobileMenu.classList.toggle('is-open', open);
     document.body.style.overflow = open ? 'hidden' : '';
     // The WhatsApp float sits at z-index:999 (above everything, by design,
@@ -364,6 +372,35 @@ const { currentPage } = Astro.props;
   mobileMenu.querySelectorAll('a').forEach(a => {
     a.addEventListener('click', () => setMobileOpen(false));
   });
+
+  /* ── Used-marketplace cutover switch (security-320b) ──────────
+     The "سوق المستعمل" nav/footer entry has pointed at the legacy
+     classifieds system (/marketplace) since before the new used-goods
+     marketplace existed. Rather than a redeploy-driven cutover, this
+     repoints the SAME existing link to the new system (/used-goods)
+     the moment an admin flips feature_used_marketplace_enabled on in
+     app_settings — no new nav slot, no duplicate "سوق المستعمل" entry.
+     The old page stays reachable by direct URL either way, just
+     unlinked from nav once the flag is on. Mirrors the brand_footer_
+     whatsapp pattern in layout.astro (public anon read, no session). */
+  (async () => {
+    try {
+      const SB_URL = 'https://vtikgyiopkjnrwlqnmfx.supabase.co';
+      const SB_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
+      const res = await fetch(
+        `${SB_URL}/rest/v1/app_settings?select=value&key=eq.feature_used_marketplace_enabled`,
+        { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } },
+      );
+      if (!res.ok) return;
+      const rows: { value: string }[] = await res.json();
+      if (rows[0]?.value !== 'true') return;
+      (['nav-link-marketplace', 'nav-mobile-link-marketplace', 'footer-link-marketplace'] as const)
+        .forEach(id => {
+          const el = document.getElementById(id) as HTMLAnchorElement | null;
+          if (el) el.href = '/used-goods';
+        });
+    } catch { /* keep the legacy link already rendered */ }
+  })();
 </script>
 
 <style>

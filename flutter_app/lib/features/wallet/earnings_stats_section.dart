@@ -22,6 +22,7 @@ const Map<String, String> categoryLabels = {
   'ride_airport': 'رحلات المطار',
   'order_store': 'طلبات مطاعم',
   'order_delivery': 'توصيل طرود',
+  'marketplace': 'سوق المستعمل',
   'other': 'أخرى',
 };
 
@@ -31,6 +32,7 @@ const Map<String, IconData> categoryIcons = {
   'ride_airport': Icons.flight_takeoff,
   'order_store': Icons.restaurant,
   'order_delivery': Icons.local_shipping_outlined,
+  'marketplace': Icons.storefront_outlined,
   'other': Icons.receipt_long,
 };
 
@@ -40,6 +42,7 @@ const Map<String, Color> categoryColors = {
   'ride_airport': Color(0xFF0D9488),
   'order_store': Color(0xFFEA580C),
   'order_delivery': Color(0xFF16A34A),
+  'marketplace': Color(0xFFDB2777),
   'other': Color(0xFF6B7280),
 };
 
