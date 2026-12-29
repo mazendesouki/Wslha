@@ -823,6 +823,37 @@ import Layout from '../components/layout.astro';
     } catch { return null; }
   }
 
+  // ── Token-verified /api/merchant/* helpers ──
+  // Security audit: every merchant_*/get_my_store*/get_my_wallet* RPC
+  // used to be called above via sbPost/sbGet with the anon key and a
+  // client-supplied p_merchant_phone (currentStore.owner_phone/user.phone)
+  // — anyone holding the public anon key and a merchant's phone number
+  // could fully impersonate that merchant. These helpers call the new
+  // token-verified /api/merchant/* routes instead, which resolve the
+  // phone from the signed access token server-side. Returns null (same
+  // as sbPost/sbGet on failure) when there's no valid session at all, so
+  // existing call sites' "❌ failed" toasts already cover that case.
+  async function apiGet(path: string) {
+    try {
+      const token = await getValidAccessToken();
+      if (!token) return null;
+      const r = await fetch(path, { headers: { Authorization: `Bearer ${token}` } });
+      return r.ok ? await r.json() : null;
+    } catch { return null; }
+  }
+  async function apiPost(path: string, body: object) {
+    try {
+      const token = await getValidAccessToken();
+      if (!token) return null;
+      const r = await fetch(path, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return r.ok ? await r.json() : null;
+    } catch { return null; }
+  }
+
   // security-297 — product-images lost its open "anyone can upload"
   // storage policy (it had no auth check at all, same bug shape the
   // promotions bucket was fixed for in security-175). Uploads now go
@@ -830,11 +861,16 @@ import Layout from '../components/layout.astro';
   // to Supabase Storage.
   async function uploadToMerchantBucket(route: string, file: File): Promise<string | null> {
     try {
+      const token = await getValidAccessToken();
+      if (!token) return null;
       const form = new FormData();
-      form.set('merchantPhone', currentStore.owner_phone);
       form.set('storeId', currentStore.id);
       form.set('file', file);
-      const res = await fetch(`/api/merchant/${route}`, { method: 'POST', body: form });
+      const res = await fetch(`/api/merchant/${route}`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+        body: form,
+      });
       if (!res.ok) return null;
       const body = await res.json();
       return body?.url || null;
@@ -988,10 +1024,11 @@ import Layout from '../components/layout.astro';
     if (!user?.phone) { show('md-gate'); return; }
 
     // Check if they have a store
-    // db/security-243 — owner_phone filter no longer works directly
-    // (column-level lockdown on stores); get_my_store() does the same
-    // ownership lookup server-side instead.
-    const stores = await sbPost('rpc/get_my_store', { p_merchant_phone: user.phone });
+    // Security audit fix: get_my_store's anon/authenticated EXECUTE grant
+    // is revoked now — /api/merchant/store resolves the phone from the
+    // signed access token server-side instead of trusting user.phone.
+    const storeResult = await apiGet('/api/merchant/store');
+    const stores = storeResult?.store ? [storeResult.store] : [];
     if (stores && stores.length > 0) {
       // Already has a working store — let them straight in regardless of
       // approval-status bookkeeping (grandfathers in merchants who started
@@ -1013,7 +1050,7 @@ import Layout from '../components/layout.astro';
     if (!gateOk) return;
 
     show('md-register');
-    initRegisterForm(user.phone);
+    initRegisterForm();
   }
 
   // IDOR fix Phase 2 (security-157 scoping plan, api/profile/merchant-
@@ -1092,7 +1129,7 @@ import Layout from '../components/layout.astro';
   }
 
   // ── Register new store ──
-  function initRegisterForm(ownerPhone: string) {
+  function initRegisterForm() {
     document.getElementById('reg-submit')!.addEventListener('click', async () => {
       const btn = document.getElementById('reg-submit') as HTMLButtonElement;
       const errEl = document.getElementById('reg-error')!;
@@ -1113,16 +1150,20 @@ import Layout from '../components/layout.astro';
 
       btn.disabled = true; btn.textContent = 'جاري التسجيل...';
 
-      const storeId = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') + '-' + Date.now().toString(36);
-      const rows = await sbUpsert('stores', {
-        id: storeId, name, emoji,
+      // Security audit fix: the direct sbUpsert('stores', ...) relied on
+      // the stores_insert_public RLS policy, which only ever had the
+      // approval gate enforced in this client-side JS — anyone with the
+      // anon key could skip straight to the REST insert. That policy is
+      // dropped now; /api/merchant/store-register re-checks approval
+      // server-side and inserts with the phone from the signed token.
+      const registerResult = await apiPost('/api/merchant/store-register', {
+        name, emoji,
         category: CAT_LABELS[catId] || catId, category_id: catId,
-        area, address, phone, owner_phone: ownerPhone,
+        area, address, phone,
         delivery_fee: fee, min_order: minOrd,
         delivery_time: time, tagline,
-        rating: 5.0, reviews: 0,
-        is_open: true, is_active: true,
       });
+      const rows = registerResult?.store;
 
       if (!rows) {
         errEl.textContent = 'حدث خطأ أثناء التسجيل — تحقق من الاتصال وأعد المحاولة';
@@ -1258,15 +1299,28 @@ import Layout from '../components/layout.astro';
     // the login page itself does) before calling merchant_set_store_open.
     const password = await confirmPassword();
     if (!password) return;
-    const verifyRows = await sbPost('rpc/verify_login', { p_phone: currentStore.owner_phone, p_password: password });
-    if (!Array.isArray(verifyRows) || verifyRows.length === 0) {
-      toast('❌ كلمة المرور غلط — لم يتم تغيير حالة المتجر');
-      return;
-    }
     // security-171: stores فقدت UPDATE المباشر (كانت مفتوحة بالكامل لأي
     // حد) — بقى التعديل لازم يعدي من merchant_set_store_open اللي بتتحقق
     // إن owner_phone فعلاً بتاع صاحب الطلب، نفس نمط merchant_accept_order.
-    const ok = await sbPost('rpc/merchant_set_store_open', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_open: newState });
+    // Security audit fix: /api/merchant/store-open re-verifies the
+    // password server-side (same verify_login check as before) against
+    // the phone in the signed access token, then calls
+    // merchant_set_store_open with that same server-verified phone —
+    // both RPCs' anon/authenticated EXECUTE grants are revoked now.
+    const token = await getValidAccessToken();
+    let result: any = null;
+    if (token) {
+      try {
+        const r = await fetch('/api/merchant/store-open', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ store_id: currentStore.id, open: newState, password }),
+        });
+        result = await r.json().catch(() => null);
+      } catch {}
+    }
+    if (result?.error === 'invalid_password') { toast('❌ كلمة المرور غلط — لم يتم تغيير حالة المتجر'); return; }
+    const ok = result?.ok;
     if (ok) { currentStore.is_open = newState; updateOpenToggle(newState); toast(newState ? '✅ المتجر مفتوح الآن' : '🔴 المتجر مغلق'); }
     else toast('❌ فشل تحديث الحالة');
   }
@@ -1280,9 +1334,11 @@ import Layout from '../components/layout.astro';
           return viaToken.filter((o: any) =>
             o.store_id === currentStore.id && o.created_at >= today && (o.status === 'delivered' || o.status === 'completed'));
         }
-        // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
-        const todayRows = await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_statuses: ['delivered', 'completed'] });
-        return (todayRows || []).filter((o: any) => o.created_at >= today);
+        // Security audit fix: get_my_store_orders's anon/authenticated
+        // EXECUTE grant is revoked — /api/merchant/store-orders resolves
+        // the phone from the signed access token server-side instead.
+        const todayResult = await apiGet(`/api/merchant/store-orders?store_id=${encodeURIComponent(currentStore.id)}&statuses=delivered,completed`);
+        return (todayResult?.orders || []).filter((o: any) => o.created_at >= today);
       })(),
       sbGet(`products?store_id=eq.${currentStore.id}&select=is_available`),
     ]);
@@ -1307,10 +1363,11 @@ import Layout from '../components/layout.astro';
   }
 
   async function loadCollections() {
-    const rows = await sbPost('rpc/merchant_get_collections', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id,
-    });
-    collections = Array.isArray(rows) ? rows : [];
+    // Security audit fix: merchant_get_collections's anon/authenticated
+    // EXECUTE grant is revoked — /api/merchant/collections resolves the
+    // phone from the signed access token server-side instead.
+    const result = await apiGet(`/api/merchant/collections?store_id=${encodeURIComponent(currentStore.id)}`);
+    collections = Array.isArray(result?.collections) ? result.collections : [];
     renderCollections();
   }
 
@@ -1449,10 +1506,10 @@ import Layout from '../components/layout.astro';
       btn.addEventListener('click', async () => {
         const pid = (btn as HTMLElement).dataset.pid!;
         const isOn = btn.classList.contains('on');
-        const ok = await sbPost('rpc/merchant_set_product_available', {
-          p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_product_id: pid, p_available: !isOn,
+        const result = await apiPost('/api/merchant/product-set-available', {
+          store_id: currentStore.id, product_id: pid, available: !isOn,
         });
-        if (ok) {
+        if (result?.ok) {
           btn.classList.toggle('on');
           const p = products.find(p => p.id === pid);
           if (p) p.is_available = !isOn;
@@ -1467,10 +1524,10 @@ import Layout from '../components/layout.astro';
       btn.addEventListener('click', async () => {
         const pid = (btn as HTMLElement).dataset.pid!;
         const isOn = btn.classList.contains('on');
-        const ok = await sbPost('rpc/merchant_set_product_featured', {
-          p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_product_id: pid, p_featured: !isOn,
+        const result = await apiPost('/api/merchant/product-set-featured', {
+          store_id: currentStore.id, product_id: pid, featured: !isOn,
         });
-        if (ok) {
+        if (result?.ok) {
           btn.classList.toggle('on');
           btn.textContent = isOn ? '☆' : '⭐';
           (btn as HTMLElement).title = isOn ? 'اجعله مميزًا' : 'مميز';
@@ -1605,9 +1662,8 @@ import Layout from '../components/layout.astro';
 
     btn.disabled = true;
     try {
-      const rows = await sbPost('rpc/merchant_create_collection', {
-        p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_name: name,
-      });
+      const result = await apiPost('/api/merchant/collection-create', { store_id: currentStore.id, name });
+      const rows = result?.collection;
       if (rows?.[0]) {
         collections.push({ ...rows[0], product_ids: [] });
         input.value = '';
@@ -1625,19 +1681,15 @@ import Layout from '../components/layout.astro';
     if (!c) return;
     const name = (window.prompt('اسم التصنيف الجديد', c.name) || '').trim();
     if (!name || name === c.name) return;
-    const ok = await sbPost('rpc/merchant_update_collection_name', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_collection_id: cid, p_name: name,
-    });
-    if (ok) { c.name = name; renderCollections(); toast('✅ تم تعديل الاسم'); }
+    const result = await apiPost('/api/merchant/collection-update-name', { store_id: currentStore.id, collection_id: cid, name });
+    if (result?.ok) { c.name = name; renderCollections(); toast('✅ تم تعديل الاسم'); }
     else toast('❌ فشل التعديل');
   }
 
   async function deleteCollection(cid: string) {
     if (!confirm('هل تريد حذف هذا التصنيف؟ (لن يحذف المنتجات نفسها)')) return;
-    const ok = await sbPost('rpc/merchant_delete_collection', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_collection_id: cid,
-    });
-    if (ok) {
+    const result = await apiPost('/api/merchant/collection-delete', { store_id: currentStore.id, collection_id: cid });
+    if (result?.ok) {
       collections = collections.filter(c => c.id !== cid);
       renderCollections();
       toast('🗑️ تم حذف التصنيف');
@@ -1652,10 +1704,8 @@ import Layout from '../components/layout.astro';
     [sorted[idx], sorted[newIdx]] = [sorted[newIdx], sorted[idx]];
     const orderedIds = sorted.map(c => c.id);
 
-    const ok = await sbPost('rpc/merchant_reorder_collections', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_ordered_ids: orderedIds,
-    });
-    if (ok) {
+    const result = await apiPost('/api/merchant/collections-reorder', { store_id: currentStore.id, ordered_ids: orderedIds });
+    if (result?.ok) {
       orderedIds.forEach((id, i) => { const c = collections.find(c => c.id === id); if (c) c.sort_order = i; });
       renderCollections();
     } else toast('❌ فشل تغيير الترتيب');
@@ -1667,10 +1717,8 @@ import Layout from '../components/layout.astro';
   // membership always consistent instead of separate add/remove/reorder
   // endpoints that could drift out of sync with each other.
   async function saveCollectionItems(cid: string, productIds: string[]) {
-    const ok = await sbPost('rpc/merchant_set_collection_items', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_collection_id: cid, p_product_ids: productIds,
-    });
-    if (ok) {
+    const result = await apiPost('/api/merchant/collection-set-items', { store_id: currentStore.id, collection_id: cid, product_ids: productIds });
+    if (result?.ok) {
       const c = collections.find(c => c.id === cid);
       if (c) c.product_ids = productIds;
       renderCollections();
@@ -1713,9 +1761,8 @@ import Layout from '../components/layout.astro';
 
     btn.disabled = true;
     try {
-      const rows = await sbPost('rpc/merchant_create_menu_section', {
-        p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_name: name,
-      });
+      const sectionResult = await apiPost('/api/merchant/menu-section-create', { store_id: currentStore.id, name });
+      const rows = sectionResult?.section;
       if (rows?.[0]) {
         sections.push(rows[0]);
         input.value = '';
@@ -1730,10 +1777,8 @@ import Layout from '../components/layout.astro';
 
   async function deleteSection(sid: string) {
     if (!confirm('هل تريد حذف هذا القسم وكل منتجاته؟')) return;
-    const ok = await sbPost('rpc/merchant_delete_menu_section', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_section_id: sid,
-    });
-    if (ok) {
+    const deleteSectionResult = await apiPost('/api/merchant/menu-section-delete', { store_id: currentStore.id, section_id: sid });
+    if (deleteSectionResult?.ok) {
       // Deleting a section doesn't delete its products (products.section_id
       // is ON DELETE SET NULL, not cascade) -- they still exist, unsectioned,
       // and can still be referenced by a collection. A full loadMenu() (which
@@ -1774,13 +1819,14 @@ import Layout from '../components/layout.astro';
       if (!imageUrl) toast('⚠️ فشل رفع الصورة — تم حفظ المنتج بدونها');
     }
 
-    const rows = await sbPost('rpc/merchant_create_product', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_section_id: sid,
-      p_name: name, p_emoji: emoji, p_price: price, p_description: desc || null,
-      p_compare_at_price: compareStr ? parseFloat(compareStr) : null,
-      p_stock_quantity: stockStr ? parseInt(stockStr) : null,
-      p_image_url: imageUrl, p_attributes: attributes,
+    const createProductResult = await apiPost('/api/merchant/product-create', {
+      store_id: currentStore.id, section_id: sid,
+      name, emoji, price, description: desc || null,
+      compare_at_price: compareStr ? parseFloat(compareStr) : null,
+      stock_quantity: stockStr ? parseInt(stockStr) : null,
+      image_url: imageUrl, attributes,
     });
+    const rows = createProductResult?.product;
     if (rows?.[0]) {
       products.push(rows[0]);
       renderMenu();
@@ -1829,14 +1875,14 @@ import Layout from '../components/layout.astro';
     // existing image unchanged server-side (merchant_update_product coalesces
     // against the current value) — same "only touch it if a new file was
     // picked" behavior the old PATCH-based patch object had.
-    const ok = await sbPost('rpc/merchant_update_product', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_product_id: pid,
-      p_name: name, p_emoji: emoji, p_price: price, p_description: desc || null,
-      p_compare_at_price: compareStr ? parseFloat(compareStr) : null,
-      p_stock_quantity: stockStr ? parseInt(stockStr) : null,
-      p_image_url: imageUrl, p_attributes: attributes,
+    const updateProductResult = await apiPost('/api/merchant/product-update', {
+      store_id: currentStore.id, product_id: pid,
+      name, emoji, price, description: desc || null,
+      compare_at_price: compareStr ? parseFloat(compareStr) : null,
+      stock_quantity: stockStr ? parseInt(stockStr) : null,
+      image_url: imageUrl, attributes,
     });
-    if (ok) {
+    if (updateProductResult?.ok) {
       const p = products.find(p => p.id === pid);
       if (p) Object.assign(p, patch);
       renderMenu();
@@ -1846,10 +1892,8 @@ import Layout from '../components/layout.astro';
 
   async function deleteProduct(pid: string) {
     if (!confirm('هل تريد حذف هذا المنتج؟')) return;
-    const ok = await sbPost('rpc/merchant_delete_product', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_product_id: pid,
-    });
-    if (ok) {
+    const deleteProductResult = await apiPost('/api/merchant/product-delete', { store_id: currentStore.id, product_id: pid });
+    if (deleteProductResult?.ok) {
       products = products.filter(p => p.id !== pid);
       renderMenu();
       loadStats();
@@ -1875,10 +1919,8 @@ import Layout from '../components/layout.astro';
     [secProducts[idx], secProducts[newIdx]] = [secProducts[newIdx], secProducts[idx]];
     const orderedIds = secProducts.map(p => p.id);
 
-    const ok = await sbPost('rpc/merchant_reorder_products', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_section_id: sid, p_ordered_ids: orderedIds,
-    });
-    if (ok) {
+    const reorderProductsResult = await apiPost('/api/merchant/products-reorder', { store_id: currentStore.id, section_id: sid, ordered_ids: orderedIds });
+    if (reorderProductsResult?.ok) {
       orderedIds.forEach((id, i) => {
         const p = products.find(p => p.id === id);
         if (p) p.sort_order = i;
@@ -1941,8 +1983,10 @@ import Layout from '../components/layout.astro';
     const viaToken = await fetchMerchantOrdersViaToken();
     const orders = viaToken
       ? viaToken.filter((o: any) => o.store_id === currentStore.id).slice(0, 40)
-      // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
-      : await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_limit: 40 });
+      // Security audit fix: get_my_store_orders's anon/authenticated
+      // EXECUTE grant is revoked — /api/merchant/store-orders resolves
+      // the phone from the signed access token server-side instead.
+      : (await apiGet(`/api/merchant/store-orders?store_id=${encodeURIComponent(currentStore.id)}&limit=40`))?.orders;
     if (!orders) return;
 
     const pending  = orders.filter((o: any) => o.status === 'pending');
@@ -2146,14 +2190,14 @@ import Layout from '../components/layout.astro';
     // security-171: stores فقدت UPDATE المباشر — بقى التعديل لازم يعدي
     // من merchant_update_store_settings اللي بتتحقق إن owner_phone فعلاً
     // بتاع صاحب الطلب.
-    const ok = await sbPost('rpc/merchant_update_store_settings', {
-      p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id,
-      p_name: patch.name, p_emoji: patch.emoji, p_display_phone: patch.phone,
-      p_address: patch.address, p_delivery_fee: patch.delivery_fee, p_min_order: patch.min_order,
-      p_delivery_time: patch.delivery_time, p_tagline: patch.tagline,
-      p_cover_image_url: coverImageUrl,
+    const settingsResult = await apiPost('/api/merchant/store-settings', {
+      store_id: currentStore.id,
+      name: patch.name, emoji: patch.emoji, display_phone: patch.phone,
+      address: patch.address, delivery_fee: patch.delivery_fee, min_order: patch.min_order,
+      delivery_time: patch.delivery_time, tagline: patch.tagline,
+      cover_image_url: coverImageUrl,
     });
-    if (ok) {
+    if (settingsResult?.ok) {
       if (coverImageUrl) (patch as any).cover_image_url = coverImageUrl;
       Object.assign(currentStore, patch);
       document.getElementById('dh-emoji')!.textContent = patch.emoji;
@@ -2286,8 +2330,10 @@ import Layout from '../components/layout.astro';
               return viaToken.filter((o: any) =>
                 o.store_id === currentStore.id && (o.status === 'delivered' || o.status === 'completed'));
             }
-            // db/security-244 — orders lost its open SELECT grant; get_my_store_orders does the ownership check server-side.
-            return await sbPost('rpc/get_my_store_orders', { p_merchant_phone: currentStore.owner_phone, p_store_id: currentStore.id, p_statuses: ['delivered', 'completed'], p_limit: 1000 });
+            // Security audit fix: get_my_store_orders's anon/authenticated
+            // EXECUTE grant is revoked — /api/merchant/store-orders
+            // resolves the phone from the signed access token server-side.
+            return (await apiGet(`/api/merchant/store-orders?store_id=${encodeURIComponent(currentStore.id)}&statuses=delivered,completed&limit=1000`))?.orders;
           })()
         : Promise.resolve(null),
     ]);

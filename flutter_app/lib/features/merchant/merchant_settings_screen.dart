@@ -201,7 +201,7 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
     }
 
     try {
-      await _repo.updateStoreInfo(widget.store['id'].toString(), widget.session.phone, isOpen: requestedValue);
+      await _repo.updateStoreInfo(widget.store['id'].toString(), widget.session.phone, isOpen: requestedValue, password: password);
       if (!mounted) return;
       setState(() {
         _isOpen = requestedValue;

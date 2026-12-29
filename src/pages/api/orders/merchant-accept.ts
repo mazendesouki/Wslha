@@ -4,11 +4,9 @@
 // act as a different merchant. The verified token's phone is what actually
 // gets checked against store ownership now.
 import type { APIRoute } from 'astro';
-import { verifyAccessToken, SB_URL } from '../../../lib/session';
+import { verifyAccessToken, svc } from '../../../lib/session';
 
 export const prerender = false;
-
-const SB_ANON_KEY = 'sb_publishable_PLSnpvCT-sAyUMtymNgTwA_QmL2suw4';
 
 export const POST: APIRoute = async ({ request }) => {
   const auth = request.headers.get('authorization');
@@ -31,9 +29,11 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(JSON.stringify({ error: 'missing_order_id' }), { status: 400 });
   }
 
-  const res = await fetch(`${SB_URL}/rest/v1/rpc/merchant_accept_order`, {
+  // Security audit: this RPC's anon/authenticated EXECUTE grant is being
+  // revoked now that every legitimate caller goes through this
+  // service-role-keyed route instead of calling it directly.
+  const res = await svc('rpc/merchant_accept_order', {
     method: 'POST',
-    headers: { apikey: SB_ANON_KEY, Authorization: `Bearer ${SB_ANON_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       p_order_id: body.order_id,
       p_merchant_phone: payload.sub,
