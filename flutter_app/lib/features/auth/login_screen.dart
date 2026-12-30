@@ -48,7 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
         // This build only accepts one role (customer/driver/merchant app —
         // separate installs, not one app that branches after login).
         if (session.role != widget.config.allowedRole) {
-          setState(() => _error = widget.config.wrongRoleMessage);
+          setState(() => _error = widget.config.wrongRoleMessageFor(session.role));
           return;
         }
         await SessionStore.save(session, remember: _rememberMe);

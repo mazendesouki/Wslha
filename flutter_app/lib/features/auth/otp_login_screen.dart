@@ -87,7 +87,7 @@ class _OtpLoginScreenState extends State<OtpLoginScreen> {
       if (session.role != widget.config.allowedRole) {
         setState(() {
           _loading = false;
-          _error = widget.config.wrongRoleMessage;
+          _error = widget.config.wrongRoleMessageFor(session.role);
         });
         return;
       }

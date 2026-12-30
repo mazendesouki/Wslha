@@ -42,4 +42,15 @@ class FlavorConfig {
     'هذا التطبيق مخصص لأصحاب المتاجر فقط.',
     Icons.storefront_outlined,
   );
+
+  /// Picks the right "wrong role" message for an account whose
+  /// accounts.role doesn't match this build's [allowedRole]. Admin is a
+  /// special case — none of the three native flavors apply to it (admin
+  /// stays web-only, see [AppFlavor]'s doc comment), so [wrongRoleMessage]'s
+  /// "download the driver/merchant app instead" advice would be actively
+  /// wrong for it; every other mismatch (e.g. a merchant account opening
+  /// the customer app) uses the normal per-flavor message.
+  String wrongRoleMessageFor(String actualRole) => actualRole == 'admin'
+      ? 'حسابات الإدارة ليس لها تطبيق جوال مخصص — استخدم لوحة التحكم على الموقع من المتصفح بدلاً من ذلك.'
+      : wrongRoleMessage;
 }

@@ -140,7 +140,7 @@ class _SessionGateState extends State<_SessionGate> {
         // server-side) — the login screen already blocks the wrong role
         // from getting this far in the normal case.
         if (session.role != config.allowedRole) {
-          return _WrongRoleScreen(config: config);
+          return _WrongRoleScreen(config: config, actualRole: session.role);
         }
 
         // Re-registers on every cold start with an existing session (not
@@ -231,7 +231,8 @@ class _ResumeActiveRideState extends State<_ResumeActiveRide> {
 
 class _WrongRoleScreen extends StatelessWidget {
   final FlavorConfig config;
-  const _WrongRoleScreen({required this.config});
+  final String actualRole;
+  const _WrongRoleScreen({required this.config, required this.actualRole});
 
   @override
   Widget build(BuildContext context) {
@@ -245,7 +246,7 @@ class _WrongRoleScreen extends StatelessWidget {
               children: [
                 const Text('🚫', style: TextStyle(fontSize: 48)),
                 const SizedBox(height: 16),
-                Text(config.wrongRoleMessage, textAlign: TextAlign.center),
+                Text(config.wrongRoleMessageFor(actualRole), textAlign: TextAlign.center),
                 const SizedBox(height: 24),
                 ElevatedButton(
                   onPressed: () async {
