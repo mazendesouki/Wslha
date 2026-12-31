@@ -5,7 +5,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// وصّلها website/API host (Vercel) — separate from [supabaseUrl]; the
 /// token-verified proxy routes live in src/pages/api/* on this domain,
 /// not on Supabase directly.
-const apiBaseUrl = 'https://wslha.co';
+///
+/// Must be the `www` host, not the bare apex: the apex 307-redirects every
+/// request to `www` (Vercel's domain config), and Dart's http client does
+/// NOT resend the POST body across that redirect (unlike a browser or
+/// curl -L) — every ApiSession call through the apex host was silently
+/// losing its JSON body, so login/postJson/etc. always landed on the
+/// generic failure branch and fell back to the old unauthenticated path,
+/// never actually establishing a token. Discovered when a brand-new
+/// customer-role test account still hit the stale-session reauth prompt
+/// on its very first login.
+const apiBaseUrl = 'https://www.wslha.co';
 
 /// Session-token layer for the IDOR fix's Phase 2 (db/security-157's
 /// scoping plan): src/lib/session.ts already issues a signed, short-lived
