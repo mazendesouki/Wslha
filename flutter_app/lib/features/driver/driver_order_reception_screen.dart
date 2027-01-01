@@ -1292,6 +1292,12 @@ class _DriverOrderReceptionScreenState
     final customerPhone = job['customer_phone'] as String?;
 
     return SingleChildScrollView(
+      // Bottom padding clears the shell's floating center nav button
+      // (DriverHomeShell's FloatingActionButtonLocation.centerFloat) —
+      // without it, the last ride-step button (e.g. "وصلت لنقطة
+      // الانطلاق") sat flush at the bottom of this scroll view and the
+      // FAB floated directly on top of it, partly covering the button.
+      padding: const EdgeInsets.only(bottom: 88),
       child: Column(
         children: [
           Container(
