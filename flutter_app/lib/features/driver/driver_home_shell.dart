@@ -13,6 +13,8 @@ import '../promotions/promotion_popup.dart';
 import '../settings/settings_screen.dart';
 import '../wallet/wallet_screen.dart';
 import 'driver_home_screen.dart';
+import 'driver_online_status.dart';
+import 'driver_order_reception_screen.dart';
 import 'driver_orders_screen.dart';
 import 'driver_profile_screen.dart';
 import 'driver_repository.dart';
@@ -150,6 +152,11 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
     DriverProfileScreen(key: _profileKey, session: widget.session),
     DriverOrdersScreen(onNavigateTab: _goToTab),
     SettingsScreen(onNavigateTab: _goToTab, flavor: AppFlavor.driver),
+    // Index 5 — not one of the 5 BottomNavigationBar items below; reached
+    // only via the center FAB. Kept in the IndexedStack like every other
+    // tab so its offer/realtime subscriptions and timers start immediately
+    // and survive switching away, same as the other tabs.
+    DriverOrderReceptionScreen(session: widget.session, onNavigateTab: _goToTab),
   ];
 
   @override
@@ -172,6 +179,31 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
     }
     return Scaffold(
       body: IndexedStack(index: _index, children: _tabs),
+      // Reaches the order-reception screen (index 5, not one of the 5
+      // BottomNavigationBar items below) from anywhere in the app without
+      // disturbing the existing 5 tabs/items. Colored green/grey via
+      // DriverOnlineStatus — set by the reception screen's own toggle — so
+      // a driver can see at a glance whether they're receiving requests
+      // even while sitting on a different tab.
+      floatingActionButton: ListenableBuilder(
+        listenable: DriverOnlineStatus.instance,
+        builder: (context, _) {
+          final online = DriverOnlineStatus.instance.online;
+          return FloatingActionButton(
+            onPressed: () => _goToTab(5),
+            backgroundColor: online ? AppColors.success : AppColors.primary,
+            tooltip: context.tr('driver_reception_title'),
+            child: Text(online ? '🟢' : '🚗', style: const TextStyle(fontSize: 22)),
+          );
+        },
+      ),
+      // centerFloat (not centerDocked): with a plain BottomNavigationBar
+      // (no BottomAppBar notch), centerDocked would sit squarely on top of
+      // the middle nav item (حسابي, index 2 of 5) instead of cutting a
+      // notch around it. Floating just above the bar keeps it centered and
+      // near the bottom — "in the middle of the bar" — without covering
+      // any of the existing 5 items.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       // Wrapped in the same brand gradient as BrandedHeader's top ribbon
       // (core/theme.dart's kBottomNavGradient), rounded on the top corners
       // so it reads as the bottom half of the same bracket the header forms
@@ -184,7 +216,13 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
             boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, -2))],
           ),
           child: BottomNavigationBar(
-            currentIndex: _index,
+            // Index 5 (the FAB's reception screen) isn't one of these 5
+            // items — BottomNavigationBar asserts currentIndex < items
+            // .length, so clamp instead of letting it throw when _index
+            // is 5. None of these items actually highlight while the
+            // reception screen is open; that's expected, since it isn't
+            // one of them.
+            currentIndex: _index.clamp(0, 4),
             onTap: _goToTab,
             type: BottomNavigationBarType.fixed,
             items: [

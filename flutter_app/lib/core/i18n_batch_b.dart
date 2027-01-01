@@ -4,6 +4,14 @@
 const Map<String, Map<String, String>> batchBStrings = {
   // ── driver_home_screen.dart ────────────────────────────────────────────
   'driver_home_title': {'ar': 'وصّلها سائق', 'en': 'Wslha Driver'},
+  // ── driver_order_reception_screen.dart (split out of driver_home_screen) ─
+  'driver_reception_title': {'ar': 'استقبال الطلبات', 'en': 'Order reception'},
+  'driver_reception_tap_to_start': {'ar': '• اضغط لبدء الاستقبال', 'en': '• Tap to start'},
+  'driver_reception_tap_to_stop': {'ar': '• اضغط للإيقاف', 'en': '• Tap to stop'},
+  'driver_reception_banner_hint': {
+    'ar': 'افتح شاشة الاستقبال لاستقبال الطلبات والرحلات',
+    'en': 'Open order reception to receive requests and rides',
+  },
   'driver_home_location_permission_needed': {
     'ar': 'محتاجين إذن الموقع عشان تظهر للطلبات القريبة',
     'en': 'We need location permission so you can appear for nearby requests',
