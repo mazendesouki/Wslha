@@ -433,16 +433,20 @@ class _DriverOrderReceptionScreenState
     return null;
   }
 
-  // Safety-net only now that realtime (_startOffersRealtime) and push
-  // (_startPushWatch) both nudge on the actual event — widened from 5s
-  // since this no longer carries the latency-sensitive path alone. Kept
-  // well inside the 25s offer-expiry window so a dropped realtime
-  // connection (or push not configured) still can't make a driver miss
-  // an offer outright, just see it a bit later.
+  // Reverted to 5s (from a 15s "safety-net only" interval) after live
+  // Supabase realtime logs showed this project's realtime tenant process
+  // repeatedly shutting down ("no active subscriptions") and cold-starting
+  // again on the next connect — a normal low-traffic Supabase behavior,
+  // but it means a dispatch_offers insert landing exactly in that gap is
+  // silently missed by the postgres_changes stream (Realtime isn't a
+  // durable queue: nothing replays what happened while disconnected).
+  // 15s made that gap read as "offers don't arrive instantly" exactly as
+  // reported — back to treating the poll as the reliable baseline, with
+  // realtime/push only ever making it *faster*, never slower.
   void _startPolling() {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(
-      const Duration(seconds: 15),
+      const Duration(seconds: 5),
       (_) => _refreshOffers(),
     );
   }
