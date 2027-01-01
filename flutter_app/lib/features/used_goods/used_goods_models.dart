@@ -292,6 +292,7 @@ class UsedMyOrder {
   final num total;
   final String? driverName;
   final String? driverPhone;
+  final String? deliveryOtp;
   final List<UsedMyOrderItem> items;
   final String createdAt;
 
@@ -308,6 +309,7 @@ class UsedMyOrder {
     required this.total,
     this.driverName,
     this.driverPhone,
+    this.deliveryOtp,
     required this.items,
     required this.createdAt,
   });
@@ -325,6 +327,7 @@ class UsedMyOrder {
         total: (j['total'] as num?) ?? 0,
         driverName: j['driver_name'] as String?,
         driverPhone: j['driver_phone'] as String?,
+        deliveryOtp: j['delivery_otp'] as String?,
         items: ((j['items'] as List?) ?? []).map((e) => UsedMyOrderItem.fromJson(e as Map<String, dynamic>)).toList(),
         createdAt: j['created_at'] as String? ?? '',
       );

@@ -2333,6 +2333,17 @@ class _OfferCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _RouteRow(from: from, to: to, stops: _stopNames(data)),
+                if (isOrder &&
+                    data['items_summary'] != null &&
+                    (data['items_summary'] as String).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${context.tr('driver_home_offer_items_label')} ${data['items_summary']}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textFaint),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
                 if (data['ride_type'] == 'airport')
                   _AirportFlightChip(data: data),
                 if (data['ride_type'] == 'hourly' && data['hours_booked'] != null) ...[

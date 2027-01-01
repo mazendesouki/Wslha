@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/api_session.dart';
+import '../../core/i18n.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets/branded_header.dart';
 import '../../shared/widgets/reauth_prompt.dart';
@@ -175,6 +176,32 @@ class _UsedGoodsOrdersScreenState extends State<UsedGoodsOrdersScreen> {
           if (o.deliveryMethod == 'wslha' && o.driverPhone != null) ...[
             const SizedBox(height: 10),
             Text('🛵 السائق: ${o.driverName ?? ''} (${o.driverPhone})', style: const TextStyle(fontSize: 12, color: AppColors.textFaint)),
+          ],
+          if (o.deliveryMethod == 'wslha' && o.deliveryOtp != null && o.deliveryOtp!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDCFCE7),
+                border: Border.all(color: const Color(0xFF86EFAC), width: 1.5),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    context.tr('order_invoice_otp_label'),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF166534), fontWeight: FontWeight.w800),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    o.deliveryOtp!,
+                    style: const TextStyle(fontSize: 26, color: Color(0xFF15803D), fontWeight: FontWeight.w900, letterSpacing: 4),
+                  ),
+                ],
+              ),
+            ),
           ],
         ],
       ),

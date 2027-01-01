@@ -116,6 +116,7 @@ const Map<String, Map<String, String>> batchBStrings = {
   'driver_home_offer_plural_suffix': {'ar': 'عروض جديدة', 'en': 'new offers'},
   'driver_home_offer_type_order': {'ar': '📦 دليفري', 'en': '📦 Delivery'},
   'driver_home_offer_type_ride': {'ar': '🚖 رحلة', 'en': '🚖 Ride'},
+  'driver_home_offer_items_label': {'ar': '🧾 المحتويات:', 'en': '🧾 Items:'},
   'driver_home_trusted_customer': {'ar': 'عميل موثوق', 'en': 'Trusted customer'},
   'driver_home_unit_km': {'ar': 'كم', 'en': 'km'},
   'driver_home_unit_min': {'ar': 'د', 'en': 'min'},
