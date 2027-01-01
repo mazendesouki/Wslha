@@ -387,7 +387,20 @@ class _DriverOrderReceptionScreenState
 
     final hadIds = _offers.map((o) => o.offerId).toSet();
     final isNew = offers.any((o) => !hadIds.contains(o.offerId));
-    if (isNew) HapticFeedback.heavyImpact();
+    if (isNew) {
+      HapticFeedback.heavyImpact();
+      // This screen moved off the default home tab (it's now reached via
+      // the shell's center button) — without this, a driver sitting on
+      // any other tab (وصّلها/المحفظة/حسابي/...) when an offer comes in
+      // would never see it at all: the countdown still ticks down here in
+      // the background (IndexedStack keeps this screen's state alive
+      // regardless of which tab is visible), but nothing shown on-screen
+      // pointed them here, so the 30s offer could expire unseen. Jumping
+      // straight to this tab on a genuinely new offer restores the old
+      // single-screen behavior's effect (an offer was always visible the
+      // instant it arrived) without permanently undoing the split.
+      widget.onNavigateTab?.call(5);
+    }
     setState(() => _offers = offers);
     _ensureCountdownTicking();
   }
