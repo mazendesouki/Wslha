@@ -197,49 +197,116 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
           );
         },
       ),
-      // centerFloat (not centerDocked): with a plain BottomNavigationBar
-      // (no BottomAppBar notch), centerDocked would sit squarely on top of
-      // the middle nav item (حسابي, index 2 of 5) instead of cutting a
-      // notch around it. Floating just above the bar keeps it centered and
-      // near the bottom — "in the middle of the bar" — without covering
-      // any of the existing 5 items.
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      // centerDocked: half the button sits above the bar's top edge, half
+      // sinks into the notch cut below — approved design (see the driver
+      // FAB-overlap mockup) replacing the old centerFloat placement, which
+      // floated the button just above the bar and could overlap whatever
+      // content a screen had near its own bottom edge.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       // Wrapped in the same brand gradient as BrandedHeader's top ribbon
       // (core/theme.dart's kBottomNavGradient), rounded on the top corners
       // so it reads as the bottom half of the same bracket the header forms
       // at the top — matches home_shell.dart's customer-app bottom bar.
+      // BottomAppBar's own notch support only fills with a flat Color (no
+      // gradient), so the notch is cut by hand with _FabNotchClipper
+      // instead of using that widget — ClipRRect (top corners) nested
+      // around ClipPath (center notch) intersects both clips on the same
+      // gradient Container.
       bottomNavigationBar: ClipRRect(
         borderRadius: const BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
-        child: Container(
-          decoration: const BoxDecoration(
-            gradient: kBottomNavGradient,
-            boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, -2))],
-          ),
-          child: BottomNavigationBar(
-            // Index 5 (the FAB's reception screen) isn't one of these 5
-            // items — BottomNavigationBar asserts currentIndex < items
-            // .length, so clamp instead of letting it throw when _index
-            // is 5. None of these items actually highlight while the
-            // reception screen is open; that's expected, since it isn't
-            // one of them.
-            currentIndex: _index.clamp(0, 4),
-            onTap: _goToTab,
-            type: BottomNavigationBarType.fixed,
-            items: [
-              BottomNavigationBarItem(icon: const Text('🚗', style: TextStyle(fontSize: 20)), label: context.tr('nav_home')),
-              BottomNavigationBarItem(icon: const Text('💳', style: TextStyle(fontSize: 20)), label: context.tr('nav_wallet')),
-              BottomNavigationBarItem(icon: const Text('👤', style: TextStyle(fontSize: 20)), label: context.tr('nav_account')),
-              BottomNavigationBarItem(icon: const Text('📦', style: TextStyle(fontSize: 20)), label: context.tr('nav_orders')),
-              BottomNavigationBarItem(
-                icon: const Text('⚙️', style: TextStyle(fontSize: 20)),
-                label: context.tr('nav_settings'),
+        child: ClipPath(
+          clipper: const _FabNotchClipper(),
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: kBottomNavGradient,
+              boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, -2))],
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _navBarItem(emoji: '🚗', label: context.tr('nav_home'), index: 0),
+                          _navBarItem(emoji: '💳', label: context.tr('nav_wallet'), index: 1),
+                        ],
+                      ),
+                    ),
+                    // Reserved gap the FAB's notch sits in — kept off-center
+                    // (2 items left, 3 right) so every existing destination
+                    // stays a real tab instead of dropping one to force a
+                    // symmetric 2-and-2 split.
+                    const SizedBox(width: 64),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _navBarItem(emoji: '👤', label: context.tr('nav_account'), index: 2),
+                          _navBarItem(emoji: '📦', label: context.tr('nav_orders'), index: 3),
+                          _navBarItem(emoji: '⚙️', label: context.tr('nav_settings'), index: 4),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// One tappable bottom-bar destination. Index 5 (the reception screen,
+  /// reached only via the FAB) never matches any of these, so — unlike the
+  /// old BottomNavigationBar, which had to clamp `_index` to stay in range
+  /// and as a side effect showed "الإعدادات" as selected while on the
+  /// reception screen — nothing here highlights while it's open.
+  Widget _navBarItem({required String emoji, required String label, required int index}) {
+    final selected = _index == index;
+    final color = selected ? Colors.white : Colors.white70;
+    return InkWell(
+      onTap: () => _goToTab(index),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(emoji, style: TextStyle(fontSize: 20, color: color)),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(fontSize: 10.5, color: color, fontWeight: selected ? FontWeight.w800 : FontWeight.w500),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Cuts the center notch the docked FAB half-sinks into — sized to match a
+/// standard (56dp) FloatingActionButton plus a small margin, mirroring what
+/// BottomAppBar computes automatically for `shape: CircularNotchedRectangle()`
+/// (not used directly here since it can't paint a gradient background).
+class _FabNotchClipper extends CustomClipper<Path> {
+  const _FabNotchClipper();
+
+  @override
+  Path getClip(Size size) {
+    const shape = CircularNotchedRectangle();
+    final host = Offset.zero & size;
+    final guest = Rect.fromCircle(center: Offset(size.width / 2, 0), radius: 28).inflate(6);
+    return shape.getOuterPath(host, guest);
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }
 
 class _PendingApprovalScreen extends StatelessWidget {
