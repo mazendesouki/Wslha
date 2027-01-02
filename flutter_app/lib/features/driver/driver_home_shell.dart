@@ -178,7 +178,17 @@ class _DriverHomeShellState extends State<DriverHomeShell> {
       });
     }
     return Scaffold(
-      body: IndexedStack(index: _index, children: _tabs),
+      // centerDocked sinks the FAB's vertical center to the bar's top edge
+      // on every tab, not just the reception screen (which already has its
+      // own matching fix) — the bottom padding here is what the notch was
+      // relying on to keep the button's upper half clear of whatever a tab
+      // happens to render at its very bottom edge (without it, the last
+      // item on e.g. حسابي/الإعدادات sat flush under the docked button,
+      // reported live via screenshot).
+      body: Padding(
+        padding: const EdgeInsets.only(bottom: 44),
+        child: IndexedStack(index: _index, children: _tabs),
+      ),
       // Reaches the order-reception screen (index 5, not one of the 5
       // BottomNavigationBar items below) from anywhere in the app without
       // disturbing the existing 5 tabs/items. Colored green/grey via
